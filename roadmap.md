@@ -1,9 +1,10 @@
 # LedgerLens implementation roadmap
 
-Help people check their personal bank statements, understand spending and trace every total to its transactions.
-Start with accurate CSV imports. Reuse the same review flow for Excel and text PDFs, then build the dashboard around those verified results.
+**First priority — import Excel statements from Indian banks.**
+Users should be able to upload an original `.xlsx` or `.xls` workbook, preview its transactions and generate an accurate report without converting it to CSV.
 
-**Start with [P1.1](#phase-1-reliable-csv-imports-and-totals).** The [completed baseline](#completed-baseline) records the previous roadmap through item 3.3.
+**Start with [Phase 1A](#phase-1a-excel-imports-for-indian-banks).** Keep CSV working while adding Excel. Broader CSV improvements follow in Phase 1B.
+The [completed baseline](#completed-baseline) records the previous roadmap through item 3.3.
 The [later backlog](#later-backlog) keeps additional ideas separate from this release.
 
 ## How to track work in Git
@@ -15,22 +16,55 @@ The [later backlog](#later-backlog) keeps additional ideas separate from this re
 
 | Phase | What the user can do | Requires |
 | --- | --- | --- |
-| [1. CSV accuracy](#phase-1-reliable-csv-imports-and-totals) | Trust signs, dates, row counts and totals | Existing CSV app |
-| [2. Import review](#phase-2-review-and-confirm-transactions) | Fix, skip and reconcile rows before analysis | 1 |
+| [1A. Excel first](#phase-1a-excel-imports-for-indian-banks) | Import `.xlsx` and `.xls` statements from Indian banks | Existing upload, preview and report flow |
+| [1B. CSV accuracy](#phase-1b-reliable-csv-imports-and-totals) | Trust signs, dates, row counts and totals across CSV and Excel | 1A |
+| [2. Import review](#phase-2-review-and-confirm-transactions) | Fix, skip and reconcile rows before analysis | 1A and 1B |
 | [3. Privacy](#phase-3-standard-and-private-modes) | Choose saved or temporary analysis | 2 |
-| [4. More formats](#phase-4-excel-and-text-pdf-imports) | Combine CSV, Excel and text PDFs | 2 and 3 |
+| [4. Text PDFs](#phase-4-text-pdf-imports) | Combine text PDFs with Excel and CSV | 2 and 3 |
 | [5. Financial analysis](#phase-5-accounts-transfers-and-refunds) | Separate personal spending from cash movement | 2 and 3 |
 | [6. Interface](#phase-6-dashboard-and-application-redesign) | Explore totals and correct transactions from the dashboard | 3, 4 and 5 |
 | [7. Release](#phase-7-compatibility-and-release-checks) | See tested layouts, limitations and usage guidance | 1–6 |
 
-Phases 4 and 5 can proceed independently after phase 3. Start the [coverage record](#bank-coverage) in phase 1.
+Excel tasks P4.1–P4.3 moved to the front of the queue and retain their original Git IDs. Phases 4 and 5 can proceed independently after phase 3.
 Keep processing local and deterministic throughout. No hosted account, remote analysis, paid API or LLM is required.
 
-## Phase 1. Reliable CSV imports and totals
+## Phase 1A. Excel imports for Indian banks
+
+Build one importer that recognizes transaction layouts by their headers and values. A workbook from an unlisted bank should work when its columns can be identified.
+Include all eight banks in the [initial coverage record](#excel-verification-record) during Phase 1A. Use the list to track test coverage.
+
+The user has sample exports from Axis Bank and State Bank of India (SBI). Check those layouts locally when the files arrive.
+Use public documentation and synthetic workbooks for other banks. Work on those layouts can proceed without additional user samples.
+Keep original files and any generated reports local, outside Git. Commit only synthetic fixtures with invented values.
+
+- [ ] **P4.1** Record the existing test results. Choose local readers for both modern `.xlsx` and legacy `.xls` files. Check Python 3.14 compatibility, licensing, maintenance, security and memory use. Manage dependencies with `uv`.
+- [ ] **P4.2** Accept both extensions case-insensitively in the file picker, drag-and-drop, `POST /preview` and `POST /analyze`. Inspect file contents, apply upload limits and explain damaged, mislabeled or unsupported files. Keep CSV and mixed uploads working.
+- [ ] **P4.3** Detect transaction sheets and header rows. Show sheet names, status and counts, preselect transaction sheets and honor user changes. Handle Excel dates, text dates, blank cells, formatted amounts and repeated totals. Preserve source sheet and row, reuse aliases in `app/const.py` and normalize to `date`, `description`, `amount` and `type`. Report uncertain dates or debit and credit direction before including them in totals.
+- [ ] **EX.0** Research the Excel layouts of all eight initial banks. Record sources and gaps per layout. Build synthetic `.xlsx` and `.xls` tests for separate debit and credit columns, signed amounts, direction indicators, alternate date headers and missing balances. Use generic examples when exact bank headers are unknown.
+- [ ] **EX.1** Check the Axis Bank sample locally. Identify metadata, headers, transaction references, dates, amount direction, balances and footer rows. Reproduce the layout with invented data and test the expected rows and warnings.
+- [ ] **EX.2** Repeat independently for the SBI sample. Check transaction dates against value dates where both exist, and ensure headings, opening balances and summaries never become transactions.
+- [ ] **EX.3 Verify** both formats through upload, preview, sheet selection, analysis and the rendered report. Cover the researched layouts, the supplied samples and a workbook with no recognizable bank name. Compare dates, row counts and debit and credit totals to the paise. Reconcile balances where available. Test corrupt files, mixed CSV and Excel uploads, and different sheet selections. Re-run the CSV suite and document unverified layouts and limitations.
+
+### Excel verification record
+
+| Bank | Planned evidence | `.xlsx` | `.xls` |
+| --- | --- | --- | --- |
+| Axis Bank | User sample pending | Unverified | Unverified |
+| State Bank of India (SBI) | User sample pending | Unverified | Unverified |
+| HDFC Bank | Public sources and synthetic tests | Unverified | Unverified |
+| ICICI Bank | Public sources and synthetic tests | Unverified | Unverified |
+| Kotak Mahindra Bank | Public sources and synthetic tests | Unverified | Unverified |
+| IDFC FIRST Bank | Public sources and synthetic tests | Unverified | Unverified |
+| Canara Bank | Public sources and synthetic tests | Unverified | Unverified |
+| Punjab National Bank | Public sources and synthetic tests | Unverified | Unverified |
+
+Update only the cells covered by evidence. A converted or synthetic workbook tests the reader but cannot verify a bank's native export in another format.
+
+## Phase 1B. Reliable CSV imports and totals
 
 Work in [parser.py](app/parser.py), [const.py](app/const.py), [analyzer.py](app/analyzer.py) and the [existing tests](tests/).
 
-- [ ] **P1.1** Record the initial test results. Add a regression test using the first two rows of the [synthetic Axis example](tests/fixtures/axis_reversed_columns.csv). Repeat with descending dates and missing balances.
+- [ ] **P1.1** Compare CSV results with the baseline recorded in Phase 1A. Add a regression test using the first two rows of the [synthetic Axis example](tests/fixtures/axis_reversed_columns.csv). Repeat with descending dates and missing balances.
 - [ ] **P1.2** Use consistent encoding and delimiter detection throughout parsing. Match headers case-insensitively, keep aliases in `app/const.py` and handle introductory text, repeated headers and trailing summaries.
 - [ ] **P1.3** Read separate debit and credit columns, signed amounts, and amounts with a direction indicator. Check ambiguous directions against balances in statement order. Flag uncertainty before reporting a total.
 - [ ] **P1.4** Handle day-first dates, ambiguous dates, Indian digit grouping, rupee symbols, parentheses and paise. Preserve precision through calculations, display and export. Sort using dates before formatting them.
@@ -69,14 +103,11 @@ Choose the mode before upload. Separate rendering HTML in [report_builder.py](ap
 - [ ] **P3.4** Clean temporary uploads after success, rejection, cancellation and failure. Check temporary files used by larger uploads and recovery after interruption. Exclude local rules and account settings from version control without overwriting user files.
 - [ ] **P3.5 Verify** identical totals in both modes. Test restart, expiry, deletion, retention changes, edits and explicit downloads in isolated folders. Confirm ended private sessions cannot be reopened and that existing rules and reports survive unrelated cleanup.
 
-## Phase 4. Excel and text PDF imports
+## Phase 4. Text PDF imports
 
-This phase expands the Excel evaluation from the previous item 5.4. Scanned documents requiring OCR remain outside this release.
+Reuse the [Excel and CSV import flow](#phase-1a-excel-imports-for-indian-banks). Scanned documents requiring OCR remain outside this release.
 
-- [ ] **P4.1** Evaluate local readers for Python 3.14 compatibility, licensing, maintenance, security, memory use and password handling. Record the choice and manage dependencies through `uv`. Enforce file and request limits in the UI and API.
-- [ ] **P4.2** Return the same source locations, candidate values and warnings as CSV. Validate the file content and report unsupported, damaged or unreadable inputs by file.
-- [ ] **P4.3** Test `.xls` and `.xlsx` independently. Support Excel dates, blank cells, numeric formatting and sheets with repeated totals. Preselect likely transaction sheets. Show sheet names, status and counts and let users change the selection.
-- [ ] **P4.4** Extract selectable text across PDF pages. Handle repeated headers, footers, split descriptions and page breaks. Flag missing or ambiguous rows. Explain how to provide another export if the PDF is image-only.
+- [ ] **P4.4** Evaluate a local PDF reader using the criteria in P4.1 and check password support. Extend file validation and limits to PDFs. Extract selectable text across pages, preserve source positions and handle repeated headers, footers, split descriptions and page breaks. Flag missing or ambiguous rows. Explain how to provide another export if the PDF is image-only.
 - [ ] **P4.5** Prompt only for locked files. Unlock locally, discard the password after extraction and avoid saving decrypted copies. Retry or remove just the affected file. Never request the password again when confirming a valid preview.
 - [ ] **P4.6 Verify** equal dates, signs, counts and totals for equivalent CSV, XLS, XLSX, text PDF and protected PDF examples. Test a mixed upload, sheet deselection, wrong password followed by retry, corrupt files and an unsupported scan. Never present partial results as complete.
 
@@ -126,8 +157,8 @@ The earlier item 3.4 now uses automatic rules in standard mode and temporary cor
 
 ### Bank coverage
 
-Start with SBI, HDFC Bank, ICICI Bank, Axis Bank, Kotak Mahindra Bank, IDFC FIRST Bank, Canara Bank and Punjab National Bank.
-Use public documentation and invented transactions. Track each bank, download channel, format and layout separately.
+Use the [Phase 1A Excel verification record](#excel-verification-record) for all eight initial banks. Add other Indian banks and export layouts as evidence becomes available.
+Use public documentation and invented transactions alongside local sample checks. Track each bank, download channel, format and layout separately.
 
 | Evidence | What it establishes |
 | --- | --- |
@@ -167,7 +198,7 @@ These items retain their original IDs. They can be scheduled separately after th
 - [ ] **4.5 Merchant grouping.** Let users group name variations while preserving original descriptions. Persist mappings locally, provide drill-down and restore the original groups on removal.
 - [ ] **5.1 Rule backup and restore.** Round-trip ordered rules between installations as versioned JSON. Validate before replacement, preserve working rules after errors and keep reset available.
 - [ ] **5.3 Open-source readiness.** Publish contribution, setup, testing, pull request and private vulnerability reporting guidance. Reconcile the README's MIT declaration with the repository license file.
-- [ ] **5.4 OFX evaluation.** Document use cases, sample availability, maintenance, privacy and dependency risks. Record a decision and require fixtures and regression tests before claiming support. Excel moved to phase 4.
+- [ ] **5.4 OFX evaluation.** Document use cases, sample availability, maintenance, privacy and dependency risks. Record a decision and require fixtures and regression tests before claiming support. Excel is the first priority in Phase 1A.
 
 ## Completed baseline
 
