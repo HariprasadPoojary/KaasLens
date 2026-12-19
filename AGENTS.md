@@ -2,7 +2,7 @@
 
 ## Application purpose
 
-This repository contains a local financial statement analyzer. Users upload one or more bank statement CSV files; the app normalizes and categorizes transactions, calculates summaries, and generates an interactive, self-contained HTML report. Categorization is deterministic and rule based. There is no AI/LLM integration, paid API, or remote analysis service.
+This repository contains a local financial statement analyzer. Users upload one or more bank statement CSV or Excel files; the app normalizes and categorizes transactions, calculates summaries, and generates an interactive, self-contained HTML report. Categorization is deterministic and rule based. There is no AI/LLM integration, paid API, or remote analysis service.
 
 The application is aimed at personal bank statements, including Indian bank formats and payment descriptions such as UPI, NEFT, IMPS, ACH, and merchant names. Keep processing local and avoid adding paid services or external data dependencies without a direct request.
 
@@ -22,8 +22,9 @@ The application is aimed at personal bank statements, including Indian bank form
 ## Request flow and module responsibilities
 
 ```text
-CSV upload(s)
-  -> app.parser.parse_csv()
+CSV or Excel upload(s)
+  -> app.excel_importer.parse_statement()
+     (dispatches to parse_csv or parse_excel)
   -> app.parser.merge_statements() (when multiple files are uploaded)
   -> app.categorizer.categorize_dataframe()
   -> app.analyzer.analyze()
@@ -32,9 +33,10 @@ CSV upload(s)
 
 - `app/const.py`: column-name aliases and built-in default category rules.
 - `app/parser.py`: detects headers and bank columns, parses dates and amounts, normalizes to `date`, `description`, `amount`, and `type`, and reports non-fatal parsing warnings. `ParseResult` exposes the normalized dataframe as `.df`.
+- `app/excel_importer.py`: validates statement file signatures, detects Excel transaction sheets and headers, normalizes amounts and dates, and retains source sheet and row information. Uses local `openpyxl` and `xlrd` readers and bounded workbook parsing.
 - `app/categorizer.py`: compiles rule patterns and assigns a category. Rules are evaluated in order; the first matching rule wins. Unmatched positive amounts become `Other Income`; other unmatched transactions become `Other`. Optional row-index overrides support manual review.
 - `app/rules_store.py`: reads `data/rules.json` when available and otherwise uses `CATEGORY_RULES` from `const.py`; saves or resets rules. The categorizer loads rules for each dataframe categorization so UI edits apply to subsequent analyses without restarting the server.
-- `app/analyzer.py`: transforms the categorized dataframe into an `AnalysisResult` containing totals, monthly/category summaries, merchant lists, daily spending, warnings, and report transactions. `Income` and `Other Income` are treated as income categories.
+- `app/analyzer.py`: transforms the categorized dataframe into an `AnalysisResult` containing totals, monthly/category summaries, merchant lists, daily spending, warnings, and report transactions. Transaction signs determine cash inflows and outflows independently of categories.
 - `app/report_builder.py`: builds Plotly charts and renders `app/templates/report.html` with Jinja2. Plotly output is HTML and chart template variables must remain marked safe in the template so they render as charts rather than escaped text. Plotly is included inline, so generated reports work offline.
 - `app/fast_api.py`: defines upload, report, review, settings, and rules API routes. It saves a categorized dataframe and parser warnings in a pickle session so review edits can regenerate the report without parsing the CSVs again.
 
@@ -52,7 +54,8 @@ Use plain literal patterns for ordinary merchant names. Use raw regex only when 
 ## Web workflow
 
 - `GET /`: upload page.
-- `POST /analyze`: accepts CSV uploads and optional `date_from` / `date_to` fields, parses and merges statements, applies filtering and categorization, persists the session, generates a report, and returns a report URL and uncategorized count.
+- `POST /preview`: accepts CSV and Excel uploads, shows detected sheets, transactions, totals and warnings.
+- `POST /analyze`: accepts CSV and Excel uploads and optional `date_from` / `date_to` and `sheet_selection` fields, parses and merges statements, applies filtering and categorization, persists the session, generates a report, and returns a report URL and uncategorized count.
 - `GET /report/{session_id}`: serves the generated report.
 - `GET /review/{session_id}` and `POST /review/{session_id}`: show unmatched transactions and apply category overrides, then regenerate the report.
 - `GET /settings`, `GET /api/rules`, `POST /api/rules`, and `POST /api/rules/reset`: serve and manage categorization rules.

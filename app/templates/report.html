@@ -431,7 +431,7 @@
 			<div class="kpi">
 				<div class="kpi-label">Total Income</div>
 				<div class="kpi-value green">
-					₹{{ "{:,.0f}".format(result.total_income) }}
+					₹{{ "{:,.2f}".format(result.total_income) }}
 				</div>
 				<div class="kpi-sub">
 					{{ result.total_months }} month period
@@ -440,7 +440,7 @@
 			<div class="kpi">
 				<div class="kpi-label">Total Expenses</div>
 				<div class="kpi-value red">
-					₹{{ "{:,.0f}".format(result.total_expenses) }}
+					₹{{ "{:,.2f}".format(result.total_expenses) }}
 				</div>
 				<div class="kpi-sub">
 					across {{ result.by_category|length }} categories
@@ -451,7 +451,7 @@
 				<div
 					class="kpi-value {{ 'green' if result.net_savings >= 0 else 'red' }}"
 				>
-					₹{{ "{:,.0f}".format(result.net_savings) }}
+					₹{{ "{:,.2f}".format(result.net_savings) }}
 				</div>
 				<div class="kpi-sub">{{ result.savings_rate }}% of income</div>
 				<div class="savings-bar-wrap">
@@ -466,7 +466,7 @@
 			<div class="kpi">
 				<div class="kpi-label">Avg Monthly Spend</div>
 				<div class="kpi-value indigo">
-					₹{{ "{:,.0f}".format((result.total_expenses /
+					₹{{ "{:,.2f}".format((result.total_expenses /
 					result.total_months) if result.total_months else 0) }}
 				</div>
 				<div class="kpi-sub">per month</div>
@@ -529,7 +529,7 @@
 						<td><span class="cat-badge">{{ m.category }}</span></td>
 						<td style="color: var(--muted)">{{ m.count }}×</td>
 						<td style="text-align: right" class="amount-neg">
-							₹{{ "{:,.0f}".format(m.total) }}
+							₹{{ "{:,.2f}".format(m.total) }}
 						</td>
 					</tr>
 					{% endfor %}
@@ -559,7 +559,7 @@
 						</td>
 						<td style="color: var(--muted)">{{ m.count }}×</td>
 						<td style="text-align: right" class="amount-neg">
-							₹{{ "{:,.0f}".format(m.total) }}
+							₹{{ "{:,.2f}".format(m.total) }}
 						</td>
 					</tr>
 					{% endfor %}
@@ -586,7 +586,7 @@
 						<td><span class="cat-badge">{{ c.category }}</span></td>
 						<td style="color: var(--muted)">{{ c.count }}</td>
 						<td style="text-align: right" class="amount-neg">
-							₹{{ "{:,.0f}".format(c.total) }}
+							₹{{ "{:,.2f}".format(c.total) }}
 						</td>
 						<td style="text-align: right; color: var(--muted)">
 							{{ c.pct_of_expenses }}%
@@ -671,7 +671,7 @@
 							style="text-align: right"
 							class="{{ 'amount-pos' if row.amount > 0 else 'amount-neg' }}"
 						>
-							₹{{ "{:,.0f}".format(row.amount|abs) }}
+							₹{{ "{:,.2f}".format(row.amount|abs) }}
 						</td>
 					</tr>
 					{% endfor %}

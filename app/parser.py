@@ -12,7 +12,7 @@ Supported formats auto-detected:
 
 import csv
 import re
-from dataclasses import dataclass
+from dataclasses import dataclass, field
 from pathlib import Path
 
 import pandas as pd
@@ -34,6 +34,7 @@ class ParseResult:
     date_range: tuple  # (min_date, max_date)
     warnings: list[str]  # non-fatal issues found during parsing
     detected_columns: dict[str, str | None]
+    sheets: list[dict] = field(default_factory=list)
 
 
 def _normalize_col_name(name: str) -> str:

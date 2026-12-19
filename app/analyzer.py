@@ -68,7 +68,7 @@ class AnalysisResult:
     warnings: list[str] = field(default_factory=list)
 
 
-# ── Income categories — anything in this set is income, not an expense ────────
+# ── Income categories — legacy category labels ────────
 INCOME_CATEGORIES = {"Income", "Other Income"}
 
 
@@ -92,11 +92,9 @@ def analyze(df: pd.DataFrame, warnings: list[str] | None = None) -> AnalysisResu
     warnings = warnings or []
 
     # ── Income vs Expenses ────────────────────────────────────────────────────
-    income_mask = df["category"].isin(INCOME_CATEGORIES)
-
-    income_df = df[income_mask & (df["amount"] > 0)]
-    expense_df = df[~income_mask & (df["amount"] < 0)]
-
+    # Transaction direction determines cash movement independently of category labels.
+    income_df = df[df["amount"] > 0]
+    expense_df = df[df["amount"] < 0]
     total_income = income_df["amount"].sum()
     total_expenses = abs(expense_df["amount"].sum())
     net_savings = total_income - total_expenses
@@ -194,8 +192,8 @@ def analyze(df: pd.DataFrame, warnings: list[str] | None = None) -> AnalysisResu
 
     # ── Prepare transactions table ────────────────────────────────────────────
     transactions = df[["date", "description", "amount", "type", "category"]].copy()
-    transactions["date"] = transactions["date"].dt.strftime("%d %b %Y")
     transactions = transactions.sort_values("date", ascending=False).reset_index(drop=True)
+    transactions["date"] = transactions["date"].dt.strftime("%d %b %Y")
 
     return AnalysisResult(
         date_from=date_from,

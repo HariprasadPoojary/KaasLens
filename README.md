@@ -9,7 +9,7 @@ An intelligent financial statement analyzer that automatically categorizes bank 
 
 ## ✨ Features
 
-- **CSV Parsing**: Parse bank statements from multiple CSV formats with support for various column name aliases
+- **Statement Import**: Parse CSV and native Excel (`.xlsx`, `.xls`) bank statements using recognized column headers.
 - **Smart Categorization**: Automatically categorize transactions using regex-based patterns and rules
 - **Interactive Web Interface**: Upload statements and view categorized reports through a clean web UI
 - **Transaction Review**: Review and reclassify uncategorized transactions in real-time
@@ -87,16 +87,22 @@ uv sync
    Navigate to `http://localhost:8000`
 
 3. **Upload statements**:
-    - Upload one or more CSV files containing bank statements
+    - Upload one or more CSV, XLSX or XLS bank statements, including a mixture of formats
     - Optionally filter by date range
-    - Click "Analyze" to process
+    - Click "Preview selected statements" to inspect imported rows, totals and any warnings
+    - For Excel, select the transaction sheets you want and update the preview if selections change
+    - Click "Confirm & Generate Report"
 
 4. **Review results**:
     - View the generated HTML report with categorized transactions
     - Click "Review" to edit categorizations for problematic transactions
     - Access the "Settings" page to manage categorization rules
 
-Upload limits are configured together in `app/const.py`: up to 10 CSV files per request, 10 MiB per file, and 50 MiB for the complete request including multipart form data. Change those values in that file to adjust the limits. The upload page displays the current limits. Requests above the total limit and files above the per-file limit are rejected with an error before they are saved for analysis.
+Upload limits are configured together in `app/const.py`: up to 10 statement files per request, 10 MiB per file, and 50 MiB for the complete request including multipart form data. Change those values in that file to adjust the limits. The upload page displays the current limits. Requests above the total limit and files above the per-file limit are rejected with an error before they are saved for analysis.
+
+Excel imports recognize transaction dates, descriptions, split debit/credit columns or signed amounts (including Dr/Cr indicators), and optional running balances. Excel text dates use day-first ordering unless explicitly year-first. The importer skips metadata, repeated headers and recognizable summary rows. It reports excluded malformed transaction rows and discrepancies between balances and transaction amounts. Excel workbooks must be unencrypted and within 50 sheets, 100,000 rows per sheet, 128 columns, two million cells overall, and 100 MiB expanded ZIP content for XLSX. Open the workbook locally and save an unencrypted standard XLS or XLSX copy if necessary. Formula cells require stored calculated results.
+
+The native Axis Bank XLS and SBI XLSX layouts have been checked with local samples. Synthetic examples also exercise common layouts associated with other Indian banks. See the [Excel verification record](roadmap.md#excel-verification-record) for the exact evidence and gaps.
 
 ### Command Line Interface
 
@@ -109,15 +115,15 @@ python test_pipeline.py
 Or use `main.py` to parse and analyze statements:
 
 ```python
-from app.parser import parse_csv
+from app.excel_importer import parse_statement
 from app.categorizer import categorize_dataframe
 from app.analyzer import analyze
 
-# Parse a CSV statement
-result = parse_csv("path/to/statement.csv")
+# Parse a CSV, XLSX or XLS statement
+result = parse_statement("path/to/statement.xlsx")
 
 # Categorize transactions
-df = categorize_dataframe(result.dataframe)
+df = categorize_dataframe(result.df)
 
 # Generate analysis
 analysis = analyze(df)
@@ -131,6 +137,7 @@ LedgerLens/
 │   ├── analyzer.py                   # Transaction analysis logic
 │   ├── categorizer.py                # Transaction categorization
 │   ├── const.py                      # Category rules and configuration
+│   ├── excel_importer.py              # Statement dispatch and Excel parsing
 │   ├── fast_api.py                   # FastAPI web server
 │   ├── parser.py                     # CSV parsing utilities
 │   ├── report_builder.py             # HTML report generation
@@ -144,7 +151,7 @@ LedgerLens/
 │   └── rules.json                    # Stored categorization rules
 ├── reports/                          # Generated HTML reports
 ├── sessions/                         # Session state files
-├── uploads/                          # Uploaded CSV files
+├── uploads/                          # Local uploaded statements
 ├── main.py                           # CLI entry point
 ├── test_pipeline.py                  # Test/example script
 ├── pyproject.toml                    # Project configuration
@@ -185,11 +192,14 @@ DEBIT_ALIASES = ["Debit", "CR", "Debit Amount"]
 CREDIT_ALIASES = ["Credit", "DR", "Credit Amount"]
 ```
 
+Excel has corresponding `EXCEL_*_ALIASES` lists in the same module, plus amount and direction aliases. Workbook header matching is case-insensitive and uses ordinary debit/credit terminology.
+
 ## 📊 API Endpoints
 
 | Method | Endpoint           | Description                  |
 | ------ | ------------------ | ---------------------------- |
 | GET    | `/`                | Upload interface             |
+| POST   | `/preview`         | Preview statements and Excel sheet selection |
 | POST   | `/analyze`         | Process uploaded statements  |
 | GET    | `/report/{id}`     | View generated report        |
 | GET    | `/review/{id}`     | Transaction review interface |
@@ -204,6 +214,9 @@ CREDIT_ALIASES = ["Credit", "DR", "Credit Amount"]
 - **fastapi** (0.134.0+) - Modern web framework
 - **uvicorn** (0.41.0+) - ASGI server
 - **pandas** (3.0.1+) - Data processing
+- **openpyxl** (3.1.5+) - Native XLSX reader
+- **xlrd** (2.0.2+) - Native XLS reader
+- **defusedxml** (0.7.1+) - Excel XML parser protection
 - **jinja2** (3.1.6+) - Template engine
 - **plotly** (6.5.2+) - Interactive visualizations
 - **aiofiles** (25.1.0+) - Async file I/O
@@ -211,15 +224,7 @@ CREDIT_ALIASES = ["Credit", "DR", "Credit Amount"]
 
 ## 📝 Example Bank Statements
 
-Sample bank statements are included to test the application:
-
-```
-uploads/
-├── Axis_statement_last_3_months.csv
-├── AxisBank_Dec_Month_Statement.csv
-├── SBI_Dec_Month_Statement.csv
-└── SBI_statement_last_3_months.csv
-```
+Invented CSV fixtures are available in `tests/fixtures/`. The workbook tests in `tests/test_excel_importer.py` generate synthetic XLS/XLSX statements in temporary directories. Personal statements can be placed in the locally ignored `uploads/` directory.
 
 ## 🐛 Troubleshooting
 
@@ -230,15 +235,15 @@ uploads/
 uvicorn app.fast_api:app --reload --host 127.0.0.1 --port 8000
 ```
 
-### CSV Parsing Errors
+### Statement Parsing Errors
 
-- Ensure your CSV has one of the recognized column names (see Configuration)
+- Ensure your statement has recognizable transaction column names (see Configuration)
 - Check that date format matches the parser's expectations
 - Review warnings in the UI after upload
 
 ### Memory Issues with Large Files
 
-If a CSV exceeds the configured upload limits, split it into smaller files before uploading or adjust the limits in `app/const.py`.
+If a statement exceeds the configured upload limits, split it into smaller files before uploading or adjust the upload limits in `app/const.py`. Excel workbook structure limits are defined in `app/excel_importer.py`.
 
 ## 📄 License
 
