@@ -32,6 +32,7 @@ from starlette.exceptions import HTTPException
 from starlette.formparsers import MultiPartException
 from starlette.types import ASGIApp, Message, Receive, Scope, Send
 
+from app import const
 from app.analyzer import analyze
 from app.categorizer import categorize_dataframe
 from app.parser import merge_statements, parse_csv
@@ -42,7 +43,6 @@ from app.rules_store import (
     reset_to_defaults,
     save_rules,
 )
-from app import const
 
 # ── Directories ───────────────────────────────────────────────────────────────
 
@@ -55,6 +55,7 @@ TEMPLATES_DIR = BASE_DIR / "app" / "templates"
 
 for d in (UPLOAD_DIR, REPORT_DIR, SESSION_DIR, DATA_DIR):
     d.mkdir(exist_ok=True)
+
 
 def cleanup_expired_artifacts(now: float | None = None) -> None:
     """Remove expired app-generated sessions and reports from their own folders."""
@@ -100,7 +101,7 @@ async def lifespan(_: FastAPI) -> AsyncIterator[None]:
     yield
 
 
-app = FastAPI(title="Financial Analyzer", lifespan=lifespan)
+app = FastAPI(title="Ledger Lens", lifespan=lifespan)
 
 
 class RequestSizeLimitMiddleware:
@@ -203,11 +204,7 @@ def _recent_sessions_html(limit: int = 10) -> str:
 
     reports.sort(reverse=True)
     if not reports:
-        return (
-            '<p class="recent-empty">'
-            "No reports yet. Upload a statement to create one."
-            "</p>"
-        )
+        return '<p class="recent-empty">' "No reports yet. Upload a statement to create one." "</p>"
 
     items = []
     for modified, session_id in reports[:limit]:
@@ -231,17 +228,15 @@ def _recent_sessions_html(limit: int = 10) -> str:
             f'<div class="session-entry" data-session-id="{escape(session_id)}">'
             f'<a class="session-item" href="/report/{escape(session_id)}">'
             f'<span class="session-info"><strong>{label}</strong>'
-            f'<small>Session {escape(session_id)}</small></span>'
-            f'<time>{escape(updated)}</time></a>'
+            f"<small>Session {escape(session_id)}</small></span>"
+            f"<time>{escape(updated)}</time></a>"
             f'<button class="session-delete" type="button" '
             f'aria-label="Delete report {escape(session_id)}" '
-            f'onclick="deleteSession(\'{escape(session_id)}\')">Delete</button>'
+            f"onclick=\"deleteSession('{escape(session_id)}')\">Delete</button>"
             "</div>"
         )
     return "".join(items) or (
-        '<p class="recent-empty">'
-        "No reports yet. Upload a statement to create one."
-        "</p>"
+        '<p class="recent-empty">' "No reports yet. Upload a statement to create one." "</p>"
     )
 
 
@@ -256,20 +251,26 @@ async def preview_statements(request: Request):
     except MultiPartException:
         return JSONResponse(
             status_code=413,
-            content={"error": f"Too many files uploaded. The maximum is {const.MAX_UPLOAD_FILES} files per request."},
+            content={
+                "error": f"Too many files uploaded. The maximum is {const.MAX_UPLOAD_FILES} files per request."
+            },
         )
     except HTTPException as exc:
         if exc.status_code == 400 and "too many files" in str(exc.detail).lower():
             return JSONResponse(
                 status_code=413,
-                content={"error": f"Too many files uploaded. The maximum is {const.MAX_UPLOAD_FILES} files per request."},
+                content={
+                    "error": f"Too many files uploaded. The maximum is {const.MAX_UPLOAD_FILES} files per request."
+                },
             )
         return JSONResponse(status_code=exc.status_code, content={"error": str(exc.detail)})
 
     files = [value for value in form.getlist("files") if isinstance(value, UploadFile)]
     if not files or all(not file.filename for file in files):
         await form.close()
-        return JSONResponse(status_code=400, content={"error": "Choose at least one CSV file to preview."})
+        return JSONResponse(
+            status_code=400, content={"error": "Choose at least one CSV file to preview."}
+        )
 
     invalid_files = [
         file.filename or "(unnamed file)"
@@ -280,7 +281,9 @@ async def preview_statements(request: Request):
         await form.close()
         return JSONResponse(
             status_code=400,
-            content={"error": "Only CSV files are accepted. Invalid file(s): " + ", ".join(invalid_files)},
+            content={
+                "error": "Only CSV files are accepted. Invalid file(s): " + ", ".join(invalid_files)
+            },
         )
 
     oversized = [
@@ -324,7 +327,9 @@ async def preview_statements(request: Request):
         return JSONResponse(status_code=400, content={"error": str(exc)})
     if start_date and end_date and start_date > end_date:
         await form.close()
-        return JSONResponse(status_code=400, content={"error": "Start date must be on or before end date."})
+        return JSONResponse(
+            status_code=400, content={"error": "Start date must be on or before end date."}
+        )
 
     preview_id = uuid.uuid4().hex[:10]
     temp_paths: list[Path] = []
@@ -340,7 +345,9 @@ async def preview_statements(request: Request):
                 filename = file.filename or "uploaded file"
                 return JSONResponse(
                     status_code=422,
-                    content={"error": f"Could not preview {filename}: {exc} Check that it is a supported bank statement CSV."},
+                    content={
+                        "error": f"Could not preview {filename}: {exc} Check that it is a supported bank statement CSV."
+                    },
                 )
 
         df = results[0].df if len(results) == 1 else merge_statements(results)
@@ -351,7 +358,9 @@ async def preview_statements(request: Request):
         if df.empty:
             return JSONResponse(
                 status_code=422,
-                content={"error": "No transactions remain after parsing and applying the selected date range. Change the dates or choose different files."},
+                content={
+                    "error": "No transactions remain after parsing and applying the selected date range. Change the dates or choose different files."
+                },
             )
 
         sample = []
@@ -380,7 +389,10 @@ async def preview_statements(request: Request):
             content={
                 "files": files_preview,
                 "transaction_count": len(df),
-                "date_range": [df["date"].min().date().isoformat(), df["date"].max().date().isoformat()],
+                "date_range": [
+                    df["date"].min().date().isoformat(),
+                    df["date"].max().date().isoformat(),
+                ],
                 "warnings": warnings,
                 "sample": sample,
             }
@@ -412,7 +424,7 @@ async def analyze_statements(request: Request):
                 content={
                     "error": (
                         "Too many files uploaded. The maximum is "
-                    f"{const.MAX_UPLOAD_FILES} files per request."
+                        f"{const.MAX_UPLOAD_FILES} files per request."
                     )
                 },
             )
@@ -429,9 +441,7 @@ async def analyze_statements(request: Request):
         return JSONResponse(status_code=400, content={"error": "No files uploaded."})
 
     oversized = [
-        f.filename or "(unnamed file)"
-        for f in files
-        if (f.size or 0) > const.MAX_FILE_SIZE_BYTES
+        f.filename or "(unnamed file)" for f in files if (f.size or 0) > const.MAX_FILE_SIZE_BYTES
     ]
     if oversized:
         await form.close()
@@ -440,8 +450,7 @@ async def analyze_statements(request: Request):
             content={
                 "error": (
                     "File size limit exceeded. Each CSV must be at most "
-                    f"{const.MAX_FILE_SIZE_BYTES} bytes. Oversized file(s): "
-                    + ", ".join(oversized)
+                    f"{const.MAX_FILE_SIZE_BYTES} bytes. Oversized file(s): " + ", ".join(oversized)
                 )
             },
         )
@@ -456,8 +465,7 @@ async def analyze_statements(request: Request):
         return JSONResponse(
             status_code=400,
             content={
-                "error": "Only CSV files are accepted. Invalid file(s): "
-                + ", ".join(invalid_files)
+                "error": "Only CSV files are accepted. Invalid file(s): " + ", ".join(invalid_files)
             },
         )
 
@@ -509,7 +517,7 @@ async def analyze_statements(request: Request):
 
         df = parse_results[0].df if len(parse_results) == 1 else merge_statements(parse_results)
 
-    # ── Date range filter ─────────────────────────────────────────────────────
+        # ── Date range filter ─────────────────────────────────────────────────────
         if start_date:
             df = df[df["date"] >= pd.Timestamp(start_date)]
         if end_date:
@@ -525,8 +533,7 @@ async def analyze_statements(request: Request):
 
         df = categorize_dataframe(df)
         source_files = [
-            (file.filename or "").replace("\\", "/").rsplit("/", 1)[-1]
-            for file in files
+            (file.filename or "").replace("\\", "/").rsplit("/", 1)[-1] for file in files
         ]
         _save_session(
             session_id,
@@ -545,7 +552,6 @@ async def analyze_statements(request: Request):
         for path in saved_paths:
             path.unlink(missing_ok=True)
         await form.close()
-
 
 
 # ── Report ────────────────────────────────────────────────────────────────────
@@ -621,8 +627,7 @@ def review_page(session_id: str):
 
     categories = get_category_names()
     cat_options = "".join(
-        f'<option value="{escape(c, quote=True)}">{escape(c)}</option>'
-        for c in categories
+        f'<option value="{escape(c, quote=True)}">{escape(c)}</option>' for c in categories
     )
 
     rows_html = ""
@@ -663,7 +668,7 @@ async def apply_review(session_id: str, request: Request):
 
     try:
         body = await request.json()
-    except (ValueError, UnicodeDecodeError):
+    except ValueError, UnicodeDecodeError:
         return JSONResponse(status_code=400, content={"error": "Invalid review submission."})
     if not isinstance(body, dict) or not isinstance(body.get("overrides"), dict):
         return JSONResponse(status_code=400, content={"error": "Invalid review submission."})
