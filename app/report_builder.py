@@ -16,7 +16,7 @@ from jinja2 import Environment, select_autoescape
 
 from app.analyzer import AnalysisResult
 
-REPORT_VERSION = "5"
+REPORT_VERSION = "6"
 
 # ── Color palette ─────────────────────────────────────────────────────────────
 
@@ -105,7 +105,7 @@ def _chart_spending_pie(result: AnalysisResult) -> str:
             marker=dict(colors=COLORS[: len(labels)], line=dict(color="#1e293b", width=2)),
             textinfo="label+percent",
             textfont=dict(size=12),
-            hovertemplate="<b>%{label}</b><br>₹%{value:,.0f}<br>%{percent}<extra></extra>",
+            hovertemplate="<b>%{label}</b><br>₹%{value:,.2f}<br>%{percent}<extra></extra>",
         )
     )
     fig.update_layout(
@@ -132,7 +132,7 @@ def _chart_monthly_bar(result: AnalysisResult) -> str:
             y=incomes,
             marker_color=INCOME_COLOR,
             opacity=0.85,
-            hovertemplate="Income: ₹%{y:,.0f}<extra></extra>",
+            hovertemplate="Income: ₹%{y:,.2f}<extra></extra>",
         )
     )
     fig.add_trace(
@@ -142,7 +142,7 @@ def _chart_monthly_bar(result: AnalysisResult) -> str:
             y=expenses,
             marker_color=EXPENSE_COLOR,
             opacity=0.85,
-            hovertemplate="Expenses: ₹%{y:,.0f}<extra></extra>",
+            hovertemplate="Expenses: ₹%{y:,.2f}<extra></extra>",
         )
     )
     fig.add_trace(
@@ -153,7 +153,7 @@ def _chart_monthly_bar(result: AnalysisResult) -> str:
             mode="lines+markers",
             line=dict(color=NET_COLOR, width=2.5),
             marker=dict(size=7),
-            hovertemplate="Net: ₹%{y:,.0f}<extra></extra>",
+            hovertemplate="Net: ₹%{y:,.2f}<extra></extra>",
         )
     )
     fig.update_layout(
@@ -179,7 +179,7 @@ def _chart_daily_trend(result: AnalysisResult) -> str:
             fill="tozeroy",
             line=dict(color=EXPENSE_COLOR, width=1.5),
             fillcolor="rgba(239,68,68,0.15)",
-            hovertemplate="%{x}<br>₹%{y:,.0f}<extra></extra>",
+            hovertemplate="%{x}<br>₹%{y:,.2f}<extra></extra>",
             name="Daily Spend",
         )
     )
@@ -204,8 +204,8 @@ def _chart_category_bar(result: AnalysisResult) -> str:
             y=cats,
             orientation="h",
             marker=dict(color=colors, line=dict(color="rgba(0,0,0,0)")),
-            hovertemplate="<b>%{y}</b><br>₹%{x:,.0f}<extra></extra>",
-            text=[f"₹{t:,.0f}" for t in totals],
+            hovertemplate="<b>%{y}</b><br>₹%{x:,.2f}<extra></extra>",
+            text=[f"₹{t:,.2f}" for t in totals],
             textposition="outside",
             textfont=dict(size=11),
         )
@@ -238,7 +238,7 @@ def generate_report(
         if row["category"] in ("Other", "Other Income")
     )
     table_transactions = result.transactions.copy()
-    table_transactions["date_iso"] = pd.to_datetime(table_transactions["date"]).dt.strftime(
+    table_transactions["date_iso"] = pd.to_datetime(table_transactions["date"], format="%d %b %Y").dt.strftime(
         "%Y-%m-%d"
     )
     table_categories = sorted(table_transactions["category"].dropna().unique())

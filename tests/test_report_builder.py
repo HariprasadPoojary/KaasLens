@@ -91,13 +91,13 @@ class TestReportFile:
 class TestReportContent:
 
     def test_is_valid_html(self, report_html):
-        assert report_html.strip().startswith("<!DOCTYPE html>")
+        assert report_html.strip().lower().startswith("<!doctype html>")
         assert "</html>" in report_html
 
     def test_contains_kpi_values(self, report_html):
         # KPI section should show income/expense numbers
         assert "₹" in report_html
-        assert "Total Income" in report_html.upper() or "TOTAL INCOME" in report_html
+        assert "TOTAL INCOME" in report_html.upper()
 
     def test_contains_chart_divs(self, report_html):
         # Plotly renders into div elements — not raw JSON text
@@ -145,6 +145,15 @@ class TestReportContent:
 
     def test_category_summary_present(self, report_html):
         assert "Category Summary" in report_html or "CATEGORY SUMMARY" in report_html
+
+    def test_report_dates_include_may_and_september(self, analysis_result, tmp_path):
+        analysis_result.transactions.loc[0, "date"] = "31 May 2024"
+        analysis_result.transactions.loc[1, "date"] = "30 Sep 2024"
+        out = tmp_path / "mixed-months.html"
+        generate_report(analysis_result, str(out))
+        html = out.read_text(encoding="utf-8")
+        assert 'data-date="2024-05-31"' in html
+        assert 'data-date="2024-09-30"' in html
 
 
 # ── Review banner ─────────────────────────────────────────────────────────────

@@ -16,6 +16,22 @@ import pytest
 
 from app.analyzer import analyze
 
+
+def test_cash_direction_independent_of_custom_categories():
+    frame = pd.DataFrame({
+        "date": pd.to_datetime(["2024-01-01", "2024-01-02"]),
+        "description": ["Salary", "Purchase"],
+        "amount": [60000.25, -1250.15],
+        "type": ["credit", "debit"],
+        "category": ["Employment", "Income"],
+    })
+    result = analyze(frame)
+    assert result.total_income == 60000.25
+    assert result.total_expenses == 1250.15
+    assert result.net_savings == 58750.10
+    assert result.monthly[0].income == 60000.25
+    assert result.monthly[0].expenses == 1250.15
+
 # ── Fixtures ──────────────────────────────────────────────────────────────────
 
 

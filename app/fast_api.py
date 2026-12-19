@@ -35,7 +35,8 @@ from starlette.types import ASGIApp, Message, Receive, Scope, Send
 from app import const
 from app.analyzer import analyze
 from app.categorizer import categorize_dataframe
-from app.parser import merge_statements, parse_csv
+from app.excel_importer import SUPPORTED_EXTENSIONS, parse_statement
+from app.parser import merge_statements
 from app.report_builder import REPORT_VERSION, generate_report
 from app.rules_store import (
     get_category_names,
@@ -243,9 +244,28 @@ def _recent_sessions_html(limit: int = 10) -> str:
 # ── Analyze ───────────────────────────────────────────────────────────────────
 
 
+def _sheet_selection(raw: object, file_count: int) -> dict[int, list[str]]:
+    if raw is None:
+        return {}
+    try:
+        selection = json.loads(raw) if isinstance(raw, str) else None
+        if not isinstance(selection, dict):
+            raise ValueError
+        result = {}
+        for key, names in selection.items():
+            if not key.isdigit() or not 0 <= int(key) < file_count or not isinstance(names, list):
+                raise ValueError
+            if not all(isinstance(name, str) for name in names):
+                raise ValueError
+            result[int(key)] = names
+        return result
+    except (ValueError, TypeError):
+        raise ValueError("Invalid Excel sheet selection. Preview the files again.") from None
+
+
 @app.post("/preview")
 async def preview_statements(request: Request):
-    """Parse uploads for a preview, removing every temporary CSV before returning."""
+    """Parse uploads for a preview, removing every temporary file before returning."""
     try:
         form = await request.form(max_files=const.MAX_UPLOAD_FILES)
     except MultiPartException:
@@ -269,20 +289,20 @@ async def preview_statements(request: Request):
     if not files or all(not file.filename for file in files):
         await form.close()
         return JSONResponse(
-            status_code=400, content={"error": "Choose at least one CSV file to preview."}
+            status_code=400, content={"error": "Choose at least one CSV or Excel file to preview."}
         )
 
     invalid_files = [
         file.filename or "(unnamed file)"
         for file in files
-        if not file.filename or Path(file.filename).suffix.lower() != ".csv"
+        if not file.filename or Path(file.filename).suffix.lower() not in SUPPORTED_EXTENSIONS
     ]
     if invalid_files:
         await form.close()
         return JSONResponse(
             status_code=400,
             content={
-                "error": "Only CSV files are accepted. Invalid file(s): " + ", ".join(invalid_files)
+                "error": "Only CSV, XLSX and XLS files are accepted. Invalid file(s): " + ", ".join(invalid_files)
             },
         )
 
@@ -297,7 +317,7 @@ async def preview_statements(request: Request):
             status_code=413,
             content={
                 "error": (
-                    f"File size limit exceeded. Each CSV must be at most {const.MAX_FILE_SIZE_BYTES} bytes. "
+                    f"File size limit exceeded. Each file must be at most {const.MAX_FILE_SIZE_BYTES} bytes. "
                     "Oversized file(s): " + ", ".join(oversized)
                 )
             },
@@ -322,6 +342,7 @@ async def preview_statements(request: Request):
     try:
         start_date = parse_date_filter(date_from, "Start date")
         end_date = parse_date_filter(date_to, "End date")
+        sheet_selection = _sheet_selection(form.get("sheet_selection"), len(files))
     except ValueError as exc:
         await form.close()
         return JSONResponse(status_code=400, content={"error": str(exc)})
@@ -336,17 +357,21 @@ async def preview_statements(request: Request):
     try:
         results = []
         for index, file in enumerate(files):
-            path = UPLOAD_DIR / f"preview_{preview_id}_{index}.csv"
+            extension = Path(file.filename or "").suffix.lower()
+            path = UPLOAD_DIR / f"preview_{preview_id}_{index}{extension}"
             temp_paths.append(path)
             path.write_bytes(await file.read())
             try:
-                results.append(parse_csv(str(path)))
+                result = parse_statement(str(path), sheet_selection.get(index))
+                if result.sheets:
+                    result.df["source_file"] = Path(file.filename or "").name
+                results.append(result)
             except Exception as exc:
                 filename = file.filename or "uploaded file"
                 return JSONResponse(
                     status_code=422,
                     content={
-                        "error": f"Could not preview {filename}: {exc} Check that it is a supported bank statement CSV."
+                        "error": f"Could not preview {filename}: {exc} Check that it is a supported bank statement CSV or Excel workbook."
                     },
                 )
 
@@ -373,6 +398,8 @@ async def preview_statements(request: Request):
                     "description": str(row["description"]),
                     "amount": float(transaction_amount),
                     "type": str(row["type"]),
+                    **({"sheet": str(row["source_sheet"]), "row": int(row["source_row"])}
+                       if pd.notna(row.get("source_sheet")) else {}),
                 }
             )
         files_preview = [
@@ -381,6 +408,7 @@ async def preview_statements(request: Request):
                 "detected_columns": result.detected_columns,
                 "transaction_count": result.row_count,
                 "warnings": result.warnings,
+                "sheets": result.sheets,
             }
             for index, result in enumerate(results)
         ]
@@ -395,6 +423,8 @@ async def preview_statements(request: Request):
                 ],
                 "warnings": warnings,
                 "sample": sample,
+                "credit_total": round(float(df.loc[df["amount"] > 0, "amount"].sum()), 2),
+                "debit_total": round(float(-df.loc[df["amount"] < 0, "amount"].sum()), 2),
             }
         )
     finally:
@@ -449,7 +479,7 @@ async def analyze_statements(request: Request):
             status_code=413,
             content={
                 "error": (
-                    "File size limit exceeded. Each CSV must be at most "
+                    "File size limit exceeded. Each file must be at most "
                     f"{const.MAX_FILE_SIZE_BYTES} bytes. Oversized file(s): " + ", ".join(oversized)
                 )
             },
@@ -458,14 +488,14 @@ async def analyze_statements(request: Request):
     invalid_files = [
         f.filename or "(unnamed file)"
         for f in files
-        if not f.filename or Path(f.filename).suffix.lower() != ".csv"
+        if not f.filename or Path(f.filename).suffix.lower() not in SUPPORTED_EXTENSIONS
     ]
     if invalid_files:
         await form.close()
         return JSONResponse(
             status_code=400,
             content={
-                "error": "Only CSV files are accepted. Invalid file(s): " + ", ".join(invalid_files)
+                "error": "Only CSV, XLSX and XLS files are accepted. Invalid file(s): " + ", ".join(invalid_files)
             },
         )
 
@@ -483,6 +513,7 @@ async def analyze_statements(request: Request):
     try:
         start_date = parse_date_filter(date_from, "Start date")
         end_date = parse_date_filter(date_to, "End date")
+        sheet_selection = _sheet_selection(form.get("sheet_selection"), len(files))
     except ValueError as e:
         await form.close()
         return JSONResponse(status_code=400, content={"error": str(e)})
@@ -501,16 +532,19 @@ async def analyze_statements(request: Request):
 
     try:
         for index, file in enumerate(files):
-            dest = UPLOAD_DIR / f"{session_id}_{index}.csv"
+            extension = Path(file.filename or "").suffix.lower()
+            dest = UPLOAD_DIR / f"{session_id}_{index}{extension}"
             saved_paths.append(dest)
             dest.write_bytes(await file.read())
             try:
-                result = parse_csv(str(dest))
+                result = parse_statement(str(dest), sheet_selection.get(index))
+                if result.sheets:
+                    result.df["source_file"] = Path(file.filename or "").name
             except Exception as e:
                 filename = file.filename or "uploaded file"
                 return JSONResponse(
                     status_code=422,
-                    content={"error": f"Could not read {filename} as a valid CSV: {e}"},
+                    content={"error": f"Could not read {filename} as a valid statement: {e}"},
                 )
             parse_results.append(result)
             all_warnings.extend(result.warnings)

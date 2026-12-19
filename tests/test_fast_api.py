@@ -2,6 +2,7 @@
 
 import pickle
 import os
+import json
 
 import pandas as pd
 import pytest
@@ -11,6 +12,8 @@ import app.fast_api as fast_api
 import app.rules_store as rules_store
 from app import const
 from app.const import CATEGORY_RULES
+from app.report_builder import generate_report
+from test_excel_importer import write_workbook
 
 
 @pytest.fixture
@@ -52,7 +55,53 @@ def test_analyze_rejects_non_csv_upload(client, tmp_path):
     )
 
     assert response.status_code == 400
-    assert "Only CSV files" in response.json()["error"]
+    assert "Only CSV, XLSX and XLS files" in response.json()["error"]
+    assert list((tmp_path / "uploads").iterdir()) == []
+
+
+@pytest.mark.parametrize("extension", [".XLSX", ".XLS"])
+def test_excel_mixed_preview_sheet_selection_and_real_report(client, tmp_path, monkeypatch, extension):
+    workbook = write_workbook(tmp_path / ("ledger" + extension), {
+        "Expenses": [["Date", "Description", "Amount"], ["2024-02-01", "Cafe", -1250.15]],
+        "Income": [["Date", "Description", "Amount"], ["2024-02-02", "Salary", 60000.25]],
+        "Notes": [["Notes only"]],
+    })
+    uploaded = [("files", (workbook.name, workbook.read_bytes())), ("files", ("statement.csv", VALID_CSV))]
+    preview = client.post("/preview", files=uploaded)
+    assert preview.status_code == 200
+    assert preview.json()["transaction_count"] == 4
+    assert preview.json()["credit_total"] == 110000.25
+    assert preview.json()["debit_total"] == 1750.15
+    assert [s["selected"] for s in preview.json()["files"][0]["sheets"]] == [True, True, False]
+
+    selection = {"sheet_selection": json.dumps({"0": ["Expenses"]})}
+    updated = client.post("/preview", files=uploaded, data=selection)
+    assert updated.status_code == 200
+    assert updated.json()["transaction_count"] == 3
+    assert updated.json()["credit_total"] == 50000
+    assert updated.json()["debit_total"] == 1750.15
+    assert updated.json()["sample"][-1]["sheet"] == "Expenses"
+    assert updated.json()["sample"][-1]["row"] == 2
+
+    monkeypatch.setattr(fast_api, "generate_report", generate_report)
+    analysis = client.post("/analyze", files=uploaded, data=selection)
+    assert analysis.status_code == 200
+    url = analysis.json()["report_url"]
+    report = client.get(url)
+    assert report.status_code == 200
+    assert "₹50,000.00" in report.text and "₹1,750.15" in report.text and "₹48,249.85" in report.text
+    assert 'data-amount="-1250.15"' in report.text
+    with (tmp_path / "sessions" / (url.split("/")[-1] + ".pkl")).open("rb") as source:
+        df = pickle.load(source)["df"]
+    assert df.loc[df["source_sheet"] == "Expenses", "source_row"].tolist() == [2]
+    assert list((tmp_path / "uploads").iterdir()) == []
+
+
+@pytest.mark.parametrize("route", ["/preview", "/analyze"])
+@pytest.mark.parametrize("filename,content", [("broken.xlsx", b"PK\x03\x04bad"), ("wrong.xls", b"not Excel"), ("wrong.csv", b"PK\x03\x04bad")])
+def test_reject_invalid_workbooks(client, tmp_path, route, filename, content):
+    response = client.post(route, files={"files": (filename, content)})
+    assert response.status_code == 422
     assert list((tmp_path / "uploads").iterdir()) == []
 
 
@@ -154,7 +203,7 @@ def test_analyze_rejects_file_over_configured_size_limit(client, monkeypatch):
     )
 
     assert response.status_code == 413
-    assert "Each CSV must be at most" in response.json()["error"]
+    assert "Each file must be at most" in response.json()["error"]
 
 
 def test_analyze_accepts_file_count_at_configured_limit(client, monkeypatch):
@@ -238,7 +287,7 @@ def test_home_page_displays_configured_upload_limits(client, monkeypatch):
     response = client.get("/")
 
     assert response.status_code == 200
-    assert "up to 3 CSV files" in response.text
+    assert "up to 3 CSV or Excel files" in response.text
     assert "2 MiB per file" in response.text
     assert "7 MiB total per upload" in response.text
 

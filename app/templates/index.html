@@ -266,6 +266,7 @@
 			.preview-table th, .preview-table td { padding: 7px; border-bottom: 1px solid var(--border); white-space: nowrap; }
 			.preview-actions { display: flex; gap: 10px; }
 			.preview-actions .btn { display: block; margin-top: 14px; }
+			.preview-actions .btn[hidden] { display: none; }
 			.btn.secondary { background: var(--surface2); box-shadow: none; }
 			.file-item {
 				display: flex;
@@ -498,15 +499,15 @@
 				onclick="document.getElementById('file-input').click()"
 			>
 				<span class="drop-icon">📂</span>
-				<div class="drop-title">Drop CSV files here</div>
+				<div class="drop-title">Drop CSV or Excel statements here</div>
 				<div class="drop-sub">
 					or click to browse &nbsp;·&nbsp;
 					<span>multiple files supported</span>
 				</div>
-				<input type="file" id="file-input" accept=".csv" multiple />
+				<input type="file" id="file-input" accept=".csv,.xlsx,.xls" multiple />
 			</div>
 			<p class="upload-limit">
-				Limits: up to __MAX_UPLOAD_FILES__ CSV files, __MAX_FILE_SIZE__ per file,
+				Limits: up to __MAX_UPLOAD_FILES__ CSV or Excel files, __MAX_FILE_SIZE__ per file,
 				and __MAX_REQUEST_SIZE__ total per upload (including form data).
 			</p>
 			<div class="date-range">
@@ -528,6 +529,7 @@
 				<div id="preview-content"></div>
 				<div class="preview-actions">
 					<button class="btn secondary" type="button" onclick="backToFiles()">Choose different files</button>
+					<button class="btn secondary" id="refresh-preview" type="button" onclick="previewFiles()" hidden>Update preview</button>
 					<button class="btn" id="confirm-btn" type="button" onclick="submitFiles()">Confirm &amp; Generate Report</button>
 				</div>
 			</section>
@@ -590,6 +592,7 @@
 			}
 
 			let selectedFiles = [];
+			let sheetSelection = {};
 			document.getElementById("analyze-btn").textContent = "Preview selected statements";
 			const zone = document.getElementById("dropzone");
 			zone.addEventListener("dragover", (e) => {
@@ -610,7 +613,12 @@
 					addFiles([...e.target.files]),
 				);
 			function addFiles(f) {
-				f.filter((x) => x.name.toLowerCase().endsWith(".csv")).forEach(
+				const supported = (file) => /\.(csv|xlsx|xls)$/i.test(file.name);
+				const invalid = f.filter((file) => !supported(file));
+				const errorBox = document.getElementById("error-box");
+				errorBox.style.display = invalid.length ? "block" : "none";
+				errorBox.textContent = invalid.length ? "Choose CSV, XLSX or XLS files. Unsupported: " + invalid.map((file) => file.name).join(", ") : "";
+				f.filter(supported).forEach(
 					(x) => {
 						if (
 							!selectedFiles.find(
@@ -627,16 +635,25 @@
 				renderFileList();
 			}
 			function renderFileList() {
-				document.getElementById("file-list").innerHTML = selectedFiles
-					.map(
-						(f, i) => `
-      <div class="file-item">📄
-        <span class="file-name">${f.name}</span>
-        <span class="file-size">${(f.size / 1024).toFixed(1)} KB</span>
-        <button class="file-remove" onclick="removeFile(${i})">✕</button>
-      </div>`,
-					)
-					.join("");
+				sheetSelection = {};
+				const fileList = document.getElementById("file-list");
+				fileList.replaceChildren();
+				selectedFiles.forEach((file, index) => {
+					const item = document.createElement("div");
+					item.className = "file-item";
+					const name = document.createElement("span");
+					name.className = "file-name";
+					name.textContent = file.name;
+					const size = document.createElement("span");
+					size.className = "file-size";
+					size.textContent = `${(file.size / 1024).toFixed(1)} KB`;
+					const remove = document.createElement("button");
+					remove.className = "file-remove";
+					remove.textContent = "✕";
+					remove.addEventListener("click", () => removeFile(index));
+					item.append("📄", name, size, remove);
+					fileList.append(item);
+				});
 				document
 					.getElementById("analyze-btn")
 					.classList.toggle("visible", selectedFiles.length > 0);
@@ -646,6 +663,7 @@
 				const to = document.getElementById("date-to").value;
 				if (from) form.append("date_from", from);
 				if (to) form.append("date_to", to);
+				form.append("sheet_selection", JSON.stringify(sheetSelection));
 			}
 			function backToFiles() {
 				document.getElementById("preview-panel").hidden = true;
@@ -653,13 +671,16 @@
 				document.getElementById("error-box").style.display = "none";
 			}
 			function renderPreview(data) {
+				document.getElementById("confirm-btn").disabled = false;
+				document.getElementById("refresh-preview").hidden = true;
 				const content = document.getElementById("preview-content");
 				content.replaceChildren();
 				const summary = document.createElement("p");
 				summary.className = "preview-summary";
-				summary.textContent = `${data.transaction_count} transactions · ${data.date_range[0]} to ${data.date_range[1]} · sample of up to 5 rows`;
+				const money = (value) => value.toLocaleString("en-IN", {style: "currency", currency: "INR"});
+				summary.textContent = `${data.transaction_count} transactions · ${data.date_range[0]} to ${data.date_range[1]} · Credits ${money(data.credit_total)} · Debits ${money(data.debit_total)}`;
 				content.append(summary);
-				for (const file of data.files) {
+				for (const [index, file] of data.files.entries()) {
 					const block = document.createElement("p");
 					block.className = "preview-file";
 					const detected = Object.entries(file.detected_columns)
@@ -667,6 +688,32 @@
 						.map(([field, column]) => `${field}: ${column}`).join(" · ");
 					block.textContent = `${file.name} — ${file.transaction_count} parsed rows — columns: ${detected || "none"}`;
 					content.append(block);
+					if (file.sheets?.length) {
+						sheetSelection[index] = file.sheets.filter((sheet) => sheet.selected).map((sheet) => sheet.name);
+						for (const sheet of file.sheets) {
+							const label = document.createElement("label");
+							label.className = "preview-file";
+							label.style.display = "block";
+							const checkbox = document.createElement("input");
+							checkbox.type = "checkbox";
+							checkbox.checked = sheet.selected;
+							checkbox.disabled = sheet.status !== "transactions";
+							checkbox.addEventListener("change", () => {
+								if (checkbox.checked) sheetSelection[index].push(sheet.name);
+								else sheetSelection[index] = sheetSelection[index].filter((name) => name !== sheet.name);
+								document.getElementById("confirm-btn").disabled = true;
+								document.getElementById("refresh-preview").hidden = false;
+							});
+							label.append(checkbox, document.createTextNode(` ${sheet.name} · ${sheet.status} · ${sheet.transaction_count} rows`));
+							content.append(label);
+							if (sheet.status === "no valid transactions" && sheet.warnings?.length) {
+								const warning = document.createElement("p");
+								warning.className = "preview-warning";
+								warning.textContent = `${sheet.name}: ${sheet.warnings.length} invalid transaction rows excluded.`;
+								content.append(warning);
+							}
+						}
+					}
 				}
 				if (data.warnings.length) {
 					const heading = document.createElement("h3");
@@ -708,6 +755,8 @@
 				const progress = document.getElementById("progress");
 				const errorBox = document.getElementById("error-box");
 				btn.disabled = true;
+				document.getElementById("refresh-preview").disabled = true;
+				document.getElementById("confirm-btn").disabled = true;
 				progress.style.display = "block";
 				errorBox.style.display = "none";
 				try {
@@ -726,6 +775,7 @@
 				} finally {
 					progress.style.display = "none";
 					btn.disabled = false;
+					document.getElementById("refresh-preview").disabled = false;
 				}
 			}
 			async function submitFiles() {
