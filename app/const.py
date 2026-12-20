@@ -74,6 +74,8 @@ MAX_REQUEST_SIZE_BYTES = 50 * 1024 * 1024
 
 # Expire local session pickles and generated reports after this many days.
 ARTIFACT_RETENTION_DAYS = 180
+PRIVATE_IDLE_SECONDS = 15 * 60
+MAX_PRIVATE_SESSIONS = 4
 
 # ── Category rules: (category, [patterns], transaction_type) ──────────────────
 #

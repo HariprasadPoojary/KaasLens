@@ -305,6 +305,7 @@ class Preview:
     files: list[PreviewFile]
     start: date | None
     end: date | None
+    mode: str = "standard"
     id: str = field(default_factory=lambda: uuid.uuid4().hex)
     revision: int = 1
     touched: float = field(default_factory=time.monotonic)
@@ -502,6 +503,7 @@ class Preview:
             )
         result = {
             "preview_id": self.id,
+            "mode": self.mode,
             "revision": self.revision,
             "files": file_details,
             "counts": counts,

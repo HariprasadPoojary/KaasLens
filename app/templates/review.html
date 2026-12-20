@@ -3,10 +3,6 @@
 		<meta charset="UTF-8" />
 		<meta name="viewport" content="width=device-width,initial-scale=1" />
 		<title>LedgerLens — Review Uncategorized</title>
-		<link
-			href="https://fonts.googleapis.com/css2?family=Syne:wght@600;700;800&family=DM+Mono:wght@400;500&display=swap"
-			rel="stylesheet"
-		/>
 		<style>
 			*,
 			*::before,
@@ -229,6 +225,8 @@
 			<strong>__OTHER_COUNT__ transactions</strong> are uncategorized.
 			Assign categories below and click
 			<strong>Save &amp; Regenerate</strong>.
+			<p id="mode-description"></p>
+			__REMEMBER_CONTROL__
 		</div>
 		<div class="table-wrap">
 			<table>
@@ -255,6 +253,11 @@
 		</div>
 		<script>
 			const sessionId = __SESSION_ID__;
+			const privateMode = "__REVIEW_MODE__" === "private";
+			document.getElementById("mode-description").textContent = privateMode
+				? "Private analysis. Corrections apply to this temporary report only."
+				: "Standard analysis. Remember rules only if you want these exact transaction descriptions saved for future imports.";
+			if (privateMode) window.addEventListener("pageshow", event => { if (event.persisted) window.location.reload(); });
 			const overrides = {};
 			document.querySelectorAll(".cat-select").forEach((sel) => {
 				sel.addEventListener("change", () => {
@@ -292,7 +295,7 @@
 					const res = await fetch(`/review/${sessionId}`, {
 						method: "POST",
 						headers: { "Content-Type": "application/json" },
-						body: JSON.stringify({ overrides }),
+						body: JSON.stringify({ overrides, remember: document.getElementById("remember-rules")?.checked || false }),
 					});
 					if (!res.ok) {
 						const e = await res.json();

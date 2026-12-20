@@ -2,11 +2,7 @@
 	<head>
 		<meta charset="UTF-8" />
 		<meta name="viewport" content="width=device-width,initial-scale=1" />
-		<title>LedgerLens — Category Editor</title>
-		<link
-			href="https://fonts.googleapis.com/css2?family=Syne:wght@600;700;800&family=DM+Mono:wght@400;500&display=swap"
-			rel="stylesheet"
-		/>
+		<title>LedgerLens — Settings</title>
 		<style>
 			*,
 			*::before,
@@ -336,13 +332,22 @@
 	<body>
 		<div class="header">
 			<div>
-				<h1>⚙ LedgerLens — Category Editor</h1>
+				<h1>⚙ LedgerLens — Settings</h1>
 				<div class="subtitle">
-					Customize how transactions are categorized
+					Report retention and transaction categorization
 				</div>
 			</div>
 			<a href="/" class="back">← Back to upload</a>
 		</div>
+		<section class="syntax-legend" style="margin: 16px 0">
+			<h2 style="font-size: 1rem; margin: 0; width: 100%">Saved report retention</h2>
+			<p style="width: 100%">Standard reports and sessions expire after the configured number of days since they were last saved. Reducing the period can immediately delete expired reports.</p>
+			<label for="retention-days">Days to keep saved reports</label>
+			<input class="new-cat-input" id="retention-days" type="number" min="1" max="36500" step="1" value="180" />
+			<button class="btn" id="save-retention" onclick="saveRetention()" disabled>Save retention</button>
+			<span id="retention-status" role="status"></span>
+		</section>
+		<h2 style="font-size: 1rem">Category rules</h2>
 		<div class="toolbar">
 			<button class="btn btn-primary" onclick="saveRules()">
 				💾 Save Changes
@@ -385,6 +390,32 @@
 		</div>
 		<script>
 			let rules = [];
+			let savedRetention;
+			async function loadRetention() {
+				const status = document.getElementById("retention-status");
+				try {
+					const response = await fetch("/api/settings");
+					if (!response.ok) throw new Error();
+					savedRetention = (await response.json()).retention_days;
+					document.getElementById("retention-days").value = savedRetention;
+					document.getElementById("save-retention").disabled = false;
+				} catch { status.textContent = "Could not load retention settings."; }
+			}
+			async function saveRetention() {
+				const input = document.getElementById("retention-days");
+				if (!input.reportValidity() || !input.value) return;
+				const days = input.valueAsNumber;
+				if (days < savedRetention && !window.confirm("Shorten report retention and delete any reports and sessions that are now expired?")) return;
+				const status = document.getElementById("retention-status");
+				try {
+					const response = await fetch("/api/settings", {method: "POST", headers: {"Content-Type": "application/json"}, body: JSON.stringify({retention_days: days})});
+					const result = await response.json();
+					if (!response.ok) throw new Error(result.error);
+					savedRetention = result.retention_days;
+					status.textContent = "Retention saved.";
+				} catch (error) { status.textContent = error.message || "Could not save retention settings."; }
+			}
+			loadRetention();
 
 			async function loadRules() {
 				const res = await fetch("/api/rules");

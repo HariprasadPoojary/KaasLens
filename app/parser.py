@@ -178,7 +178,11 @@ def read_csv_rows(
 def parse_csv(filepath: str) -> ParseResult:
     """Detect a CSV layout once and normalize every candidate in statement order."""
     path = Path(filepath)
-    normalized = normalize_rows(read_csv_rows(path.read_bytes()))
+    return parse_csv_content(path.name, path.read_bytes())
+
+
+def parse_csv_content(filename: str, content: bytes, max_rows: int | None = None) -> ParseResult:
+    normalized = normalize_rows(read_csv_rows(content, max_rows=max_rows))
     df = records_frame(normalized.records)
     detected_columns = {
         name: normalized.detected_columns.get(name)
@@ -189,7 +193,7 @@ def parse_csv(filepath: str) -> ParseResult:
             detected_columns[name] = normalized.detected_columns[name]
     return ParseResult(
         df,
-        path.name,
+        filename,
         len(df),
         (df["date"].min().date(), df["date"].max().date()),
         normalized.warnings,

@@ -10,6 +10,7 @@ The application is aimed at personal bank statements, including Indian bank form
 
 - Python 3.14+ is specified in `pyproject.toml`; dependencies are managed with `uv`.
 - After each code change, run the full test suite with `.\.venv\Scripts\pytest.exe`.
+- After implementing each new feature or roadmap sub-phase, test its affected end-to-end workflows in a real browser against the running local app. Use synthetic statements and isolated data directories for tests that change or delete saved state. Exercise the actual UI controls, relevant success and failure paths, generated reports and any affected exports. Check browser console errors, fix regressions and repeat the affected browser checks. Record the browser verification results in `roadmap.md` before marking the feature complete. API tests and JavaScript syntax checks are additional verification.
 - Before committing, run `.\.venv\Scripts\ruff.exe check .` and `.\.venv\Scripts\mypy.exe` from the existing `.venv`.
 - Install the Git hooks with `uv run pre-commit install`; the configured pre-commit hooks run both checks.
 - Start the web application from the repository root with `uvicorn app.fast_api:app --reload --host 127.0.0.1 --port 8000`.

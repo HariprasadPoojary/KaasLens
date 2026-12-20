@@ -1,13 +1,14 @@
 """Read native Excel statements using generic, locally detected transaction layouts."""
 
 from pathlib import Path
-from io import BytesIO
+from io import BytesIO, StringIO
+import warnings
 from zipfile import ZipFile
 
 import openpyxl
 import xlrd
 
-from app.parser import ParseResult, parse_csv
+from app.parser import ParseResult, parse_csv, parse_csv_content
 from app.statement_rows import SourceRow, normalize_rows, records_frame
 
 SUPPORTED_EXTENSIONS = {".csv", ".xlsx", ".xls"}
@@ -65,6 +66,7 @@ def _read_workbook(path: Path | BytesIO, extension: str | None = None):
             str(path) if isinstance(path, Path) else None,
             file_contents=path.getvalue() if isinstance(path, BytesIO) else None,
             on_demand=True, ragged_rows=True,
+            logfile=StringIO(),
         )
         try:
             if book.nsheets > MAX_SHEETS:
@@ -107,14 +109,17 @@ def _read_workbook(path: Path | BytesIO, extension: str | None = None):
 def read_excel_rows(path: Path | BytesIO, extension: str | None = None):
     cells = 0
     try:
-        for name, row_iter in _read_workbook(path, extension):
-            rows = []
-            for index, row in enumerate(row_iter, 1):
-                cells += len(row)
-                if index > MAX_ROWS or len(row) > MAX_COLUMNS or cells > MAX_CELLS:
-                    raise WorkbookError("Workbook exceeds the Excel cell or row limit.")
-                rows.append(SourceRow(index, row))
-            yield name, rows
+        with warnings.catch_warnings():
+            # Reader diagnostics can contain worksheet names or cell contents.
+            warnings.filterwarnings("ignore", module=r"openpyxl(\.|$)")
+            for name, row_iter in _read_workbook(path, extension):
+                rows = []
+                for index, row in enumerate(row_iter, 1):
+                    cells += len(row)
+                    if index > MAX_ROWS or len(row) > MAX_COLUMNS or cells > MAX_CELLS:
+                        raise WorkbookError("Workbook exceeds the Excel cell or row limit.")
+                    rows.append(SourceRow(index, row))
+                yield name, rows
     except WorkbookError:
         raise
     except Exception:
@@ -125,6 +130,12 @@ def read_excel_rows(path: Path | BytesIO, extension: str | None = None):
 
 def parse_excel(filepath: str, selected_sheets: list[str] | None = None) -> ParseResult:
     path = Path(filepath)
+    return _parse_excel_source(path.name, path, selected_sheets)
+
+
+def _parse_excel_source(
+    filename: str, source: Path | BytesIO, selected_sheets: list[str] | None = None
+) -> ParseResult:
     records: list[dict] = []
     sheets: list[dict] = []
     warnings: list[str] = []
@@ -132,7 +143,7 @@ def parse_excel(filepath: str, selected_sheets: list[str] | None = None) -> Pars
     candidate_count = 0
     review_required = False
     try:
-        for name, rows in read_excel_rows(path):
+        for name, rows in read_excel_rows(source, Path(filename).suffix.lower()):
             parsed = normalize_rows(rows, name)
             has_transactions = bool(parsed.candidate_count) or parsed.review_required
             status = {
@@ -188,7 +199,7 @@ def parse_excel(filepath: str, selected_sheets: list[str] | None = None) -> Pars
     )
     return ParseResult(
         df,
-        path.name,
+        filename,
         len(df),
         (df["date"].min().date(), df["date"].max().date()),
         warnings,
@@ -205,13 +216,29 @@ def parse_statement(
 ) -> ParseResult:
     """Validate file signatures before dispatching to the local statement reader."""
     path = Path(filepath)
-    extension = path.suffix.lower()
     with path.open("rb") as source:
-        signature = source.read(8)
+        extension = _validate_signature(path.name, source.read(8))
+    if extension == ".csv":
+        return parse_csv(filepath)
+    return parse_excel(filepath, selected_sheets)
+
+
+def parse_statement_content(
+    name: str, content: bytes, selected_sheets: list[str] | None = None,
+    max_csv_rows: int | None = None,
+) -> ParseResult:
+    extension = _validate_signature(name, content[:8])
+    if extension == ".csv":
+        return parse_csv_content(name, content, max_csv_rows)
+    return _parse_excel_source(name, BytesIO(content), selected_sheets)
+
+
+def _validate_signature(name: str, signature: bytes) -> str:
+    extension = Path(name).suffix.lower()
     if extension == ".csv":
         if signature.startswith((ZIP_SIGNATURE, OLE_SIGNATURE, b"%PDF")):
             raise ValueError("File contents do not match the .csv extension.")
-        return parse_csv(filepath)
+        return extension
     expected = {".xlsx": ZIP_SIGNATURE, ".xls": OLE_SIGNATURE}.get(extension)
     if expected is None:
         raise ValueError("Choose a CSV, XLSX or XLS statement.")
@@ -219,4 +246,4 @@ def parse_statement(
         raise ValueError(
             f"File contents do not match {extension}; choose the original workbook."
         )
-    return parse_excel(filepath, selected_sheets)
+    return extension

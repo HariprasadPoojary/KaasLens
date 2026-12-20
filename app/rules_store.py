@@ -28,8 +28,8 @@ def get_rules() -> list[tuple[str, list[str], str]]:
         try:
             raw = json.loads(RULES_FILE.read_text(encoding="utf-8"))
             return [(r["category"], r["patterns"], r["txn_type"]) for r in raw]
-        except Exception as e:
-            print(f"[rules_store] Failed to load rules.json, using defaults: {e}")
+        except Exception:
+            print("[rules_store] Failed to load rules.json, using defaults.")
     return CATEGORY_RULES
 
 
