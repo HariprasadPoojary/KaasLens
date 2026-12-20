@@ -1170,3 +1170,117 @@ def test_failed_private_confirmation_does_not_persist_and_can_retry(client, tmp_
     assert list((tmp_path / "sessions").iterdir()) == []
     monkeypatch.setattr(fast_api, "render_report", renderer)
     assert confirm_import(client, preview).status_code == 200
+
+
+def test_phase5_account_registration_independent_of_rules_and_history(client, tmp_path):
+    body = {"nickname": "Main", "bank": "HDFC", "masked_number": "123456789"}
+    assert client.post("/api/accounts", json=body).status_code == 400
+    body["masked_number"] = "XXXX1234"
+    registered = client.post("/api/accounts", json=body).json()["accounts"][0]
+    assert registered["masked_number"] == "****1234"
+    identifier = registered["id"]
+    body["nickname"] = "Primary"
+    assert client.put(f"/api/accounts/{identifier}", json=body).json()["accounts"][0]["nickname"] == "Primary"
+    report = client.post("/analyze", files={"files": ("salary.csv", VALID_CSV)}).json()["report_url"]
+    assert client.post("/api/rules/reset").status_code == 200
+    assert client.delete(f"/api/sessions/{report.rsplit('/', 1)[1]}").status_code == 200
+    assert client.get("/api/accounts").json()["accounts"][0]["id"] == identifier
+    assert client.delete(f"/api/accounts/{identifier}").json()["accounts"] == []
+    assert client.get("/api/accounts").json()["accounts"] == []
+    assert (tmp_path / "data" / "accounts.json").exists()
+
+
+PHASE5_OUT = """Date,Description,Debit,Credit,Reference No
+01/01/2024,Salary,,60000,SAL00001
+02/01/2024,Zomato purchase,20000,,BUY00001
+03/01/2024,Transfer out,10000,,TRN000001
+"""
+PHASE5_IN = """Date,Description,Debit,Credit,Reference No
+04/01/2024,Transfer in,,10000,TRN000001
+"""
+
+
+def phase5_preview(client, incoming=PHASE5_IN, **form):
+    accounts = []
+    for bank in ("HDFC", "SBI"):
+        accounts = client.post("/api/accounts", json={
+            "nickname": bank, "bank": bank, "masked_number": "****1234"
+        }).json()["accounts"]
+    preview = client.post("/preview", files=[
+        ("files", ("out.csv", PHASE5_OUT)), ("files", ("in.csv", incoming))
+    ], data=form).json()
+    url = f"/preview/{preview['preview_id']}"
+    # Matching references without assigned ownership do not mark transfers.
+    assert preview["transfers"] == []
+    for index, account in enumerate(accounts):
+        preview = client.post(url, json={
+            "revision": preview["revision"], "action": "account", "file": index,
+            "table": 0, "account_id": account["id"]
+        }).json()
+    return preview, url
+
+
+def test_phase5_registered_reference_transfer_and_date_selection(client):
+    from app.analyzer import analyze
+
+    preview, url = phase5_preview(client, date_to="2024-01-03")
+    assert preview["can_confirm"]
+    assert preview["transaction_count"] == 3
+    group = preview["transfers"][0]
+    assert group["certain"] and len(group["decision"]) == 2
+    session = client.post("/analyze", data={
+        "preview_id": preview["preview_id"], "revision": preview["revision"]
+    }).json()["report_url"].rsplit("/", 1)[1]
+    result = analyze(fast_api._load_session(session)["df"])
+    assert (result.cash_in, result.cash_out, result.net_cash_flow, result.net_savings) == (
+        60000, 30000, 30000, 40000
+    )
+    assert len(result.accounts) == 1 and result.transactions["treatment"].tolist().count("transfer") == 1
+    assert client.get(url).status_code == 410
+
+
+def test_phase5_uncertain_transfer_and_reversible_private_treatment(client, tmp_path):
+    from app.analyzer import analyze
+
+    incoming = PHASE5_IN.replace("04/01/2024", "03/01/2024").replace("TRN000001", "OTHER0001")
+    preview, url = phase5_preview(client, incoming, mode="private")
+    group = preview["transfers"][0]
+    assert not preview["can_confirm"] and group["decision"] is None
+    assert client.post("/analyze", data={
+        "preview_id": preview["preview_id"], "revision": preview["revision"]
+    }).status_code == 422
+    preview = client.post(url, json={"revision": preview["revision"], "action": "transfer",
+                                     "group": group["id"], "marked": []}).json()
+    assert preview["can_confirm"]
+    session = client.post("/analyze", data={"preview_id": preview["preview_id"], "revision": preview["revision"]}).json()["report_url"].rsplit("/", 1)[1]
+    data = fast_api._load_session(session)
+    assert (data["df"]["treatment"] == "transfer").sum() == 0
+    debit = data["df"].index[data["df"]["description"] == "Transfer out"][0]
+    url = f"/treatment/{session}"
+    assert client.post(url, json={"overrides": {str(debit): "refund"}}).status_code == 400
+    assert client.post(url, json={"overrides": {str(debit): "transfer"}}).status_code == 200
+    result = analyze(fast_api._load_session(session)["df"])
+    assert (result.cash_in, result.cash_out, result.total_expenses) == (70000, 30000, 20000)
+    assert client.post(url, json={"overrides": {str(debit): "purchase"}}).status_code == 200
+    assert analyze(fast_api._load_session(session)["df"]).total_expenses == 30000
+    assert not list((tmp_path / "sessions").iterdir())
+    assert not list((tmp_path / "reports").iterdir())
+    assert not (tmp_path / "data" / "rules.json").exists()
+
+
+def test_phase5_refund_category_correction(client):
+    from app.analyzer import analyze
+
+    content = "Date,Description,Amount\n01/02/2024,Unknown refund,500\n"
+    report = client.post("/analyze", files={"files": ("refund.csv", content)}).json()["report_url"]
+    session = report.rsplit("/", 1)[1]
+    result = analyze(fast_api._load_session(session)["df"])
+    assert result.total_income == 0 and result.total_expenses == -500
+    assert result.by_category[0].category == "Unallocated refunds"
+    url = f"/treatment/{session}"
+    assert client.post(url, json={"overrides": {"0": {
+        "treatment": "refund", "refund_category": "Dining"
+    }}}).status_code == 200
+    assert analyze(fast_api._load_session(session)["df"]).by_category[0].category == "Dining"
+    assert client.post(url, json={"overrides": {"0": "income"}}).status_code == 200
+    assert analyze(fast_api._load_session(session)["df"]).total_income == 500

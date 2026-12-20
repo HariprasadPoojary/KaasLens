@@ -10,7 +10,7 @@ An intelligent financial statement analyzer that automatically categorizes bank 
 ## ✨ Features
 
 - **Statement Import**: Parse CSV, native Excel (`.xlsx`, `.xls`) and selectable-text PDF bank statements using recognized column headers.
-- **Smart Categorization**: Automatically categorize transactions using regex-based patterns and rules
+- **Smart Categorization**: Automatically categorize transactions using ordered literal and regex rules
 - **Interactive Web Interface**: Upload statements and view categorized reports through a clean web UI
 - **Transaction Review**: Review and reclassify uncategorized transactions in real-time
 - **Customizable Rules**: Edit and manage transaction categorization rules through the settings interface
@@ -18,6 +18,7 @@ An intelligent financial statement analyzer that automatically categorizes bank 
 - **Multi-Statement Support**: Process multiple bank statements in a single analysis
 - **Date Filtering**: Filter transactions by date range during analysis
 - **Analysis Modes**: Saved standard reports or temporary, memory-only private reports
+- **Accounts and Financial Summaries**: Optional owned-account registration, internal transfer review, and gross, refund and net expense totals
 
 ## 📋 Requirements
 
@@ -94,11 +95,13 @@ uv sync
     - Click "Preview selected statements" to inspect imported rows, totals and any warnings
     - Select the transaction sheets you want, confirm or change column mappings, and correct or explicitly skip flagged rows
     - Review possible overlapping transactions and choose which copies to remove or keep
+    - Optionally assign each statement or worksheet to a registered owned account and resolve possible internal transfers
     - Review the imported, corrected, skipped, duplicate and date-filtered counts, then click "Confirm & Generate Report"
 
 4. **Review results**:
     - View the generated HTML report with categorized transactions
     - Click "Review" to edit categorizations for problematic transactions
+    - Open "Review financial treatment" to mark or undo internal transfers, change income to refunds, or assign refund categories
     - Access the "Settings" page to manage categorization rules
     - In Standard mode, optionally remember reviewed descriptions as exact, direction-specific categorization rules for future imports
     - Download a standalone HTML report, transaction CSV or printable PDF in either mode
@@ -121,6 +124,14 @@ PDF statements must contain selectable text in a recognizable transaction table.
 Locked PDFs prompt for a password during import review. Encrypted bytes remain in local memory while awaiting retry, then are discarded after extraction or when the review is cleared. The original PDF and a decrypted copy are never saved by the app. Analysis data and downloaded reports are accessible without the original PDF password.
 
 Native Axis Bank CSV, XLS and PDF layouts, and the SBI XLSX layout have been checked against local samples. Synthetic examples also exercise common layouts associated with other Indian banks. See the [roadmap verification records](roadmap.md#phase-1b-reliable-csv-imports-and-totals) and [text PDF verification](roadmap.md#phase-4-text-pdf-imports) for the evidence and gaps.
+
+### Accounts, transfers and refunds
+
+The Accounts page lets you register your own accounts with a nickname, bank and masked number (for example, `****1234`). Registrations are saved locally in `data/accounts.json` independently of rules and reports. Registration is optional. Assign an account to the appropriate statement or worksheet during preview, including when you use Private mode. Edits to an account registration affect future previews. Previously confirmed reports retain the account labels from their preview.
+
+Matching references, equal opposite amounts, distinct explicitly assigned accounts and nearby posting dates (within three days) can identify an internal transfer. Same-day equal amounts or repeated nearby references with uncertain matches require review. A masked suffix is insufficient evidence of ownership. You can mark or undo an individual transfer from the report even when the other side is absent.
+
+Cash flow shows the credits, debits and net movement for every included transaction by assigned account and in total. The financial summary excludes confirmed internal transfers. Incoming credits described as refunds or reversals reduce net expenses in the month received, including when the original purchase is outside the selected period. You can correct their treatment and category from the report. Unrecognized refund categories appear as Unallocated refunds. Savings is income minus net expenses, and the savings rate is available only with positive income. CSV exports include signed amounts, account labels and financial treatment for the visible transactions.
 
 ### Command Line Interface
 

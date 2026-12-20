@@ -25,11 +25,12 @@ from dataclasses import dataclass, field
 from datetime import date, datetime
 from html import escape
 from pathlib import Path
-from typing import AsyncIterator
+from typing import AsyncIterator, cast
 
 import pandas as pd
 from fastapi import FastAPI, Request
 from fastapi.responses import HTMLResponse, JSONResponse
+from jinja2 import Environment, select_autoescape
 from python_multipart.exceptions import MultipartParseError
 from starlette.datastructures import FormData, UploadFile
 from starlette.exceptions import HTTPException
@@ -37,9 +38,11 @@ from starlette.formparsers import MultiPartException, MultiPartParser
 from starlette.types import ASGIApp, Message, Receive, Scope, Send
 
 from app import const
+from app.accounts import load_accounts, save_account
 from app.analyzer import analyze
 from app.categorizer import categorize_dataframe
 from app.excel_importer import SUPPORTED_EXTENSIONS, parse_statement_content
+from app.financial_treatment import ensure_treatments, valid_treatments
 from app.import_review import (
     MAX_SOURCE_ROWS,
     Preview,
@@ -277,7 +280,7 @@ async def protect_responses(request: Request, call_next):
     except Exception:
         # Unhandled parser or rendering exceptions may contain financial data.
         # Return a generic error without forwarding an exception to ASGI logging.
-        if request.url.path.startswith(("/preview", "/analyze", "/report/", "/review/")):
+        if request.url.path.startswith(("/preview", "/analyze", "/report/", "/review/", "/treatment/")):
             response = JSONResponse(
                 status_code=500,
                 content={"error": "Could not process this statement or report. Please try again."},
@@ -500,7 +503,7 @@ async def preview_statements(request: Request):
     try:
         start, end = parse_range(form.get("date_from"), form.get("date_to"))
         selection = _sheet_selection(form.get("sheet_selection"), len(files))
-        preview = Preview([], start, end, mode=_mode(form.get("mode")))
+        preview = Preview([], start, end, mode=_mode(form.get("mode")), accounts=load_accounts(DATA_DIR))
         for index, file in enumerate(files):
             name = (file.filename or "").replace("\\", "/").rsplit("/", 1)[-1]
             parsed = read_file(name, await file.read(), selection.get(index))
@@ -609,6 +612,7 @@ async def replace_preview_file(identifier: str, index: int, request: Request):
         preview.check_size(replacement, index)
         preview.files[index] = replacement
         preview.decisions.clear()
+        preview.transfer_decisions.clear()
         preview.revision += 1
         data, _ = preview.snapshot()
         return JSONResponse(content=data, headers={"Cache-Control": "no-store"})
@@ -626,7 +630,7 @@ def _generate_analysis(
     mode: str = "standard",
 ):
     session_id = uuid.uuid4().hex if mode == "private" else uuid.uuid4().hex[:10]
-    df = categorize_dataframe(df)
+    df = ensure_treatments(categorize_dataframe(df))
     if import_review is not None:
         df.attrs["import_review"] = import_review
     data = {
@@ -1159,7 +1163,96 @@ async def apply_review(session_id: str, request: Request):
     return JSONResponse(content={"report_url": f"/report/{session_id}"})
 
 
+@app.get("/treatment/{session_id}", response_class=HTMLResponse)
+async def treatment_page(session_id: str):
+    data = _load_session(session_id)
+    if data is None:
+        return HTMLResponse("Session not found.", status_code=404)
+    frame = ensure_treatments(data["df"])
+    template = Environment(autoescape=select_autoescape(["html"])).from_string(
+        (TEMPLATES_DIR / "treatment.html").read_text(encoding="utf-8")
+    )
+    rows = [
+        {"index": int(cast(int, idx)), "date": str(row["date"])[:10], "description": row["description"],
+         "amount": row["amount"], "account": row["account"], "category": row["category"],
+         "treatment": row["treatment"], "options": valid_treatments(cast(float, row["amount"])),
+         "refund_category": row["refund_category"]}
+        for idx, row in frame.iterrows()
+    ]
+    categories = (set(get_category_names()) - {"Income", "Other Income"}) | {"Unallocated refunds"}
+    return HTMLResponse(template.render(rows=rows, session_id=session_id, categories=sorted(categories)))
+
+
+@app.post("/treatment/{session_id}")
+async def apply_treatment(session_id: str, request: Request):
+    try:
+        body = await request.json()
+    except (ValueError, UnicodeDecodeError):
+        return JSONResponse(status_code=400, content={"error": "Invalid financial treatment submission."})
+    data = _load_session(session_id)
+    if data is None:
+        return JSONResponse(status_code=404, content={"error": "Session not found."})
+    if not isinstance(body, dict) or not isinstance(body.get("overrides"), dict) or not body["overrides"]:
+        return JSONResponse(status_code=400, content={"error": "Choose at least one treatment change."})
+    df = ensure_treatments(data["df"])
+    categories = (set(get_category_names()) - {"Income", "Other Income"}) | {"Unallocated refunds"}
+    for idx, change in body["overrides"].items():
+        if not isinstance(idx, str) or not re.fullmatch(r"-?\d{1,10}", idx) or int(idx) not in df.index:
+            return JSONResponse(status_code=400, content={"error": "Invalid transaction index."})
+        treatment = change.get("treatment") if isinstance(change, dict) else change
+        if treatment not in valid_treatments(cast(float, df.at[int(idx), "amount"])):
+            return JSONResponse(status_code=400, content={"error": "Treatment must match the transaction direction."})
+        df.at[int(idx), "treatment"] = treatment
+        if isinstance(change, dict) and treatment == "refund":
+            category = change.get("refund_category", "")
+            if not isinstance(category, str) or (category and category not in categories | {df.at[int(idx), "refund_category"]}):
+                return JSONResponse(status_code=400, content={"error": "Choose a valid refund category."})
+            df.at[int(idx), "refund_category"] = category
+    df = ensure_treatments(df)
+    try:
+        analysis = analyze(df, data["warnings"])
+        if session_id in private_sessions:
+            html = render_report(analysis, session_id=session_id, private=True)
+            private_sessions[session_id] = PrivateSession({**data, "df": df}, html)
+        else:
+            generate_report(analysis, str(REPORT_DIR / f"report_{session_id}.html"), session_id=session_id)
+            _save_session(session_id, {**data, "df": df})
+    except Exception:
+        return JSONResponse(status_code=500, content={"error": "Could not save the treatment changes. Try again."})
+    return {"report_url": f"/report/{session_id}"}
+
+
 # ── Settings / Category Editor ────────────────────────────────────────────────
+
+
+@app.get("/accounts", response_class=HTMLResponse)
+def accounts_page():
+    return HTMLResponse((TEMPLATES_DIR / "accounts.html").read_text(encoding="utf-8"))
+
+
+@app.get("/api/accounts")
+async def get_accounts():
+    return {"accounts": load_accounts(DATA_DIR)}
+
+
+@app.post("/api/accounts")
+@app.put("/api/accounts/{identifier}")
+async def update_account(request: Request, identifier: str | None = None):
+    try:
+        body = await request.json()
+        if not isinstance(body, dict):
+            raise ValueError("Enter account details.")
+        return {"accounts": save_account(DATA_DIR, body, identifier)}
+    except (ValueError, UnicodeDecodeError) as exc:
+        return JSONResponse(status_code=400, content={"error": str(exc)})
+
+
+@app.delete("/api/accounts/{identifier}")
+async def delete_account(identifier: str):
+    try:
+        return {"accounts": save_account(DATA_DIR, None, identifier)}
+    except ValueError as exc:
+        return JSONResponse(status_code=400, content={"error": str(exc)})
 
 
 @app.get("/settings", response_class=HTMLResponse)

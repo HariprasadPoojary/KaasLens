@@ -9,8 +9,10 @@ import uuid
 
 import pandas as pd
 
+from app.accounts import account_label
 from app.const import MAX_REQUEST_SIZE_BYTES
 from app.excel_importer import OLE_SIGNATURE, ZIP_SIGNATURE, read_excel_rows
+from app.financial_treatment import default_treatment, transfer_groups
 from app.parser import find_overlaps, read_csv_rows
 from app.pdf_importer import PDFPasswordRequired, read_pdf_rows
 from app.statement_rows import (
@@ -98,6 +100,7 @@ class Table:
     selected: bool = False
     edits: dict[int, dict] = field(default_factory=dict)
     parsed: NormalizedRows = field(default_factory=NormalizedRows)
+    account_id: str = ""
 
     def __post_init__(self) -> None:
         self.header = guess_header(self.rows)
@@ -169,6 +172,7 @@ class Table:
         return {
             "name": self.name,
             "table": table_index,
+            "account_id": self.account_id,
             "status": status,
             "selected": self.selected,
             "mapping_required": self.header is not None and not self.confirmed,
@@ -299,6 +303,7 @@ def sample_row(row: pd.Series) -> dict:
         "description": str(row["description"]),
         "amount": float(row["amount"]),
         "type": str(row["type"]),
+        "account": str(row.get("account", "Unassigned")),
         "row": int(row["source_row"]),
         "end_row": int(row["source_end_row"]),
         "source_file": str(row["source_file"]),
@@ -323,6 +328,8 @@ class Preview:
     revision: int = 1
     touched: float = field(default_factory=time.monotonic)
     decisions: dict[str, list[str]] = field(default_factory=dict)
+    accounts: list[dict[str, str]] = field(default_factory=list)
+    transfer_decisions: dict[str, list[str]] = field(default_factory=dict)
 
     def check_size(
         self, replacement: PreviewFile | None = None, index: int | None = None
@@ -345,6 +352,7 @@ class Preview:
             )
 
     def snapshot(self) -> tuple[dict, pd.DataFrame]:
+        accounts = {account["id"]: account_label(account) for account in self.accounts}
         warnings: list[str] = []
         file_details = []
         frames = []
@@ -416,6 +424,8 @@ class Preview:
                     for warning in parsed.warnings
                 )
                 frame = records_frame(parsed.records, workbook=table.name is not None)
+                frame["account_id"] = table.account_id
+                frame["account"] = accounts.get(table.account_id, "Unassigned")
                 frame["source_file"] = file.name
                 frame["file_index"] = index
                 frame["import_source"] = f"{index}:{table_index}"
@@ -501,6 +511,23 @@ class Preview:
         duplicate_rows = [sample_row(df.loc[index]) for index in sorted(copies)]
         counts["duplicates"] = len(copies)
         df = df.drop(index=list(copies))
+        df["treatment"] = [
+            default_treatment(amount, description)
+            for amount, description in zip(df["amount"], df["description"])
+        ]
+        transfers = []
+        for indices, certain in transfer_groups(df):
+            rows = [sample_row(df.loc[index]) for index in indices]
+            key = "|".join(sorted(row["id"] for row in rows))
+            decision = self.transfer_decisions.get(key)
+            if decision is None and certain:
+                decision = [row["id"] for row in rows]
+            if decision is None:
+                review = True
+            else:
+                selected = df.loc[indices, "row_id"].isin(decision)
+                df.loc[selected.index[selected], "treatment"] = "transfer"
+            transfers.append({"id": key, "rows": rows, "certain": certain, "decision": decision})
         before = len(df)
         if self.start:
             df = df[df["date"] >= pd.Timestamp(self.start)]
@@ -528,6 +555,7 @@ class Preview:
             "mode": self.mode,
             "revision": self.revision,
             "files": file_details,
+            "accounts": self.accounts,
             "counts": counts,
             "transaction_count": len(df),
             "date_from": self.start.isoformat() if self.start else "",
@@ -542,6 +570,7 @@ class Preview:
             "skipped": skipped,
             "footers": footers,
             "overlaps": overlaps,
+            "transfers": transfers,
             "duplicate_rows": duplicate_rows,
             "sample": [sample_row(row) for _, row in df.head(5).iterrows()],
             "review_required": review,
@@ -578,6 +607,16 @@ class Preview:
             if not set(remove) < ids:
                 raise ValueError("Keep at least one transaction from each overlap.")
             self.decisions[group["id"]] = sorted(set(remove))
+            self.transfer_decisions.clear()
+        elif action == "transfer":
+            data, _ = self.snapshot()
+            group = next((group for group in data["transfers"] if group["id"] == body.get("group")), None)
+            marked = body.get("marked")
+            if not group or not isinstance(marked, list) or not all(isinstance(row, str) for row in marked):
+                raise ValueError("Choose the transfer entries to mark.")
+            if not set(marked) <= {row["id"] for row in group["rows"]}:
+                raise ValueError("Unknown transfer entry.")
+            self.transfer_decisions[group["id"]] = sorted(set(marked))
         else:
             index = body.get("file")
             if (
@@ -614,6 +653,11 @@ class Preview:
                     if type(body.get("selected")) is not bool or table.header is None:
                         raise ValueError("Choose a transaction worksheet.")
                     table.selected = body["selected"]
+                elif action == "account":
+                    identifier = body.get("account_id")
+                    if not isinstance(identifier, str) or (identifier and not any(account["id"] == identifier for account in self.accounts)):
+                        raise ValueError("Choose a registered account or Unassigned.")
+                    table.account_id = identifier
                 elif action == "mapping":
                     table.set_mapping(body.get("header_row"), body.get("mapping"))
                 elif action in {"correct", "skip", "restore"}:
@@ -683,6 +727,7 @@ class Preview:
                 else:
                     raise ValueError("Unknown review action.")
             self.decisions.clear()
+            self.transfer_decisions.clear()
         self.revision += 1
 
 

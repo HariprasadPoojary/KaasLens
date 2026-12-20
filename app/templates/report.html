@@ -345,6 +345,9 @@
 				.table-card { overflow: visible; }
 				.table-card h2 { break-after: avoid; }
 				table { min-width: 0 !important; width: 100%; font-size: 8pt; }
+                th, td { padding: 4pt; overflow-wrap: anywhere; }
+                th { white-space: normal; font-size: 8pt; letter-spacing: normal; }
+                #txn-table td:first-child { white-space: normal !important; }
 				thead { display: table-header-group; }
 				tr { break-inside: avoid; }
 				#txn-table td[title] {
@@ -372,7 +375,7 @@
 				</p>
 			</div>
 			<div class="report-actions">
-				{% if session_id %}<a class="report-action" href="/report/{{ session_id }}/download" download>Download HTML</a>{% endif %}
+				{% if session_id %}<a class="report-action" href="/treatment/{{ session_id }}">Review financial treatment</a><a class="report-action" href="/report/{{ session_id }}/download" download>Download HTML</a>{% endif %}
 				<button class="report-action" type="button" onclick="downloadTransactionsCsv()">Download CSV</button>
 				<button class="report-action" type="button" onclick="downloadPdf()">Download PDF</button>
 				{% if private %}
@@ -464,7 +467,14 @@
 		</div>
 		{% endif %}
 
-		<!-- ── KPI Cards ── -->
+		<div class="table-card">
+            <h2>Cash Flow Summary</h2>
+            <table><thead><tr><th>Account</th><th>Cash In</th><th>Cash Out</th><th>Net Cash Flow</th></tr></thead>
+            <tbody>{% for account in result.accounts %}<tr><td>{{ account.account }}</td><td>₹{{ "{:,.2f}".format(account.cash_in) }}</td><td>₹{{ "{:,.2f}".format(account.cash_out) }}</td><td>₹{{ "{:,.2f}".format(account.net) }}</td></tr>{% endfor %}
+            <tr><th>Total</th><th>₹{{ "{:,.2f}".format(result.cash_in) }}</th><th>₹{{ "{:,.2f}".format(result.cash_out) }}</th><th>₹{{ "{:,.2f}".format(result.net_cash_flow) }}</th></tr></tbody></table>
+        </div>
+        <h2 style="margin: 16px 0">Financial Summary</h2>
+        <!-- ── KPI Cards ── -->
 		<div class="kpi-grid">
 			<div class="kpi">
 				<div class="kpi-label">Total Income</div>
@@ -476,12 +486,12 @@
 				</div>
 			</div>
 			<div class="kpi">
-				<div class="kpi-label">Total Expenses</div>
+				<div class="kpi-label">Total Expenses (Net)</div>
 				<div class="kpi-value red">
 					₹{{ "{:,.2f}".format(result.total_expenses) }}
 				</div>
 				<div class="kpi-sub">
-					across {{ result.by_category|length }} categories
+					Gross expenses ₹{{ "{:,.2f}".format(result.gross_expenses) }}<br>Refunds ₹{{ "{:,.2f}".format(result.refunds) }}
 				</div>
 			</div>
 			<div class="kpi">
@@ -491,18 +501,18 @@
 				>
 					₹{{ "{:,.2f}".format(result.net_savings) }}
 				</div>
-				<div class="kpi-sub">{{ result.savings_rate }}% of income</div>
+				<div class="kpi-sub">{% if result.total_income > 0 %}{{ result.savings_rate }}% of income{% else %}Savings rate unavailable (zero income){% endif %}</div>
 				<div class="savings-bar-wrap">
 					<div class="savings-bar-bg">
 						<div
 							class="savings-bar-fill"
-							style="width: {{ [result.savings_rate, 100]|min }}%"
+							style="width: {{ [[result.savings_rate or 0, 0]|max, 100]|min }}%"
 						></div>
 					</div>
 				</div>
 			</div>
 			<div class="kpi">
-				<div class="kpi-label">Avg Monthly Spend</div>
+				<div class="kpi-label">Avg Monthly Net Expenses</div>
 				<div class="kpi-value indigo">
 					₹{{ "{:,.2f}".format((result.total_expenses /
 					result.total_months) if result.total_months else 0) }}
@@ -518,14 +528,30 @@
 			</div>
 		</div>
 
+        <div class="table-card">
+            <h2>Monthly Financial Summary</h2>
+            <table><thead><tr><th>Month</th><th>Income</th><th>Gross Expenses</th><th>Refunds</th><th>Net Expenses</th><th>Savings</th><th>Savings Rate</th></tr></thead>
+            <tbody>{% for month in result.monthly %}<tr><td>{{ month.month_label }}</td>
+            {% for value in [month.income, month.gross_expenses, month.refunds, month.expenses, month.net] %}<td>₹{{ "{:,.2f}".format(value) }}</td>{% endfor %}
+            <td>{{ month.savings_rate ~ "%" if month.savings_rate is not none else "—" }}</td>
+            </tr>{% endfor %}</tbody></table>
+        </div>
+        <div class="table-card">
+            <h2>Monthly Cash Flow</h2>
+            <table><thead><tr><th>Month</th><th>Cash In</th><th>Cash Out</th><th>Net Cash Flow</th></tr></thead>
+            <tbody>{% for month in result.monthly %}<tr><td>{{ month.month_label }}</td>
+            {% for value in [month.cash_in, month.cash_out, month.net_cash_flow] %}<td>₹{{ "{:,.2f}".format(value) }}</td>{% endfor %}
+            </tr>{% endfor %}</tbody></table>
+        </div>
+
 		<!-- ── Charts row 1 ── -->
 		<div class="chart-grid chart-grid-2">
 			<div class="chart-card">
-				<h2>Category Breakdown</h2>
+				<h2>Gross Expenses by Category</h2>
 				{{ pie_chart | safe }}
 			</div>
 			<div class="chart-card">
-				<h2>Category Totals</h2>
+				<h2>Net Expenses by Category</h2>
 				{{ cat_bar_chart | safe }}
 			</div>
 		</div>
@@ -548,7 +574,7 @@
 
 		<!-- ── Top Merchants ── -->
 		<div class="table-card">
-			<h2>Top Merchants</h2>
+			<h2>Top Merchants (Gross Expenses)</h2>
 			<table>
 				<thead>
 					<tr>
@@ -578,7 +604,7 @@
 		<!-- ── UPI Transfers breakdown (if present) ── -->
 		{% if result.upi_debits %}
 		<div class="table-card">
-			<h2>UPI / Transfer Breakdown</h2>
+			<h2>UPI / Transfer Purchases (Gross Expenses)</h2>
 			<table>
 				<thead>
 					<tr>
@@ -614,8 +640,8 @@
 					<tr>
 						<th>Category</th>
 						<th>Transactions</th>
-						<th style="text-align: right">Total</th>
-						<th style="text-align: right">% of Spend</th>
+						<th style="text-align: right">Gross Expenses</th><th style="text-align: right">Refunds</th><th style="text-align: right">Net Expenses</th>
+						<th style="text-align: right">% of Gross Spend</th>
 					</tr>
 				</thead>
 				<tbody>
@@ -623,7 +649,7 @@
 					<tr>
 						<td><span class="cat-badge">{{ c.category }}</span></td>
 						<td style="color: var(--muted)">{{ c.count }}</td>
-						<td style="text-align: right" class="amount-neg">
+						<td style="text-align: right">₹{{ "{:,.2f}".format(c.gross_expenses) }}</td><td style="text-align: right">₹{{ "{:,.2f}".format(c.refunds) }}</td><td style="text-align: right" class="{{ 'amount-pos' if c.total < 0 else 'amount-neg' }}">
 							₹{{ "{:,.2f}".format(c.total) }}
 						</td>
 						<td style="text-align: right; color: var(--muted)">
@@ -666,7 +692,10 @@
 					<option value="in">Money In</option>
 					<option value="out">Money Out</option>
 				</select>
-				<button type="button" onclick="clearTableFilters()">Clear filters</button>
+				<select id="txn-treatment" aria-label="Financial treatment" onchange="filterTable()">
+                    <option value="">All Treatments</option>{% for treatment in ["income", "purchase", "transfer", "refund", "neutral"] %}<option value="{{ treatment }}">{{ treatment|capitalize }}</option>{% endfor %}
+                </select>
+                <button type="button" onclick="clearTableFilters()">Clear filters</button>
 			</div>
 			<table id="txn-table">
 				<thead>
@@ -675,7 +704,7 @@
 						<th aria-sort="none"><button class="sort-button" type="button" data-sort="description">Description <span></span></button></th>
 						<th aria-sort="none"><button class="sort-button" type="button" data-sort="category">Category <span></span></button></th>
 						<th aria-sort="none"><button class="sort-button" type="button" data-sort="type">Type <span></span></button></th>
-						<th style="text-align: right" aria-sort="none"><button class="sort-button" type="button" data-sort="amount">Amount <span></span></button></th>
+						<th style="text-align: right" aria-sort="none"><button class="sort-button" type="button" data-sort="amount">Amount <span></span></button></th><th>Account</th><th>Treatment</th>
 					</tr>
 				</thead>
 				<tbody>
@@ -685,6 +714,7 @@
 						data-type="{{ row.type }}"
 						data-date="{{ row.date_iso }}"
 						data-amount="{{ '%.2f'|format(row.amount) }}"
+                        data-account="{{ row.account }}" data-treatment="{{ row.treatment }}"
 					>
 						<td style="color: var(--muted); white-space: nowrap">
 							{{ row.date }}
@@ -709,8 +739,8 @@
 							style="text-align: right"
 							class="{{ 'amount-pos' if row.amount > 0 else 'amount-neg' }}"
 						>
-							₹{{ "{:,.2f}".format(row.amount|abs) }}
-						</td>
+							{{ "+" if row.amount > 0 else "−" if row.amount < 0 else "" }}₹{{ "{:,.2f}".format(row.amount|abs) }}
+						</td><td>{{ row.account }}</td><td>{{ "Internal transfer" if row.treatment == "transfer" else row.treatment|capitalize }}</td>
 					</tr>
 					{% endfor %}
 				</tbody>
@@ -798,7 +828,7 @@
 					const text = String(value);
 					return /^[=+\-@\t\r]/.test(text) ? `'${text}` : text;
 				};
-				const rows = [["date", "description", "amount", "type", "category"]];
+				const rows = [["date", "description", "amount", "type", "category", "account", "treatment"]];
 				document.querySelectorAll("#txn-table tbody tr").forEach((row) => {
 					if (row.style.display === "none") return;
 					const cells = row.querySelectorAll("td");
@@ -808,6 +838,8 @@
 						row.dataset.amount,
 						safeText(row.dataset.type),
 						safeText(row.dataset.cat),
+                        safeText(row.dataset.account),
+                        safeText(row.dataset.treatment),
 					]);
 				});
 				const csv = "\uFEFF" + rows.map((row) => row.map(escapeCsv).join(",")).join("\r\n");
@@ -826,6 +858,7 @@
 				const cat = document.getElementById("txn-cat").value;
 				const type = document.getElementById("txn-type").value;
 				const direction = document.getElementById("txn-direction").value;
+                const treatment = document.getElementById("txn-treatment").value;
 				const dateFrom = document.getElementById("txn-date-from").value;
 				const dateTo = document.getElementById("txn-date-to").value;
 				const rows = document.querySelectorAll("#txn-table tbody tr");
@@ -840,6 +873,7 @@
 						(!search || text.includes(search)) &&
 						(!cat || rowCat === cat) &&
 						(!type || rowType === type) &&
+                        (!treatment || row.dataset.treatment === treatment) &&
 						(!direction || (direction === "in" ? amount > 0 : amount < 0)) &&
 						(!dateFrom || rowDate >= dateFrom) &&
 						(!dateTo || rowDate <= dateTo);
@@ -858,6 +892,7 @@
 				document.getElementById("txn-cat").value = "";
 				document.getElementById("txn-type").value = "";
 				document.getElementById("txn-direction").value = "";
+                document.getElementById("txn-treatment").value = "";
 				filterTable();
 			}
 

@@ -14,3 +14,5 @@ uploads/
 reports/
 sessions/
 data/*.json
+.agents/
+skills-lock.json

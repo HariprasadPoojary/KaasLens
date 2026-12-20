@@ -487,6 +487,7 @@
 		<div class="orb orb-2"></div>
 		<div class="container">
 			<a href="/settings" class="nav-link">⚙ Settings</a>
+			<a href="/accounts" class="nav-link" style="margin-right: 90px">Accounts</a>
 			<div class="header">
 				<div class="logo-mark">₹</div>
 				<h1>LedgerLens</h1>
@@ -816,6 +817,18 @@
                             block.append(label);
                         }
                         if (table.selected && table.header_row !== null) {
+                            if (data.accounts.length) {
+                                const label = node("label", "Owned account for this statement ");
+                                const select = node("select");
+                                const none = node("option", "Unassigned"); none.value = ""; select.append(none);
+                                for (const account of data.accounts) {
+                                    const option = node("option", `${account.nickname} · ${account.bank} · ${account.masked_number}`);
+                                    option.value = account.id; select.append(option);
+                                }
+                                select.value = table.account_id;
+                                select.addEventListener("change", () => updateReview({action: "account", file: file.index, table: table.table, account_id: select.value}));
+                                label.append(select); block.append(label);
+                            }
                             const fields = Object.entries(table.detected_columns).filter(([, value]) => value).map(([key, value]) => `${key}: ${value}`).join(" · ");
                             if (fields) block.append(node("p", fields, "preview-file"));
                             renderMapping(block, file, table);
@@ -827,6 +840,22 @@
                         card.append(block);
                     }
                     content.append(card);
+                }
+                for (const group of data.transfers) {
+                    const block = node("div", undefined, "review-item");
+                    block.append(node("h3", group.certain ? "Matched internal transfer" : "Possible internal transfer"),
+                        node("p", group.decision === null ? "Review equal opposite movements. Select only confirmed transfer entries, or leave all unchecked to keep their ordinary treatment." : "Transfer treatment recorded. Uncheck any entry to undo its transfer treatment."));
+                    const choices = [];
+                    for (const row of group.rows) {
+                        const label = node("label", undefined, "preview-file"); label.style.display = "block";
+                        const checkbox = node("input"); checkbox.type = "checkbox";
+                        checkbox.checked = group.decision?.includes(row.id) || false;
+                        choices.push([row.id, checkbox]);
+                        label.append(checkbox, document.createTextNode(` ${row.date} · ${row.account} · ${row.description} · ₹${row.amount.toFixed(2)}${row.reference ? " · Ref " + row.reference : ""}`));
+                        block.append(label);
+                    }
+                    block.append(control("Save transfer decision", () => updateReview({action: "transfer", group: group.id, marked: choices.filter(([, box]) => box.checked).map(([id]) => id)})));
+                    content.append(block);
                 }
                 for (const group of data.overlaps) {
                     const block = node("div", undefined, "review-item");

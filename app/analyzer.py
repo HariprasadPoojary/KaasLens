@@ -11,6 +11,8 @@ from dataclasses import dataclass, field
 
 import pandas as pd
 
+from app.financial_treatment import ensure_treatments
+
 
 @dataclass
 class MonthlySummary:
@@ -19,14 +21,22 @@ class MonthlySummary:
     income: float
     expenses: float
     net: float
+    gross_expenses: float = 0.0
+    refunds: float = 0.0
+    cash_in: float = 0.0
+    cash_out: float = 0.0
+    net_cash_flow: float = 0.0
+    savings_rate: float | None = None
 
 
 @dataclass
 class CategorySummary:
     category: str
-    total: float  # always positive
+    total: float  # signed net expense
     count: int
-    pct_of_expenses: float
+    pct_of_expenses: float  # share of gross expenses
+    gross_expenses: float = 0.0
+    refunds: float = 0.0
 
 
 @dataclass
@@ -35,6 +45,14 @@ class TopMerchant:
     total: float  # always positive
     count: int
     category: str
+
+
+@dataclass
+class AccountCashFlow:
+    account: str
+    cash_in: float
+    cash_out: float
+    net: float
 
 
 @dataclass
@@ -48,7 +66,7 @@ class AnalysisResult:
     total_income: float
     total_expenses: float
     net_savings: float
-    savings_rate: float  # % of income saved
+    savings_rate: float | None  # % of positive income saved
 
     # Breakdowns
     monthly: list[MonthlySummary]
@@ -67,10 +85,12 @@ class AnalysisResult:
     # Warnings passed through from parser
     warnings: list[str] = field(default_factory=list)
     import_review: dict = field(default_factory=dict)
-
-
-# ── Income categories — legacy category labels ────────
-INCOME_CATEGORIES = {"Income", "Other Income"}
+    gross_expenses: float = 0.0
+    refunds: float = 0.0
+    cash_in: float = 0.0
+    cash_out: float = 0.0
+    net_cash_flow: float = 0.0
+    accounts: list[AccountCashFlow] = field(default_factory=list)
 
 
 def _fmt_month(period: pd.Period) -> str:
@@ -90,7 +110,7 @@ def analyze(df: pd.DataFrame, warnings: list[str] | None = None) -> AnalysisResu
     if df.empty:
         raise ValueError("Cannot analyze an empty dataframe.")
 
-    df = df.copy()
+    df = ensure_treatments(df)
     df["date"] = pd.to_datetime(df["date"])
     df["month"] = df["date"].dt.to_period("M")
     # All monetary aggregates use integer paise, including differences of large totals.
@@ -98,55 +118,59 @@ def analyze(df: pd.DataFrame, warnings: list[str] | None = None) -> AnalysisResu
 
     warnings = warnings or []
 
-    # ── Income vs Expenses ────────────────────────────────────────────────────
-    # Transaction direction determines cash movement independently of category labels.
-    income_df = df[df["amount"] > 0]
-    expense_df = df[df["amount"] < 0]
+    cash_in_paise = sum(df.loc[df["paise"] > 0, "paise"])
+    cash_out_paise = -sum(df.loc[df["paise"] < 0, "paise"])
+    income_df = df[df["treatment"] == "income"]
+    expense_df = df[df["treatment"] == "purchase"]
+    refund_df = df[df["treatment"] == "refund"]
     income_paise = sum(income_df["paise"])
-    expense_paise = -sum(expense_df["paise"])
+    gross_paise = -sum(expense_df["paise"])
+    refund_paise = sum(refund_df["paise"])
+    expense_paise = gross_paise - refund_paise
     total_income = income_paise / 100
     total_expenses = expense_paise / 100
     net_savings = (income_paise - expense_paise) / 100
-    savings_rate = (net_savings / total_income * 100) if total_income > 0 else 0.0
+    savings_rate = round((income_paise - expense_paise) / income_paise * 100, 1) if income_paise > 0 else None
 
-    # ── Monthly summaries ─────────────────────────────────────────────────────
-    monthly_income = income_df.groupby("month")["paise"].sum().rename("income")
-    monthly_expenses = expense_df.groupby("month")["paise"].sum().abs().rename("expenses")
+    account_flows = []
+    for _, group in df.groupby(["account_id", "account"], sort=False, dropna=False):
+        incoming = sum(group.loc[group["paise"] > 0, "paise"])
+        outgoing = -sum(group.loc[group["paise"] < 0, "paise"])
+        account_flows.append(AccountCashFlow(str(group["account"].iloc[0]), incoming / 100,
+                                            outgoing / 100, (incoming - outgoing) / 100))
 
-    monthly_df = pd.DataFrame({"income": monthly_income, "expenses": monthly_expenses})
-    monthly_df = monthly_df.fillna(0).sort_index()
-    monthly_df["net"] = monthly_df["income"] - monthly_df["expenses"]
+    monthly = []
+    for period, group in df.groupby("month", sort=True):
+        income = sum(group.loc[group["treatment"] == "income", "paise"])
+        gross = -sum(group.loc[group["treatment"] == "purchase", "paise"])
+        refunds = sum(group.loc[group["treatment"] == "refund", "paise"])
+        incoming = sum(group.loc[group["paise"] > 0, "paise"])
+        outgoing = -sum(group.loc[group["paise"] < 0, "paise"])
+        net_expense = gross - refunds
+        savings = income - net_expense
+        monthly.append(MonthlySummary(
+            month=str(period), month_label=_fmt_month(period), income=income / 100,
+            expenses=net_expense / 100, net=savings / 100, gross_expenses=gross / 100,
+            refunds=refunds / 100, cash_in=incoming / 100, cash_out=outgoing / 100,
+            net_cash_flow=(incoming - outgoing) / 100,
+            savings_rate=round(savings / income * 100, 1) if income > 0 else None,
+        ))
 
-    monthly = [
-        MonthlySummary(
-            month=str(period),
-            month_label=_fmt_month(period),  # type: ignore
-            income=row["income"] / 100,
-            expenses=row["expenses"] / 100,
-            net=row["net"] / 100,
-        )
-        for period, row in monthly_df.iterrows()
+    # Refunds reduce expenses in the receipt period and their financial category.
+    df.loc[df["treatment"] == "refund", "category"] = df.loc[
+        df["treatment"] == "refund", "refund_category"
     ]
-
-    # ── Category breakdown (expenses only) ───────────────────────────────────
-    cat_df = (
-        expense_df.groupby("category")
-        .agg(total=("paise", lambda x: abs(x.sum())), count=("paise", "count"))
-        .reset_index()
-        .sort_values("total", ascending=False)
-    )
-
-    by_category = [
-        CategorySummary(
-            category=row["category"],
-            total=row["total"] / 100,
-            count=int(row["count"]),
-            pct_of_expenses=(
-                round(row["total"] / expense_paise * 100, 1) if total_expenses > 0 else 0
-            ),
-        )
-        for _, row in cat_df.iterrows()
-    ]
+    financial_expenses = df[df["treatment"].isin(["purchase", "refund"])]
+    by_category = []
+    for category, group in financial_expenses.groupby("category"):
+        gross = -sum(group.loc[group["treatment"] == "purchase", "paise"])
+        refunds = sum(group.loc[group["treatment"] == "refund", "paise"])
+        by_category.append(CategorySummary(
+            category=category, total=(gross - refunds) / 100, count=len(group),
+            pct_of_expenses=round(gross / gross_paise * 100, 1) if gross_paise else 0,
+            gross_expenses=gross / 100, refunds=refunds / 100,
+        ))
+    by_category.sort(key=lambda category: category.total, reverse=True)
 
     # ── Top merchants (expenses, excluding generic transfer patterns) ─────────
     skip_categories = {"UPI & Transfers"}
@@ -191,16 +215,16 @@ def analyze(df: pd.DataFrame, warnings: list[str] | None = None) -> AnalysisResu
     ]
 
     # ── Daily expense series ──────────────────────────────────────────────────
-    daily = expense_df.groupby(expense_df["date"].dt.date)["paise"].sum().abs().sort_index()
+    daily = -financial_expenses.groupby(financial_expenses["date"].dt.date)["paise"].sum().sort_index()
     daily_expenses = {str(k): v / 100 for k, v in daily.items()}
 
     # ── Period metadata ───────────────────────────────────────────────────────
     date_from = df["date"].min().strftime("%d %b %Y")
     date_to = df["date"].max().strftime("%d %b %Y")
-    total_months = len(monthly_df)
+    total_months = len(monthly)
 
     # ── Prepare transactions table ────────────────────────────────────────────
-    transactions = df[["date", "description", "amount", "type", "category"]].copy()
+    transactions = df[["date", "description", "amount", "type", "category", "account", "treatment"]].copy()
     transactions = transactions.sort_values("date", ascending=False).reset_index(drop=True)
     transactions["date"] = transactions["date"].dt.strftime("%d %b %Y")
 
@@ -211,7 +235,7 @@ def analyze(df: pd.DataFrame, warnings: list[str] | None = None) -> AnalysisResu
         total_income=round(total_income, 2),
         total_expenses=round(total_expenses, 2),
         net_savings=round(net_savings, 2),
-        savings_rate=round(savings_rate, 1),
+        savings_rate=savings_rate,
         monthly=monthly,
         by_category=by_category,
         top_merchants=top_merchants,
@@ -220,4 +244,10 @@ def analyze(df: pd.DataFrame, warnings: list[str] | None = None) -> AnalysisResu
         transactions=transactions,
         warnings=warnings,
         import_review=df.attrs.get("import_review", {}),
+        gross_expenses=gross_paise / 100,
+        refunds=refund_paise / 100,
+        cash_in=cash_in_paise / 100,
+        cash_out=cash_out_paise / 100,
+        net_cash_flow=(cash_in_paise - cash_out_paise) / 100,
+        accounts=account_flows,
     )

@@ -16,7 +16,7 @@ from jinja2 import Environment, select_autoescape
 
 from app.analyzer import AnalysisResult
 
-REPORT_VERSION = "10"
+REPORT_VERSION = "12"
 
 # ── Color palette ─────────────────────────────────────────────────────────────
 
@@ -94,8 +94,8 @@ def _fig_to_html(fig: go.Figure) -> str:
 
 
 def _chart_spending_pie(result: AnalysisResult) -> str:
-    labels = [c.category for c in result.by_category]
-    values = [c.total for c in result.by_category]
+    labels = [c.category for c in result.by_category if c.gross_expenses > 0]
+    values = [c.gross_expenses for c in result.by_category if c.gross_expenses > 0]
 
     fig = go.Figure(
         go.Pie(
@@ -110,7 +110,7 @@ def _chart_spending_pie(result: AnalysisResult) -> str:
     )
     fig.update_layout(
         **_base_layout(
-            title=dict(text="Spending by Category", x=0.5, font=dict(size=15)),
+            title=dict(text="Gross Expenses by Category", x=0.5, font=dict(size=15)),
             showlegend=False,
             height=380,
         )
@@ -137,23 +137,23 @@ def _chart_monthly_bar(result: AnalysisResult) -> str:
     )
     fig.add_trace(
         go.Bar(
-            name="Expenses",
+            name="Net expenses",
             x=months,
             y=expenses,
             marker_color=EXPENSE_COLOR,
             opacity=0.85,
-            hovertemplate="Expenses: ₹%{y:,.2f}<extra></extra>",
+            hovertemplate="Net expenses: ₹%{y:,.2f}<extra></extra>",
         )
     )
     fig.add_trace(
         go.Scatter(
-            name="Net",
+            name="Savings",
             x=months,
             y=nets,
             mode="lines+markers",
             line=dict(color=NET_COLOR, width=2.5),
             marker=dict(size=7),
-            hovertemplate="Net: ₹%{y:,.2f}<extra></extra>",
+            hovertemplate="Savings: ₹%{y:,.2f}<extra></extra>",
         )
     )
     fig.update_layout(
@@ -175,17 +175,17 @@ def _chart_daily_trend(result: AnalysisResult) -> str:
         go.Scatter(
             x=dates,
             y=amounts,
-            mode="lines",
+            mode="lines+markers" if len(dates) == 1 else "lines",
             fill="tozeroy",
             line=dict(color=EXPENSE_COLOR, width=1.5),
             fillcolor="rgba(239,68,68,0.15)",
             hovertemplate="%{x}<br>₹%{y:,.2f}<extra></extra>",
-            name="Daily Spend",
+            name="Daily net expenses",
         )
     )
     fig.update_layout(
         **_base_layout(
-            title=dict(text="Daily Spending Trend", x=0.5, font=dict(size=15)),
+            title=dict(text="Daily Net Expenses", x=0.5, font=dict(size=15)),
             height=280,
             showlegend=False,
         )
@@ -212,10 +212,10 @@ def _chart_category_bar(result: AnalysisResult) -> str:
     )
     fig.update_layout(
         **_base_layout(
-            title=dict(text="Expenses by Category", x=0.5, font=dict(size=15)),
+            title=dict(text="Net Expenses by Category", x=0.5, font=dict(size=15)),
             height=max(300, len(cats) * 38),
             showlegend=False,
-            xaxis=dict(visible=False),
+            xaxis=dict(zeroline=True, visible=True),
             margin=dict(l=120, r=80, t=40, b=16),
         )
     )
