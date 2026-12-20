@@ -5,570 +5,109 @@
 		<meta name="viewport" content="width=device-width, initial-scale=1.0" />
 		<title>LedgerLens — Financial Statement Analyzer</title>
 		<style>
-			*,
-			*::before,
-			*::after {
-				box-sizing: border-box;
-				margin: 0;
-				padding: 0;
-			}
-			:root {
-				--bg: #080c12;
-				--surface: #0e1520;
-				--surface2: #162030;
-				--border: rgba(99, 202, 183, 0.15);
-				--accent: #63cab7;
-				--text: #e8f0ee;
-				--muted: #5a7a72;
-				--danger: #e05555;
-			}
-			body {
-				background: var(--bg);
-				color: var(--text);
-				font-family: "Syne", sans-serif;
-				min-height: 100vh;
-				display: flex;
-				flex-direction: column;
-				align-items: center;
-				justify-content: center;
-				padding: 24px;
-				overflow-x: hidden;
-			}
-			body::before {
-				content: "";
-				position: fixed;
-				inset: 0;
-				background-image:
-					linear-gradient(
-						rgba(99, 202, 183, 0.03) 1px,
-						transparent 1px
-					),
-					linear-gradient(
-						90deg,
-						rgba(99, 202, 183, 0.03) 1px,
-						transparent 1px
-					);
-				background-size: 48px 48px;
-				pointer-events: none;
-				z-index: 0;
-			}
-			.orb {
-				position: fixed;
-				border-radius: 50%;
-				filter: blur(120px);
-				pointer-events: none;
-				z-index: 0;
-				opacity: 0.35;
-			}
-			.orb-1 {
-				width: 500px;
-				height: 500px;
-				background: #0d4a3f;
-				top: -150px;
-				right: -100px;
-			}
-			.orb-2 {
-				width: 400px;
-				height: 400px;
-				background: #3a2500;
-				bottom: -100px;
-				left: -80px;
-			}
-			.container {
-				position: relative;
-				z-index: 1;
-				width: 100%;
-				max-width: 580px;
-			}
-			.header {
-				text-align: center;
-				margin-bottom: 40px;
-			}
-			.logo-mark {
-				display: inline-flex;
-				align-items: center;
-				justify-content: center;
-				width: 56px;
-				height: 56px;
-				border-radius: 14px;
-				background: linear-gradient(135deg, #0d4a3f, #1a7a67);
-				border: 1px solid var(--accent);
-				font-size: 24px;
-				margin-bottom: 18px;
-				box-shadow: 0 0 40px rgba(99, 202, 183, 0.2);
-			}
-			h1 {
-				font-size: 2.4rem;
-				font-weight: 800;
-				line-height: 1.1;
-				letter-spacing: -0.03em;
-				background: linear-gradient(
-					135deg,
-					#e8f0ee 0%,
-					var(--accent) 100%
-				);
-				-webkit-background-clip: text;
-				-webkit-text-fill-color: transparent;
-				background-clip: text;
-			}
-			.subtitle {
-				color: var(--muted);
-				font-size: 0.88rem;
-				margin-top: 8px;
-				font-family: "DM Mono", monospace;
-			}
-			.nav-link {
-				position: absolute;
-				top: 0;
-				right: 0;
-				color: var(--muted);
-				font-size: 0.8rem;
-				font-family: "DM Mono", monospace;
-				text-decoration: none;
-				padding: 6px 12px;
-				border: 1px solid var(--border);
-				border-radius: 7px;
-				transition: all 0.2s;
-			}
-			.nav-link:hover {
-				color: var(--accent);
-				border-color: var(--accent);
-			}
-			.dropzone {
-				border: 1.5px dashed var(--border);
-				border-radius: 16px;
-				padding: 40px 32px;
-				text-align: center;
-				cursor: pointer;
-				transition: all 0.25s ease;
-				background: var(--surface);
-				position: relative;
-				overflow: hidden;
-			}
-			.dropzone::before {
-				content: "";
-				position: absolute;
-				inset: 0;
-				background: radial-gradient(
-					ellipse at 50% 0%,
-					rgba(99, 202, 183, 0.06) 0%,
-					transparent 70%
-				);
-				pointer-events: none;
-			}
-			.dropzone:hover,
-			.dropzone.drag-over {
-				border-color: var(--accent);
-				background: #0f1c1a;
-				box-shadow:
-					0 0 40px rgba(99, 202, 183, 0.08),
-					inset 0 0 40px rgba(99, 202, 183, 0.03);
-			}
-			.drop-icon {
-				font-size: 2.2rem;
-				margin-bottom: 14px;
-				display: block;
-				animation: float 3s ease-in-out infinite;
-			}
-			@keyframes float {
-				0%,
-				100% {
-					transform: translateY(0);
-				}
-				50% {
-					transform: translateY(-6px);
-				}
-			}
-			.drop-title {
-				font-size: 1rem;
-				font-weight: 700;
-				margin-bottom: 5px;
-			}
-			.drop-sub {
-				font-size: 0.8rem;
-				color: var(--muted);
-				font-family: "DM Mono", monospace;
-			}
-			.drop-sub span {
-				color: var(--accent);
-			}
-			.upload-limit {
-				margin: 10px 0 0;
-				color: var(--muted);
-				font-size: 0.72rem;
-				text-align: center;
-			}
-			input[type="file"] {
-				display: none;
-			}
-			.date-range {
-				display: grid;
-				grid-template-columns: 1fr 1fr;
-				gap: 12px;
-				margin-top: 16px;
-			}
-			.date-field label {
-				display: block;
-				font-size: 0.72rem;
-				color: var(--muted);
-				font-family: "DM Mono", monospace;
-				margin-bottom: 5px;
-				text-transform: uppercase;
-				letter-spacing: 0.06em;
-			}
-			.date-field input {
-				width: 100%;
-				background: var(--surface);
-				border: 1px solid var(--border);
-				color: var(--text);
-				padding: 9px 12px;
-				border-radius: 8px;
-				font-family: "DM Mono", monospace;
-				font-size: 0.84rem;
-				outline: none;
-				transition: border-color 0.2s;
-			}
-			.date-field input:focus {
-				border-color: var(--accent);
-			}
-			.date-field input::-webkit-calendar-picker-indicator {
-				filter: invert(0.5);
-				cursor: pointer;
-			}
-			#file-list {
-				margin-top: 14px;
-				display: flex;
-				flex-direction: column;
-				gap: 8px;
-			}
-			.preview-card {
-				margin-top: 18px;
-				padding: 18px;
-				background: var(--surface);
-				border: 1px solid var(--border);
-				border-radius: 12px;
-			}
-			.preview-card h2,
-			.preview-card h3 { margin: 14px 0 8px; font-size: 0.85rem; }
-			.preview-summary, .preview-file, .preview-warning, .preview-table {
-				font: 0.74rem "DM Mono", monospace;
-				color: var(--muted);
-				line-height: 1.6;
-				overflow-wrap: anywhere;
-			}
-			.preview-file + .preview-file, .preview-warning + .preview-warning { margin-top: 8px; }
-			.preview-table-wrap { overflow-x: auto; }
-			.preview-table { width: 100%; border-collapse: collapse; text-align: left; }
-			.preview-table th, .preview-table td { padding: 7px; border-bottom: 1px solid var(--border); white-space: nowrap; }
-            .review-item { border: 1px solid var(--border); border-radius: 8px; padding: 10px; margin-top: 10px; overflow-wrap: anywhere; }
-            .review-item summary { cursor: pointer; color: var(--accent); font-size: 0.85rem; }
-            .review-grid { display: grid; grid-template-columns: repeat(auto-fit, minmax(140px, 1fr)); gap: 8px; margin: 10px 0; }
-            .review-field { display: grid; gap: 4px; font-size: 0.76rem; color: var(--muted); min-width: 0; }
-            .review-field input, .review-field select { width: 100%; padding: 6px; color: var(--text); background: var(--surface2); border: 1px solid var(--border); border-radius: 5px; min-width: 0; }
-            .review-control { margin: 5px 5px 5px 0; padding: 6px 10px; border: 1px solid var(--border); background: var(--surface2); color: var(--accent); border-radius: 6px; cursor: pointer; font: inherit; font-size: 0.76rem; }
-			.preview-actions { display: flex; gap: 10px; }
-			.preview-actions .btn { display: block; margin-top: 14px; }
-			.preview-actions .btn[hidden] { display: none; }
-			.btn.secondary { background: var(--surface2); box-shadow: none; }
-			.file-item {
-				display: flex;
-				align-items: center;
-				gap: 10px;
-				background: var(--surface);
-				border: 1px solid var(--border);
-				border-radius: 9px;
-				padding: 10px 14px;
-				font-size: 0.82rem;
-				animation: slide-in 0.2s ease;
-			}
-			@keyframes slide-in {
-				from {
-					opacity: 0;
-					transform: translateY(-6px);
-				}
-				to {
-					opacity: 1;
-					transform: translateY(0);
-				}
-			}
-			.file-name {
-				flex: 1;
-				font-family: "DM Mono", monospace;
-				overflow: hidden;
-				text-overflow: ellipsis;
-				white-space: nowrap;
-			}
-			.file-size {
-				color: var(--muted);
-				font-family: "DM Mono", monospace;
-				font-size: 0.75rem;
-			}
-			.file-remove {
-				cursor: pointer;
-				color: var(--muted);
-				background: none;
-				border: none;
-				padding: 2px 4px;
-				font-size: 1rem;
-				transition: color 0.2s;
-			}
-			.file-remove:hover {
-				color: var(--danger);
-			}
-			.btn {
-				width: 100%;
-				margin-top: 18px;
-				padding: 14px 24px;
-				border-radius: 10px;
-				border: 1px solid rgba(99, 202, 183, 0.3);
-				background: linear-gradient(135deg, #0d5c4e, #1a7a67);
-				color: #e8f0ee;
-				font-family: "Syne", sans-serif;
-				font-size: 0.95rem;
-				font-weight: 700;
-				letter-spacing: 0.04em;
-				cursor: pointer;
-				transition: all 0.2s;
-				box-shadow: 0 4px 24px rgba(99, 202, 183, 0.1);
-				display: none;
-			}
-			.btn:hover:not(:disabled) {
-				transform: translateY(-1px);
-				box-shadow: 0 8px 32px rgba(99, 202, 183, 0.2);
-			}
-			.btn:disabled {
-				opacity: 0.5;
-				cursor: not-allowed;
-				transform: none;
-			}
-			.btn.visible {
-				display: block;
-			}
-			#progress {
-				display: none;
-				margin-top: 22px;
-				text-align: center;
-			}
-			.spinner {
-				width: 36px;
-				height: 36px;
-				margin: 0 auto 12px;
-				border: 2px solid rgba(99, 202, 183, 0.15);
-				border-top-color: var(--accent);
-				border-radius: 50%;
-				animation: spin 0.7s linear infinite;
-			}
-			@keyframes spin {
-				to {
-					transform: rotate(360deg);
-				}
-			}
-			.progress-steps {
-				display: flex;
-				flex-direction: column;
-				gap: 6px;
-			}
-			.step {
-				font-size: 0.78rem;
-				font-family: "DM Mono", monospace;
-				color: var(--muted);
-				transition: color 0.3s;
-				display: flex;
-				align-items: center;
-				gap: 8px;
-				justify-content: center;
-			}
-			.step.active {
-				color: var(--accent);
-			}
-			.step.done {
-				color: var(--text);
-			}
-			.step-dot {
-				width: 6px;
-				height: 6px;
-				border-radius: 50%;
-				background: currentColor;
-				flex-shrink: 0;
-			}
-			#error-box {
-				display: none;
-				margin-top: 14px;
-				background: rgba(224, 85, 85, 0.1);
-				border: 1px solid rgba(224, 85, 85, 0.3);
-				border-radius: 9px;
-				padding: 12px 16px;
-				font-size: 0.82rem;
-				color: #e08080;
-				font-family: "DM Mono", monospace;
-			}
-			.footer {
-				margin-top: 28px;
-				text-align: center;
-				font-size: 0.72rem;
-				color: var(--muted);
-				font-family: "DM Mono", monospace;
-			}
-			.recent-reports {
-				margin-top: 28px;
-				padding: 18px;
-				background: var(--surface);
-				border: 1px solid var(--border);
-				border-radius: 12px;
-			}
-			.recent-reports h2 {
-				margin-bottom: 10px;
-				font-size: 0.8rem;
-				font-family: "DM Mono", monospace;
-				font-weight: 500;
-				color: var(--muted);
-				text-transform: uppercase;
-				letter-spacing: 0.06em;
-			}
-			.session-item {
-				display: flex;
-				flex: 1;
-				justify-content: space-between;
-				align-items: center;
-				gap: 12px;
-				padding: 10px 0;
-				color: var(--text);
-				font-size: 0.82rem;
-				text-decoration: none;
-			}
-			.session-entry {
-				display: flex;
-				align-items: center;
-				gap: 12px;
-				border-top: 1px solid var(--border);
-			}
-			.session-info {
-				min-width: 0;
-				display: flex;
-				flex-direction: column;
-			}
-			.session-info strong {
-				overflow: hidden;
-				text-overflow: ellipsis;
-				white-space: nowrap;
-			}
-			.session-info small {
-				color: var(--muted);
-				font-family: "DM Mono", monospace;
-				font-size: 0.66rem;
-			}
-			.session-item:hover {
-				color: var(--accent);
-			}
-			.session-delete {
-				flex-shrink: 0;
-				border: 1px solid rgba(224, 85, 85, 0.3);
-				border-radius: 6px;
-				padding: 6px 9px;
-				background: transparent;
-				color: #e08080;
-				font: inherit;
-				font-size: 0.72rem;
-				cursor: pointer;
-			}
-			.session-delete:hover {
-				background: rgba(224, 85, 85, 0.1);
-			}
-			.session-item time,
-			.recent-empty {
-				color: var(--muted);
-				font-family: "DM Mono", monospace;
-				font-size: 0.72rem;
-			}
-		</style>
-	</head>
-	<body>
-		<div class="orb orb-1"></div>
-		<div class="orb orb-2"></div>
-		<div class="container">
-			<a href="/settings" class="nav-link">⚙ Settings</a>
-			<a href="/accounts" class="nav-link" style="margin-right: 90px">Accounts</a>
-			<div class="header">
-				<div class="logo-mark">₹</div>
-				<h1>LedgerLens</h1>
-				<p class="subtitle">
-					// local financial statement analyzer
-				</p>
-			</div>
-			<div id="selection-panel">
-			<fieldset class="preview-card" style="margin-bottom: 16px">
-				<legend>Analysis mode</legend>
-				<label style="display: block; margin: 8px 0"><input type="radio" name="mode" value="standard" checked /> <strong>Standard</strong> — save the report and session locally for reopening. Review corrections can optionally become rules for future imports.</label>
-				<label style="display: block; margin: 8px 0"><input type="radio" name="mode" value="private" /> <strong>Private</strong> — keep the analysis and corrections in memory until you end it, after 15 minutes of inactivity, or when the server stops. No recent report or new rules are saved.</label>
-				<p class="upload-limit">Unfinished reviews are temporary in both modes. Downloads are saved wherever you choose. An original PDF password does not protect analysis data or downloaded copies.</p>
-			</fieldset>
-			<div
-				class="dropzone"
-				id="dropzone"
-				onclick="document.getElementById('file-input').click()"
-			>
-				<span class="drop-icon">📂</span>
-				<div class="drop-title">Drop CSV, Excel or text PDF statements here</div>
-				<div class="drop-sub">
-					or click to browse &nbsp;·&nbsp;
-					<span>multiple files supported</span>
-				</div>
-				<input type="file" id="file-input" accept=".csv,.xlsx,.xls,.pdf" multiple />
-			</div>
-			<p class="upload-limit">
-				Limits: up to __MAX_UPLOAD_FILES__ CSV, Excel or PDF files, __MAX_FILE_SIZE__ per file,
-				and __MAX_REQUEST_SIZE__ total per upload (including form data).
-			</p>
-			<div class="date-range">
-				<div class="date-field">
-					<label>From date (optional)</label
-					><input type="date" id="date-from" />
-				</div>
-				<div class="date-field">
-					<label>To date (optional)</label
-					><input type="date" id="date-to" />
-				</div>
-			</div>
-			<div id="file-list"></div>
-			<button class="btn" id="analyze-btn" onclick="previewFiles()">
-				Generate Report →
-			</button>
-			</div>
-			<section id="preview-panel" class="preview-card" hidden aria-live="polite">
-				<div id="preview-content"></div>
-				<div class="preview-actions">
-					<button class="btn secondary" type="button" onclick="backToFiles()">Cancel review / choose files</button>
-					<button class="btn secondary" id="refresh-preview" type="button" onclick="reloadPreview()" hidden>Reload current preview</button>
-					<button class="btn" id="confirm-btn" type="button" onclick="submitFiles()">Confirm &amp; Generate Report</button>
-				</div>
-			</section>
-			<div id="progress">
-				<div class="spinner"></div>
-				<div class="progress-steps">
-					<div class="step" id="step-1">
-						<span class="step-dot"></span>Parsing transactions...
-					</div>
-					<div class="step" id="step-2">
-						<span class="step-dot"></span>Categorizing spending...
-					</div>
-					<div class="step" id="step-3">
-						<span class="step-dot"></span>Running analysis...
-					</div>
-					<div class="step" id="step-4">
-						<span class="step-dot"></span>Generating report...
-					</div>
-				</div>
-			</div>
-			<div id="error-box"></div>
-			<section class="recent-reports" aria-labelledby="recent-reports-title">
-				<h2 id="recent-reports-title">Recent reports</h2>
-				<div id="recent-sessions">__RECENT_SESSIONS__</div>
-			</section>
-			<div class="footer">
-				processes locally · no data leaves your machine
-			</div>
-		</div>
-		<script>
+__STYLES__
+.import-layout { display: grid; grid-template-columns: 1.1fr 1fr; gap: var(--pad); padding: 0; overflow: hidden }
+.source { padding: var(--pad); background: #f8fbfc; display: flex; flex-direction: column; gap: 14px }
+.dropzone {
+    display: flex; flex-direction: column; align-items: center; justify-content: center;
+    gap: 10px; flex: 1; min-height: 300px; cursor: pointer; text-align: center;
+    padding: 24px; border: 2px dashed #80b8ae; border-radius: 12px; background: #edf9f5;
+}
+.dropzone:hover, .dropzone.drag-over, .dropzone:focus-within { background: #daf4eb; border-color: var(--jade) }
+.dropzone:focus-within { outline: 3px solid #dd8419 }
+.dropzone strong { font-size: 20px; letter-spacing: -.02em }
+#file-input { position: absolute; width: 1px; height: 1px; padding: 0; opacity: 0 }
+#file-list:empty { display: none }
+.file-name { flex: 1 }
+.file-remove, .session-delete { border: none; background: transparent }
+.session-item { flex: 1; text-decoration: none; min-width: 160px }
+.session-item:hover strong { text-decoration: underline }
+.session-info small { display: block; font-weight: normal }
+.session-item time { color: var(--muted); font-weight: normal }
+.options { padding: var(--pad) var(--pad) var(--pad) 0 }
+fieldset { margin: 0; padding: 0; border: none; min-width: 0 }
+legend { font-weight: 650; font-size: 18px; padding: 0 }
+.choice { display: flex; margin-top: 12px; align-items: baseline; cursor: pointer; gap: 4px }
+.choice small { display: block; margin-top: 3px; font-size: 14px }
+#analyze-btn { width: 100%; margin-top: 22px; padding: 13px }
+.options .review-grid { margin-top: 18px; border-top: 1px solid var(--line); padding-top: 18px }
+@media (max-width: 830px) {
+    .import-layout { grid-template-columns: 1fr; gap: 0 }
+    .options { padding: var(--pad) }
+    .dropzone { min-height: 215px; padding: 16px }
+    .dropzone svg { height: 82px }
+}
+</style>
+<link rel="icon" href="data:,">
+</head>
+<body>
+__NAV__
+<main>
+    <div id="selection-panel">
+        <h1>Import statements</h1>
+        <p>Combine your bank statements in one report. All processing stays on this device.</p>
+        <section class="panel import-layout">
+            <div class="source">
+                <label class="dropzone" id="dropzone">
+                    <svg viewBox="0 0 188 138" width="182" height="138" fill="none" aria-hidden="true">
+                        <ellipse cx="94" cy="123" rx="76" ry="7" fill="#cceadf"/>
+                        <g transform="rotate(-12 92 80)">
+                            <rect x="43" y="13" width="79" height="100" rx="6" fill="#7ed6bb" stroke="#123849" stroke-width="2"/>
+                            <path d="M55 30h54M55 39h32M55 49h42" stroke="#123849" stroke-width="3"/>
+                        </g>
+                        <g transform="rotate(8 112 70)">
+                            <path d="M78 10h43l21 21v81a6 6 0 0 1-6 6H78a6 6 0 0 1-6-6V16a6 6 0 0 1 6-6Z" fill="white" stroke="#123849" stroke-width="2"/>
+                            <path d="M121 10v21h21" fill="#d2eee8" stroke="#123849" stroke-width="2"/>
+                            <path d="M84 47h46M84 59h25m9 0h12M84 70h25m9 0h12M84 81h25m9 0h12" stroke="#58998f" stroke-width="3"/>
+                            <text x="83" y="38" fill="#123849" font-size="25" font-weight="bold">₹</text>
+                        </g>
+                        <circle cx="135" cy="100" r="24" fill="#00745f" stroke="#edf9f5" stroke-width="4"/>
+                        <path d="M135 111V90m-9 9 9-9 9 9" stroke="white" stroke-width="3" stroke-linecap="round" stroke-linejoin="round"/>
+                    </svg>
+                    <strong>Drop statements here</strong>
+                    <span>CSV, Excel or text-based PDF</span>
+                    <span class="button">Choose files</span>
+                    <input type="file" id="file-input" aria-label="Choose files" accept=".csv,.xlsx,.xls,.pdf" multiple>
+                </label>
+                <div id="file-list"></div>
+                <small>Choose up to __MAX_UPLOAD_FILES__ CSV, Excel or PDF files, __MAX_FILE_SIZE__ per file
+                    and __MAX_REQUEST_SIZE__ total per upload including form data.</small>
+            </div>
+            <div class="options">
+                <fieldset>
+                    <legend>How should we keep this report?</legend>
+                    <label class="choice"><input type="radio" name="mode" value="standard" checked>
+                        <span><strong>Standard</strong><small>Save locally and reopen from Recent reports. Merchant corrections can guide future imports.</small></span>
+                    </label>
+                    <label class="choice"><input type="radio" name="mode" value="private">
+                        <span><strong>Private</strong><small>Keep in memory until you end the session, the app stops or 15 minutes pass without activity. No history or new rules.</small></span>
+                    </label>
+                </fieldset>
+                <div class="review-grid">
+                    <label class="review-field">From date (optional)<input type="date" id="date-from"></label>
+                    <label class="review-field">To date (optional)<input type="date" id="date-to"></label>
+                </div>
+                <button class="primary" id="analyze-btn" onclick="previewFiles()" disabled>Preview statements</button>
+                <p class="sub">Unfinished reviews are temporary. Downloads stay where you save them. PDF passwords don’t protect reports or downloads.</p>
+            </div>
+        </section>
+    </div>
+    <section id="preview-panel" class="preview-card" hidden aria-live="polite" tabindex="-1">
+        <div id="preview-content"></div>
+        <div class="preview-actions">
+            <button type="button" onclick="backToFiles()">Cancel review and choose files</button>
+            <button id="refresh-preview" type="button" onclick="reloadPreview()" hidden>Reload current preview</button>
+            <button class="primary" id="confirm-btn" type="button" onclick="submitFiles()">Confirm and open dashboard</button>
+        </div>
+    </section>
+    <div id="progress" role="status">Processing statements on this device…</div>
+    <div id="error-box" role="alert"></div>
+    <section id="recent" class="panel" aria-labelledby="recent-reports-title">
+        <h2 id="recent-reports-title">Recent reports</h2>
+        <div id="recent-sessions">__RECENT_SESSIONS__</div>
+    </section>
+</main>
+<script>
 			async function deleteSession(sessionId) {
 				if (
 					!window.confirm(
@@ -603,7 +142,7 @@
 			let selectedFiles = [];
 			let activePreview = null;
 			let reviewBusy = false;
-			document.getElementById("analyze-btn").textContent = "Preview selected statements";
+
 			const zone = document.getElementById("dropzone");
 			zone.addEventListener("dragover", (e) => {
 				e.preventDefault();
@@ -620,7 +159,7 @@
 			document
 				.getElementById("file-input")
 				.addEventListener("change", (e) =>
-					addFiles([...e.target.files]),
+					{ addFiles([...e.target.files]); e.target.value = ''; },
 				);
 			function addFiles(f) {
 				const supported = (file) => /\.(csv|xlsx|xls|pdf)$/i.test(file.name);
@@ -651,12 +190,13 @@
 					remove.className = "file-remove";
 					remove.textContent = "✕";
 					remove.addEventListener("click", () => removeFile(index));
-					item.append("📄", name, size, remove);
+					remove.setAttribute("aria-label", "Remove " + file.name);
+                    item.append(name, size, remove);
 					fileList.append(item);
 				});
 				document
 					.getElementById("analyze-btn")
-					.classList.toggle("visible", selectedFiles.length > 0);
+					.disabled = !selectedFiles.length;
 			}
 			function appendDateFilters(form) {
 				const from = document.getElementById("date-from").value;
@@ -690,6 +230,7 @@
                 const box = document.getElementById("error-box");
                 box.textContent = message;
                 box.style.display = message ? "block" : "none";
+                if (message) box.scrollIntoView({block:'nearest'});
             }
             async function backToFiles() {
                 if (reviewBusy) return;
@@ -935,6 +476,8 @@
                     renderPreview(data);
                     document.getElementById("selection-panel").hidden = true;
                     document.getElementById("preview-panel").hidden = false;
+                    document.getElementById("preview-panel").focus({preventScroll:true});
+                    window.scrollTo(0,0);
                 } catch (error) { reportError(error.message); }
                 finally { btn.disabled = false; progress.style.display = "none"; reviewBusy = false; }
             }
@@ -958,11 +501,7 @@
                 } catch (error) { reportError(error.message); }
                 finally { reviewBusy = false; panel.inert = false; progress.style.display = "none"; }
             }
-			function setStep(id, state) {
-				const el = document.getElementById(id);
-				el.classList.remove("active", "done");
-				if (state) el.classList.add(state);
-			}
-		</script>
+			window.addEventListener("pageshow", event => { if (event.persisted) location.reload(); });
+        </script>
 	</body>
 </html>

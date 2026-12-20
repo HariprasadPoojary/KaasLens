@@ -19,23 +19,23 @@ DATA_DIR = Path(__file__).parent.parent / "data"
 RULES_FILE = DATA_DIR / "rules.json"
 
 
-def get_rules() -> list[tuple[str, list[str], str]]:
-    """
-    Return current rules as list of (category, patterns, txn_type).
-    Reads from rules.json if it exists, otherwise falls back to const.py.
-    """
+def get_rules_as_dicts() -> list[dict]:
+    """Keep the original rule order and optional source when editing in Settings."""
     if RULES_FILE.exists():
         try:
-            raw = json.loads(RULES_FILE.read_text(encoding="utf-8"))
-            return [(r["category"], r["patterns"], r["txn_type"]) for r in raw]
-        except Exception:
+            return validated_rules(json.loads(RULES_FILE.read_text(encoding="utf-8")))
+        except (ValueError, OSError):
             print("[rules_store] Failed to load rules.json, using defaults.")
-    return CATEGORY_RULES
+    return [{"category": c, "patterns": p, "txn_type": t} for c, p, t in CATEGORY_RULES]
 
 
-def get_rules_as_dicts() -> list[dict]:
-    """Return rules as list of dicts — for JSON API responses."""
-    return [{"category": c, "patterns": p, "txn_type": t} for c, p, t in get_rules()]
+def get_rules(*, refund_fallback: bool = False) -> list[tuple[str, list[str], str]]:
+    """Debit-only merchant corrections must never be inferred for credit refunds."""
+    return [
+        (rule["category"], rule["patterns"], rule["txn_type"])
+        for rule in get_rules_as_dicts()
+        if not (refund_fallback and rule.get("source") == "merchant" and rule["txn_type"] == "debit")
+    ]
 
 
 def get_category_names() -> list[str]:
@@ -43,11 +43,8 @@ def get_category_names() -> list[str]:
     return sorted({c for c, _, _ in get_rules()})
 
 
-def save_rules(rules: list[dict]) -> None:
-    """
-    Persist rules to data/rules.json.
-    rules: list of {"category": str, "patterns": [str], "txn_type": str}
-    """
+def validated_rules(rules: object) -> list[dict]:
+    """Normalize a draft without writing it so previews use the same validation as saves."""
     if not isinstance(rules, list):
         raise ValueError("Rules must be a list.")
 
@@ -75,10 +72,20 @@ def save_rules(rules: list[dict]) -> None:
             {"category": category.strip(), "patterns": patterns, "txn_type": txn_type}
         )
 
+        if rule.get("source") == "merchant":
+            normalized[-1]["source"] = "merchant"
+
+    return normalized
+
+
+def save_rules(rules: list[dict]) -> None:
+    normalized = validated_rules(rules)
     DATA_DIR.mkdir(exist_ok=True)
-    RULES_FILE.write_text(
+    temp = RULES_FILE.with_suffix(".tmp")
+    temp.write_text(
         json.dumps(normalized, indent=2, ensure_ascii=False), encoding="utf-8"
     )
+    temp.replace(RULES_FILE)
 
 
 def reset_to_defaults() -> None:

@@ -1,414 +1,237 @@
 <!doctype html>
 <html lang="en">
-	<head>
-		<meta charset="UTF-8" />
-		<meta name="viewport" content="width=device-width, initial-scale=1.0" />
-		<meta name="financial-analyzer-report-version" content="{{ report_version }}" />
-		<title>
-			LedgerLens — Financial Report — {{ result.date_from }} to {{ result.date_to }}
-		</title>
-		<script>{{ plotly_js | safe }}</script>
-		<style>
-			*,
-			*::before,
-			*::after {
-				box-sizing: border-box;
-				margin: 0;
-				padding: 0;
-			}
-			:root {
-				--bg: #0f172a;
-				--surface: #1e293b;
-				--surface2: #273449;
-				--border: rgba(255, 255, 255, 0.07);
-				--text: #e2e8f0;
-				--muted: #94a3b8;
-				--green: #10b981;
-				--red: #ef4444;
-				--indigo: #6366f1;
-				--amber: #f59e0b;
-			}
-			body {
-				background: var(--bg);
-				color: var(--text);
-				font-family: Inter, system-ui, sans-serif;
-				font-size: 14px;
-				line-height: 1.6;
-				padding: 24px;
-			}
-			h1 {
-				font-size: 1.6rem;
-				font-weight: 700;
-			}
-			h2 {
-				font-size: 1.05rem;
-				font-weight: 600;
-				color: var(--muted);
-				text-transform: uppercase;
-				letter-spacing: 0.08em;
-				margin-bottom: 16px;
-			}
-			.header {
-				display: flex;
-				justify-content: space-between;
-				align-items: flex-start;
-				margin-bottom: 32px;
-				flex-wrap: wrap;
-				gap: 12px;
-			}
-			.header-meta {
-				color: var(--muted);
-				font-size: 0.85rem;
-				margin-top: 4px;
-			}
-			.home-link {
-				background: var(--surface2);
-				border: 1px solid var(--border);
-				border-radius: 7px;
-				color: var(--text);
-				font-size: 0.85rem;
-				font-weight: 600;
-				padding: 8px 14px;
-				text-decoration: none;
-				white-space: nowrap;
-			}
-			.home-link:hover {
-				background: var(--surface);
-			}
-			.report-actions {
-				display: flex;
-				gap: 8px;
-				flex-wrap: wrap;
-			}
-			.report-action {
-				background: var(--surface2);
-				border: 1px solid var(--border);
-				border-radius: 7px;
-				color: var(--text);
-				cursor: pointer;
-				font: inherit;
-				font-size: 0.85rem;
-				font-weight: 600;
-				padding: 8px 14px;
-				text-decoration: none;
-				white-space: nowrap;
-			}
-			.badge {
-				display: inline-block;
-				padding: 2px 10px;
-				border-radius: 20px;
-				background: var(--surface2);
-				font-size: 0.78rem;
-				color: var(--muted);
-			}
-
-			/* KPI cards */
-			.kpi-grid {
-				display: grid;
-				grid-template-columns: repeat(auto-fit, minmax(180px, 1fr));
-				gap: 16px;
-				margin-bottom: 32px;
-			}
-			.kpi {
-				background: var(--surface);
-				border: 1px solid var(--border);
-				border-radius: 12px;
-				padding: 20px 24px;
-			}
-			.kpi-label {
-				font-size: 0.78rem;
-				color: var(--muted);
-				text-transform: uppercase;
-				letter-spacing: 0.07em;
-				margin-bottom: 6px;
-			}
-			.kpi-value {
-				font-size: 1.6rem;
-				font-weight: 700;
-			}
-			.kpi-sub {
-				font-size: 0.78rem;
-				color: var(--muted);
-				margin-top: 4px;
-			}
-			.green {
-				color: var(--green);
-			}
-			.red {
-				color: var(--red);
-			}
-			.indigo {
-				color: var(--indigo);
-			}
-			.amber {
-				color: var(--amber);
-			}
-
-			/* Chart grid */
-			.chart-grid {
-				display: grid;
-				gap: 16px;
-				margin-bottom: 32px;
-			}
-			.chart-grid-2 {
-				grid-template-columns: 1fr 1fr;
-			}
-			.chart-grid-1 {
-				grid-template-columns: 1fr;
-			}
-			.chart-card {
-				background: var(--surface);
-				border: 1px solid var(--border);
-				border-radius: 12px;
-				padding: 20px;
-			}
-
-			/* Tables */
-			.table-card {
-				background: var(--surface);
-				border: 1px solid var(--border);
-				border-radius: 12px;
-				padding: 20px;
-				margin-bottom: 24px;
-				overflow-x: auto;
-			}
-			#txn-table {
-				min-width: 680px;
-			}
-			table {
-				width: 100%;
-				border-collapse: collapse;
-				font-size: 0.86rem;
-			}
-			th {
-				color: var(--muted);
-				font-weight: 500;
-				text-align: left;
-				padding: 8px 12px;
-				border-bottom: 1px solid var(--border);
-				font-size: 0.78rem;
-				text-transform: uppercase;
-				letter-spacing: 0.06em;
-				white-space: nowrap;
-			}
-			td {
-				padding: 9px 12px;
-				border-bottom: 1px solid var(--border);
-			}
-			tr:last-child td {
-				border-bottom: none;
-			}
-			tr:hover td {
-				background: var(--surface2);
-			}
-			.amount-pos {
-				color: var(--green);
-				font-weight: 600;
-			}
-			.amount-neg {
-				color: var(--red);
-				font-weight: 600;
-			}
-			.cat-badge {
-				display: inline-block;
-				padding: 2px 8px;
-				border-radius: 4px;
-				background: var(--surface2);
-				font-size: 0.75rem;
-			}
-
-			/* Transaction filter */
-			.filter-bar {
-				display: flex;
-				gap: 10px;
-				margin-bottom: 16px;
-				flex-wrap: wrap;
-			}
-			.filter-bar input,
-			.filter-bar select {
-				background: var(--surface2);
-				border: 1px solid var(--border);
-				color: var(--text);
-				padding: 7px 12px;
-				border-radius: 7px;
-				font-size: 0.85rem;
-				outline: none;
-			}
-			.filter-bar input {
-				flex: 1;
-				min-width: 180px;
-			}
-			.filter-bar input[type="date"] {
-				flex: 0 1 auto;
-				min-width: 145px;
-			}
-			.sr-only {
-				position: absolute;
-				width: 1px;
-				height: 1px;
-				padding: 0;
-				margin: -1px;
-				overflow: hidden;
-				clip: rect(0, 0, 0, 0);
-				white-space: nowrap;
-				border: 0;
-			}
-			.filter-bar button,
-			.sort-button {
-				background: var(--surface2);
-				border: 1px solid var(--border);
-				border-radius: 7px;
-				color: var(--text);
-				cursor: pointer;
-				font: inherit;
-			}
-			.filter-bar button {
-				padding: 7px 12px;
-			}
-			.sort-button {
-				padding: 0;
-				text-transform: inherit;
-				letter-spacing: inherit;
-				font-size: inherit;
-				font-weight: inherit;
-				color: inherit;
-				border: 0;
-				background: transparent;
-				white-space: nowrap;
-			}
-			.sort-button:hover,
-			.filter-bar button:hover {
-				color: var(--indigo);
-			}
-
-			/* Warnings */
-			.warning {
-				background: rgba(245, 158, 11, 0.1);
-				border: 1px solid rgba(245, 158, 11, 0.3);
-				border-radius: 8px;
-				padding: 10px 16px;
-				margin-bottom: 24px;
-				font-size: 0.85rem;
-				color: var(--amber);
-			}
-
-			/* Savings bar */
-			.savings-bar-wrap {
-				margin-top: 8px;
-			}
-			.savings-bar-bg {
-				background: var(--surface2);
-				border-radius: 4px;
-				height: 6px;
-				overflow: hidden;
-			}
-			.savings-bar-fill {
-				height: 100%;
-				border-radius: 4px;
-				background: var(--green);
-				transition: width 0.6s ease;
-			}
-
-			/* Responsive */
-			@media (max-width: 700px) {
-				.chart-grid-2 {
-					grid-template-columns: 1fr;
-				}
-				body {
-					padding: 12px;
-				}
-				.kpi-value {
-					font-size: 1.3rem;
-				}
-			}
-			@media print {
-				@page { size: A4; margin: 12mm; }
-				:root {
-					--bg: #fff;
-					--surface: #fff;
-					--surface2: #f1f5f9;
-					--border: #cbd5e1;
-					--text: #0f172a;
-					--muted: #475569;
-					--green: #047857;
-					--red: #b91c1c;
-					--indigo: #4338ca;
-					--amber: #b45309;
-				}
-				body { padding: 0; font-size: 10pt; print-color-adjust: exact; }
-				.report-actions, .filter-bar, #txn-count, #txn-empty { display: none !important; }
-				.header, .kpi-grid, .chart-grid { break-inside: avoid; }
-				.chart-grid-2 { grid-template-columns: 1fr 1fr; }
-				.chart-card { background: #fff; }
-				.pdf-chart-source { display: none !important; }
-				.pdf-chart-image { display: block; width: 100%; height: auto; }
-				.table-card { overflow: visible; }
-				.table-card h2 { break-after: avoid; }
-				table { min-width: 0 !important; width: 100%; font-size: 8pt; }
-                th, td { padding: 4pt; overflow-wrap: anywhere; }
-                th { white-space: normal; font-size: 8pt; letter-spacing: normal; }
-                #txn-table td:first-child { white-space: normal !important; }
-				thead { display: table-header-group; }
-				tr { break-inside: avoid; }
-				#txn-table td[title] {
-					max-width: none !important;
-					white-space: normal !important;
-					overflow: visible !important;
-					text-overflow: clip !important;
-				}
-				#txn-table tbody tr { display: table-row !important; }
-				a { color: inherit; }
-			}
-		</style>
-	</head>
-	<body>
-		<!-- ── Header ── -->
-		<div class="header">
-			<div>
-				<h1>💳 LedgerLens — Financial Report</h1>
-				<p class="header-meta">
-					{{ result.date_from }} — {{ result.date_to }} &nbsp;<span
-						class="badge"
-						>{{ result.total_months }} month{% if
-						result.total_months != 1 %}s{% endif %}</span
-					>
-				</p>
-			</div>
-			<div class="report-actions">
-				{% if session_id %}<a class="report-action" href="/treatment/{{ session_id }}">Review financial treatment</a><a class="report-action" href="/report/{{ session_id }}/download" download>Download HTML</a>{% endif %}
-				<button class="report-action" type="button" onclick="downloadTransactionsCsv()">Download CSV</button>
-				<button class="report-action" type="button" onclick="downloadPdf()">Download PDF</button>
-				{% if private %}
-				<button class="report-action" type="button" id="end-private" onclick="endPrivateSession()">End private session</button>
-				{% else %}
-				<a class="report-action" href="/">Back to Home</a>
-				{% endif %}
-			</div>
-		</div>
-		{% if private %}
-		<div class="warning">Private analysis · expires after 15 minutes of inactivity or when the server stops. End the session when finished. Downloaded copies remain wherever you save them.</div>
-		<script>
-			window.addEventListener("pageshow", event => { if (event.persisted) window.location.reload(); });
-			async function endPrivateSession() {
-				const button = document.getElementById("end-private");
-				button.disabled = true;
-				try {
-					const response = await fetch({{ ('/api/sessions/' ~ session_id)|tojson }}, {method: "DELETE"});
-					if (!response.ok && response.status !== 404) throw new Error();
-					window.location.replace("/");
-				} catch {
-					button.disabled = false;
-					window.alert("Could not end the private session. Try again.");
-				}
-			}
-		</script>
-		{% endif %}
-
+<head>
+    <meta charset="utf-8">
+    <meta name="viewport" content="width=device-width, initial-scale=1">
+    <meta name="financial-analyzer-report-version" content="{{ report_version }}">
+    <link rel="icon" href="data:,">
+    <title>LedgerLens | {{ result.date_from }} to {{ result.date_to }}</title>
+    <style>{{ styles | safe }}</style>
+    <script>{{ plotly_js | safe }}</script>
+</head>
+<body>
+{% macro money(value) -%}{{ "−" if value < 0 else "" }}₹{{ "{:,.2f}".format(value|abs) }}{%- endmacro %}
+{% macro figure(kind, value, label='', options={}, style='') -%}
+<button class="figure {{ style }}" data-kind="{{ kind }}" data-options="{{ options|tojson|forceescape }}">
+    {% if label %}<span>{{ label }}</span> {% endif %}<b>{{ money(value) }}</b>
+</button>
+{%- endmacro %}
+{% macro plot(name, label) -%}
+<div class="plotly-graph-div" id="{{ name }}" role="img" aria-label="{{ label }}"></div>
+{%- endmacro %}
+{% if session_id %}{{ navigation|safe }}{% endif %}
+<main data-session="{{ session_id or '' }}" data-private="{{ 'yes' if private else 'no' }}">
+    <div class="line">
+        <div>
+            <h1>Financial dashboard</h1>
+            <strong>{{ result.date_from }} – {{ result.date_to }}</strong>
+        </div>
+        <div class="tools line">
+            <a class="button primary" href="#transactions">Transactions ({{ table_transactions|length }})</a>
+            {% if session_id %}<a class="button" href="/report/{{ session_id }}/download" download>Download HTML · full report</a>{% endif %}
+            <button id="pdf">Download PDF · full report</button>
+            {% if private %}<button class="danger" id="end-private">End private session</button>{% endif %}
+        </div>
+    </div>
+    {% if private %}
+    <p class="notice">Private analysis expires after 15 minutes of inactivity or when the app stops. Downloaded copies remain on your device.</p>
+    {% elif not session_id %}
+    <p>Offline copy. Open the report in the running local app to edit categories or financial treatment.</p>
+    {% endif %}
+    <div class="line context">
+        <span>Accounts included &nbsp; <strong>{{ result.accounts|map(attribute="account")|join(" / ") }}</strong></span>
+        {% if session_id %}<div class="line tools">
+            {% if review_url %}<a href="{{ review_url }}">Review uncategorized ({{ uncategorized_count }})</a>{% endif %}
+            <a href="/treatment/{{ session_id }}">Review financial treatment</a>
+        </div>{% endif %}
+    </div>
+    <section class="panel summary" aria-label="Financial summary">
+        <div>
+            {{ figure("income", result.total_income, "Total income", style="metric pos") }}
+            <small>{{ result.total_months }} month{{ 's' if result.total_months != 1 }}</small>
+        </div>
+        <div>
+            {{ figure("expenses", result.total_expenses, "Net expenses", style="metric neg") }}
+            {{ figure("purchase", result.gross_expenses, "Purchases") }}
+            {{ figure("refund", result.refunds, "Refunds") }}
+        </div>
+        <div>
+            {{ figure("savings", result.net_savings, "Net savings", style="metric") }}
+            <small>{{ result.savings_rate ~ "% of income" if result.savings_rate is not none else "Savings rate unavailable (zero income)" }}</small>
+        </div>
+        <div>
+            {{ figure("all", result.net_cash_flow, "Net cash flow", style="metric") }}
+            {{ figure("in", result.cash_in, "Cash in") }}
+            {{ figure("out", result.cash_out, "Cash out") }}
+        </div>
+    </section>
+    <p class="sub tools">Select an amount or chart mark to see matching transactions. Cash flow includes internal transfers.</p>
+    <div class="plots">
+        <section class="panel">
+            <h2>Monthly overview</h2>
+            <div class="key">
+                <span><i style="background:#008570"></i>Income</span>
+                <span><i style="background:#d76237"></i>Net expenses</span>
+                <span><i class="stroke"></i>Savings</span>
+            </div>
+            {{ plot("monthly", "Monthly income, net expenses and savings. Exact values in monthly totals.") }}
+            <p>Average monthly net expenses <strong>{{ money(result.total_expenses / result.total_months) }}</strong></p>
+        </section>
+        <section class="panel">
+            <h2>Where purchases went</h2>
+            {% if slices %}
+            <div class="distribution">
+                {{ plot("share", "Gross purchase shares. Select a category in the adjacent key.") }}
+                <div class="slice-key">
+                    {% for slice in slices %}
+                    <button class="figure" data-kind="purchase" data-options="{{ {'categories':slice.categories}|tojson|forceescape }}">
+                        <i style="background:{{ colors[loop.index0] }}"></i>
+                        <span>{{ slice.label }}</span>
+                        <b>{{ "%.1f"|format(slice.value / result.gross_expenses * 100) }}%</b>
+                    </button>
+                    {% endfor %}
+                </div>
+            </div>
+            <p>{{ slices[0].label }} led purchases at {{ figure("purchase", slices[0].value, options={'category':slices[0].label}) }} before refunds.</p>
+            {% else %}<p>No purchases in this period. Refunds are counted separately.</p>{% endif %}
+        </section>
+    </div>
+    <section class="panel">
+        <h2>Cash flow by account</h2>
+        <div class="scroll" tabindex="0"><table>
+            <thead><tr><th>Account</th><th>Cash in</th><th>Cash out</th><th>Net cash flow</th></tr></thead>
+            <tbody>{% for a in result.accounts %}
+            {% set loop_account = loop.index0 %}<tr><td>{{ a.account }}</td>
+                {% for kind, value in [('in',a.cash_in),('out',a.cash_out),('all',a.net)] %}
+                <td>{{ figure(kind, value, options={'account':loop_account}) }}</td>
+                {% endfor %}
+            </tr>{% endfor %}</tbody>
+        </table></div>
+    </section>
+    <div class="plots">
+        <section class="panel">
+            <h2>Daily net expenses</h2>
+            {% if result.daily_expenses %}
+            <p>Purchases less refunds on days with activity.</p>
+            {{ plot("daily", "Daily net expenses. Use from and to dates to inspect a day.") }}
+            {% if peak and result.daily_expenses[peak] > 0 %}
+            <p>Highest net spending on {{ peak_label }} {{ figure("expenses", result.daily_expenses[peak], options={'day':peak}) }}</p>
+            {% endif %}
+            {% else %}<p>No purchases or refunds in this period.</p>{% endif %}
+        </section>
+        <section class="panel">
+            <h2>Net expenses by category</h2>
+            {% if result.by_category %}
+            <p>{% if result.by_category|length > 12 %}Top 12 by net expenses. {% endif %}Negative amounts mean refunds exceeded purchases.</p>
+            {{ plot("net", "Net expenses by category. Full labels and values in category summary.") }}
+            {% else %}<p>No expense categories in this period.</p>{% endif %}
+        </section>
+    </div>
+    <section id="categories" class="panel">
+        <h2>Category Summary</h2>
+        <div class="scroll" tabindex="0"><table>
+            <thead><tr><th>Category</th><th>Transactions</th><th>Purchases</th><th>Refunds</th><th>Net expenses</th><th>Purchase share</th></tr></thead>
+            <tbody>{% for c in result.by_category %}<tr>
+                <td>{{ c.category }}</td><td>{{ c.count }}</td>
+                {% for kind, value in [('purchase',c.gross_expenses),('refund',c.refunds),('expenses',c.total)] %}
+                <td>{{ figure(kind, value, options={'category':c.category}) }}</td>
+                {% endfor %}
+                <td>{{ c.pct_of_expenses }}%</td>
+            </tr>{% else %}<tr><td colspan="6">No purchases or refunds to summarize.</td></tr>{% endfor %}</tbody>
+        </table></div>
+    </section>
+    {% for title, columns in [
+        ('Monthly financial summary', [('Income','income','income'),('Purchases','gross_expenses','purchase'),('Refunds','refunds','refund'),('Net expenses','expenses','expenses'),('Savings','net','savings')]),
+        ('Monthly cash flow', [('Cash in','cash_in','in'),('Cash out','cash_out','out'),('Net cash flow','net_cash_flow','all')])
+    ] %}
+    <section class="panel" id="{{ 'monthly-summary' if loop.first else 'monthly-cash' }}">
+        <h2>{{ title }}</h2>
+        <div class="scroll" tabindex="0"><table>
+            <thead><tr><th>Month</th>{% for label, field, kind in columns %}<th>{{ label }}</th>{% endfor %}
+            {% if loop.first %}<th>Savings rate</th>{% endif %}</tr></thead>
+            <tbody>{% for m in result.monthly %}
+            <tr><td>{{ m.month_label }}</td>
+                {% for label, field, kind in columns %}
+                <td>{{ figure(kind, m[field], options={'month':m.month}) }}</td>
+                {% endfor %}
+                {% if columns|length == 5 %}<td>{{ m.savings_rate ~ '%' if m.savings_rate is not none else '—' }}</td>{% endif %}
+            </tr>{% endfor %}</tbody>
+        </table></div>
+    </section>
+    {% endfor %}
+    {% for title, merchants in [('Top merchants',result.top_merchants),('UPI / transfer purchases',result.upi_debits)] %}
+    {% if merchants %}
+    <section class="panel">
+        <h2>{{ title }}</h2>
+        <div class="scroll" tabindex="0"><table>
+            <thead><tr><th>Description</th><th>Category</th><th>Transactions</th><th>Purchases</th></tr></thead>
+            <tbody>{% for m in merchants %}
+            <tr><td>{{ m.description }}</td><td>{{ m.category }}</td><td>{{ m.count }}</td>
+                <td>{{ figure("purchase",m.total,options={'description':m.description,'category':m.category}) }}</td>
+            </tr>{% endfor %}</tbody>
+        </table></div>
+    </section>
+    {% endif %}
+    {% endfor %}
+    <section class="panel" id="transactions" tabindex="-1">
+        <div class="line">
+            <h2>Transactions</h2>
+            <div class="line tools"><a href="#">Back to dashboard</a>
+                <button id="csv">Download CSV · filtered rows</button>
+            </div>
+        </div>
+        <div class="tools">
+            <form id="filters">
+                <label>Search<input id="txn-search" type="search" placeholder="Search rows"></label>
+                <label>From date<input id="txn-date-from" type="date"></label>
+                <label>To date<input id="txn-date-to" type="date"></label>
+                <label>Category<select id="txn-cat"><option value="">All categories</option>
+                    {% for category in table_categories %}<option value="{{ category }}">{{ category }}</option>{% endfor %}
+                </select></label>
+                <label>Direction<select id="txn-direction"><option value="">All directions</option>
+                    <option value="in">Money in (credit)</option><option value="out">Money out (debit)</option>
+                </select></label>
+                <label>Treatment<select id="txn-treatment"><option value="">All treatments</option>
+                    {% for t in ["income","purchase","transfer","refund","neutral"] %}<option value="{{ t }}">{{ t|capitalize }}</option>{% endfor %}
+                    <option value="expenses">Net expenses</option><option value="savings">Net savings</option>
+                </select></label>
+                <button type="reset">Clear filters</button>
+            </form>
+            <div id="scope"></div>
+            <p id="txn-count" aria-live="polite"></p>
+            {% if session_id %}<p class="sub">Select a category to correct one transaction. Editing requires the running app.</p>{% endif %}
+            <div id="feedback" role="status"></div>
+            <p id="txn-empty" hidden>No transactions match these filters. Check the dates or clear filters to see all transactions.</p>
+        </div>
+        <div class="scroll" tabindex="0">
+            <table id="txn-table">
+                <thead><tr>
+                    {% for key,title in [('date','Date'),('description','Description'),('category','Category'),('type','Direction')] %}
+                    <th aria-sort="none"><button class="sort" data-sort="{{ key }}">{{ title }} <span></span></button></th>
+                    {% endfor %}
+                    <th>Treatment</th><th>Account</th>
+                    <th aria-sort="none"><button class="sort" data-sort="amount">Amount <span></span></button></th>
+                </tr></thead>
+                <tbody>
+                {% for idx, row in table_transactions.iterrows() %}
+                <tr data-idx="{{ idx }}" data-cat="{{ row.category }}" data-type="{{ row.type }}"
+                    data-date="{{ row.date_iso }}" data-amount="{{ '%.2f'|format(row.amount) }}"
+                    data-account="{{ row.account }}" data-group="{{ result.account_groups.get(idx,0) }}" data-treatment="{{ row.treatment }}">
+                    <td>{{ row.date }}</td><td>{{ row.description }}</td>
+                    <td>{% if session_id %}<button class="edit" aria-label="Edit category for {{ row.description }}">{{ row.category }}</button>{% else %}{{ row.category }}{% endif %}</td>
+                    <td>{{ row.type|capitalize }}</td><td>{{ "Internal transfer" if row.treatment == "transfer" else row.treatment|capitalize }}</td>
+                    <td>{{ row.account }}</td><td class="{{ 'pos' if row.amount > 0 else 'neg' }}">{{ "+" if row.amount > 0 }}{{ money(row.amount) }}</td>
+                </tr>
+                {% endfor %}
+                </tbody>
+            </table>
+        </div>
+    </section>
         {% if result.import_review %}
-        <div class="warning">
+        <div class="panel">
             <strong>Import review</strong>
             {% set counts = result.import_review.counts %}
-            <p>{{ counts.candidates }} candidates · {{ counts.imported }} imported · {{ counts.corrected }} corrected · {{ counts.skipped }} skipped · {{ counts.duplicates }} duplicates · {{ counts.filtered }} date-filtered · {{ counts.final }} included</p>
+            <p>{{ counts.candidates }} candidates / {{ counts.imported }} imported / {{ counts.corrected }} corrected / {{ counts.skipped }} skipped / {{ counts.duplicates }} duplicates / {{ counts.filtered }} date-filtered / {{ counts.final }} included</p>
             {% if result.import_review.skipped %}
             <p>Explicitly skipped transactions</p>
             <ul>{% for item in result.import_review.skipped %}<li>{{ item }}</li>{% endfor %}</ul>
@@ -420,509 +243,35 @@
         </div>
         {% endif %}
 		{% if result.warnings %}
-		<div class="warning">
-			⚠️ <strong>Parser notes:</strong>
-			{% for w in result.warnings %} {{ w }}{% if not loop.last %} · {%
+		<div class="notice">
+			<strong>Import notes</strong>
+			{% for w in result.warnings %} {{ w }}{% if not loop.last %} / {%
 			endif %}{% endfor %}
 		</div>
-		{% endif %} {% if review_url %}
-		<div
-			style="
-				background: rgba(99, 202, 183, 0.08);
-				border: 1px solid rgba(99, 202, 183, 0.25);
-				border-radius: 10px;
-				padding: 14px 20px;
-				margin-bottom: 24px;
-				display: flex;
-				align-items: center;
-				justify-content: space-between;
-				flex-wrap: wrap;
-				gap: 12px;
-			"
-		>
-			<div style="font-size: 0.88rem; color: #94a3b8">
-				<span style="color: #63cab7; font-weight: 600"
-					>{{ uncategorized_count }} transaction{% if
-					uncategorized_count != 1 %}s{% endif %}</span
-				>
-				landed in <strong style="color: #e2e8f0">Other</strong> — review
-				and reclassify them to improve your report.
-			</div>
-			<a
-				href="{{ review_url }}"
-				style="
-					background: rgba(99, 202, 183, 0.15);
-					border: 1px solid rgba(99, 202, 183, 0.3);
-					color: #63cab7;
-					padding: 8px 18px;
-					border-radius: 7px;
-					font-size: 0.82rem;
-					font-weight: 600;
-					text-decoration: none;
-					white-space: nowrap;
-				"
-			>
-				Review Uncategorized →
-			</a>
-		</div>
 		{% endif %}
-
-		<div class="table-card">
-            <h2>Cash Flow Summary</h2>
-            <table><thead><tr><th>Account</th><th>Cash In</th><th>Cash Out</th><th>Net Cash Flow</th></tr></thead>
-            <tbody>{% for account in result.accounts %}<tr><td>{{ account.account }}</td><td>₹{{ "{:,.2f}".format(account.cash_in) }}</td><td>₹{{ "{:,.2f}".format(account.cash_out) }}</td><td>₹{{ "{:,.2f}".format(account.net) }}</td></tr>{% endfor %}
-            <tr><th>Total</th><th>₹{{ "{:,.2f}".format(result.cash_in) }}</th><th>₹{{ "{:,.2f}".format(result.cash_out) }}</th><th>₹{{ "{:,.2f}".format(result.net_cash_flow) }}</th></tr></tbody></table>
+    <script id="figures" type="application/json">{{ charts | tojson }}</script>
+</main>
+{% if session_id %}
+<dialog id="correction" aria-labelledby="edit-heading">
+    <form id="editor">
+        <h2 id="edit-heading">Correct category</h2>
+        <p id="detail"></p>
+        <label>Category <select id="category" required></select></label>
+        {% if private %}<p>Only this private report will change.</p>{% else %}
+        <div id="future">
+            <label><input type="checkbox" id="remember" checked>Remember this merchant for future <span id="direction"></span> payments</label>
+            <label>Merchant word <input id="merchant" autocomplete="off" maxlength="40"></label>
+            <p class="sub">Use a business name from this payment. Leave blank to save only the correction. Never enter a personal name, address or reference.</p>
+            <p id="conflict"></p>
         </div>
-        <h2 style="margin: 16px 0">Financial Summary</h2>
-        <!-- ── KPI Cards ── -->
-		<div class="kpi-grid">
-			<div class="kpi">
-				<div class="kpi-label">Total Income</div>
-				<div class="kpi-value green">
-					₹{{ "{:,.2f}".format(result.total_income) }}
-				</div>
-				<div class="kpi-sub">
-					{{ result.total_months }} month period
-				</div>
-			</div>
-			<div class="kpi">
-				<div class="kpi-label">Total Expenses (Net)</div>
-				<div class="kpi-value red">
-					₹{{ "{:,.2f}".format(result.total_expenses) }}
-				</div>
-				<div class="kpi-sub">
-					Gross expenses ₹{{ "{:,.2f}".format(result.gross_expenses) }}<br>Refunds ₹{{ "{:,.2f}".format(result.refunds) }}
-				</div>
-			</div>
-			<div class="kpi">
-				<div class="kpi-label">Net Savings</div>
-				<div
-					class="kpi-value {{ 'green' if result.net_savings >= 0 else 'red' }}"
-				>
-					₹{{ "{:,.2f}".format(result.net_savings) }}
-				</div>
-				<div class="kpi-sub">{% if result.total_income > 0 %}{{ result.savings_rate }}% of income{% else %}Savings rate unavailable (zero income){% endif %}</div>
-				<div class="savings-bar-wrap">
-					<div class="savings-bar-bg">
-						<div
-							class="savings-bar-fill"
-							style="width: {{ [[result.savings_rate or 0, 0]|max, 100]|min }}%"
-						></div>
-					</div>
-				</div>
-			</div>
-			<div class="kpi">
-				<div class="kpi-label">Avg Monthly Net Expenses</div>
-				<div class="kpi-value indigo">
-					₹{{ "{:,.2f}".format((result.total_expenses /
-					result.total_months) if result.total_months else 0) }}
-				</div>
-				<div class="kpi-sub">per month</div>
-			</div>
-			<div class="kpi">
-				<div class="kpi-label">Transactions</div>
-				<div class="kpi-value amber">
-					{{ result.transactions|length }}
-				</div>
-				<div class="kpi-sub">total entries</div>
-			</div>
-		</div>
-
-        <div class="table-card">
-            <h2>Monthly Financial Summary</h2>
-            <table><thead><tr><th>Month</th><th>Income</th><th>Gross Expenses</th><th>Refunds</th><th>Net Expenses</th><th>Savings</th><th>Savings Rate</th></tr></thead>
-            <tbody>{% for month in result.monthly %}<tr><td>{{ month.month_label }}</td>
-            {% for value in [month.income, month.gross_expenses, month.refunds, month.expenses, month.net] %}<td>₹{{ "{:,.2f}".format(value) }}</td>{% endfor %}
-            <td>{{ month.savings_rate ~ "%" if month.savings_rate is not none else "—" }}</td>
-            </tr>{% endfor %}</tbody></table>
-        </div>
-        <div class="table-card">
-            <h2>Monthly Cash Flow</h2>
-            <table><thead><tr><th>Month</th><th>Cash In</th><th>Cash Out</th><th>Net Cash Flow</th></tr></thead>
-            <tbody>{% for month in result.monthly %}<tr><td>{{ month.month_label }}</td>
-            {% for value in [month.cash_in, month.cash_out, month.net_cash_flow] %}<td>₹{{ "{:,.2f}".format(value) }}</td>{% endfor %}
-            </tr>{% endfor %}</tbody></table>
-        </div>
-
-		<!-- ── Charts row 1 ── -->
-		<div class="chart-grid chart-grid-2">
-			<div class="chart-card">
-				<h2>Gross Expenses by Category</h2>
-				{{ pie_chart | safe }}
-			</div>
-			<div class="chart-card">
-				<h2>Net Expenses by Category</h2>
-				{{ cat_bar_chart | safe }}
-			</div>
-		</div>
-
-		<!-- ── Monthly chart ── -->
-		<div class="chart-grid chart-grid-1">
-			<div class="chart-card">
-				<h2>Monthly Overview</h2>
-				{{ monthly_chart | safe }}
-			</div>
-		</div>
-
-		<!-- ── Daily trend ── -->
-		<div class="chart-grid chart-grid-1">
-			<div class="chart-card">
-				<h2>Daily Spending</h2>
-				{{ daily_chart | safe }}
-			</div>
-		</div>
-
-		<!-- ── Top Merchants ── -->
-		<div class="table-card">
-			<h2>Top Merchants (Gross Expenses)</h2>
-			<table>
-				<thead>
-					<tr>
-						<th>#</th>
-						<th>Merchant</th>
-						<th>Category</th>
-						<th>Transactions</th>
-						<th style="text-align: right">Total Spent</th>
-					</tr>
-				</thead>
-				<tbody>
-					{% for m in result.top_merchants %}
-					<tr>
-						<td style="color: var(--muted)">{{ loop.index }}</td>
-						<td>{{ m.description }}</td>
-						<td><span class="cat-badge">{{ m.category }}</span></td>
-						<td style="color: var(--muted)">{{ m.count }}×</td>
-						<td style="text-align: right" class="amount-neg">
-							₹{{ "{:,.2f}".format(m.total) }}
-						</td>
-					</tr>
-					{% endfor %}
-				</tbody>
-			</table>
-		</div>
-
-		<!-- ── UPI Transfers breakdown (if present) ── -->
-		{% if result.upi_debits %}
-		<div class="table-card">
-			<h2>UPI / Transfer Purchases (Gross Expenses)</h2>
-			<table>
-				<thead>
-					<tr>
-						<th>#</th>
-						<th>Description</th>
-						<th>Transactions</th>
-						<th style="text-align: right">Total</th>
-					</tr>
-				</thead>
-				<tbody>
-					{% for m in result.upi_debits %}
-					<tr>
-						<td style="color: var(--muted)">{{ loop.index }}</td>
-						<td style="font-size: 0.82rem; color: var(--muted)">
-							{{ m.description }}
-						</td>
-						<td style="color: var(--muted)">{{ m.count }}×</td>
-						<td style="text-align: right" class="amount-neg">
-							₹{{ "{:,.2f}".format(m.total) }}
-						</td>
-					</tr>
-					{% endfor %}
-				</tbody>
-			</table>
-		</div>
-		{% endif %}
-
-		<!-- ── Category summary table ── -->
-		<div class="table-card">
-			<h2>Category Summary</h2>
-			<table>
-				<thead>
-					<tr>
-						<th>Category</th>
-						<th>Transactions</th>
-						<th style="text-align: right">Gross Expenses</th><th style="text-align: right">Refunds</th><th style="text-align: right">Net Expenses</th>
-						<th style="text-align: right">% of Gross Spend</th>
-					</tr>
-				</thead>
-				<tbody>
-					{% for c in result.by_category %}
-					<tr>
-						<td><span class="cat-badge">{{ c.category }}</span></td>
-						<td style="color: var(--muted)">{{ c.count }}</td>
-						<td style="text-align: right">₹{{ "{:,.2f}".format(c.gross_expenses) }}</td><td style="text-align: right">₹{{ "{:,.2f}".format(c.refunds) }}</td><td style="text-align: right" class="{{ 'amount-pos' if c.total < 0 else 'amount-neg' }}">
-							₹{{ "{:,.2f}".format(c.total) }}
-						</td>
-						<td style="text-align: right; color: var(--muted)">
-							{{ c.pct_of_expenses }}%
-						</td>
-					</tr>
-					{% endfor %}
-				</tbody>
-			</table>
-		</div>
-
-		<!-- ── Transactions table ── -->
-		<div class="table-card">
-			<h2>All Transactions</h2>
-			<div class="filter-bar">
-				<input
-					type="text"
-					id="txn-search"
-					placeholder="Search transactions..."
-					aria-label="Search transactions"
-					oninput="filterTable()"
-				/>
-				<label class="sr-only" for="txn-date-from">From date</label>
-				<input type="date" id="txn-date-from" aria-label="From date" onchange="filterTable()" />
-				<label class="sr-only" for="txn-date-to">To date</label>
-				<input type="date" id="txn-date-to" aria-label="To date" onchange="filterTable()" />
-				<select id="txn-cat" onchange="filterTable()">
-					<option value="">All Categories</option>
-					{% for category in table_categories %}
-					<option value="{{ category }}">{{ category }}</option>
-					{% endfor %}
-				</select>
-				<select id="txn-type" onchange="filterTable()">
-					<option value="">All Types</option>
-					<option value="credit">Credit</option>
-					<option value="debit">Debit</option>
-				</select>
-				<select id="txn-direction" aria-label="Amount direction" onchange="filterTable()">
-					<option value="">All Amounts</option>
-					<option value="in">Money In</option>
-					<option value="out">Money Out</option>
-				</select>
-				<select id="txn-treatment" aria-label="Financial treatment" onchange="filterTable()">
-                    <option value="">All Treatments</option>{% for treatment in ["income", "purchase", "transfer", "refund", "neutral"] %}<option value="{{ treatment }}">{{ treatment|capitalize }}</option>{% endfor %}
-                </select>
-                <button type="button" onclick="clearTableFilters()">Clear filters</button>
-			</div>
-			<table id="txn-table">
-				<thead>
-					<tr>
-						<th aria-sort="none"><button class="sort-button" type="button" data-sort="date">Date <span></span></button></th>
-						<th aria-sort="none"><button class="sort-button" type="button" data-sort="description">Description <span></span></button></th>
-						<th aria-sort="none"><button class="sort-button" type="button" data-sort="category">Category <span></span></button></th>
-						<th aria-sort="none"><button class="sort-button" type="button" data-sort="type">Type <span></span></button></th>
-						<th style="text-align: right" aria-sort="none"><button class="sort-button" type="button" data-sort="amount">Amount <span></span></button></th><th>Account</th><th>Treatment</th>
-					</tr>
-				</thead>
-				<tbody>
-					{% for _, row in table_transactions.iterrows() %}
-					<tr
-						data-cat="{{ row.category }}"
-						data-type="{{ row.type }}"
-						data-date="{{ row.date_iso }}"
-						data-amount="{{ '%.2f'|format(row.amount) }}"
-                        data-account="{{ row.account }}" data-treatment="{{ row.treatment }}"
-					>
-						<td style="color: var(--muted); white-space: nowrap">
-							{{ row.date }}
-						</td>
-						<td
-							style="
-								font-size: 0.82rem;
-								max-width: 280px;
-								overflow: hidden;
-								text-overflow: ellipsis;
-								white-space: nowrap;
-							"
-							title="{{ row.description }}"
-						>
-							{{ row.description }}
-						</td>
-						<td>
-							<span class="cat-badge">{{ row.category }}</span>
-						</td>
-						<td style="color: var(--muted)">{{ row.type }}</td>
-						<td
-							style="text-align: right"
-							class="{{ 'amount-pos' if row.amount > 0 else 'amount-neg' }}"
-						>
-							{{ "+" if row.amount > 0 else "−" if row.amount < 0 else "" }}₹{{ "{:,.2f}".format(row.amount|abs) }}
-						</td><td>{{ row.account }}</td><td>{{ "Internal transfer" if row.treatment == "transfer" else row.treatment|capitalize }}</td>
-					</tr>
-					{% endfor %}
-				</tbody>
-			</table>
-			<p
-				id="txn-count"
-				style="color: var(--muted); font-size: 0.8rem; margin-top: 12px"
-			></p>
-			<p id="txn-empty" role="status" hidden>No transactions match these filters. Adjust or clear your filters to see transactions.</p>
-		</div>
-
-		<p
-			style="
-				color: var(--muted);
-				font-size: 0.78rem;
-				text-align: center;
-				margin-top: 24px;
-			"
-		>
-			Generated by LedgerLens
-		</p>
-
-		<script>
-			let txnSort = { key: null, direction: "asc" };
-
-			async function downloadPdf() {
-				const charts = Array.from(document.querySelectorAll(".js-plotly-plot"));
-				const originals = charts.map((chart) => ({
-					chart,
-					data: chart.data,
-					layout: JSON.parse(JSON.stringify(chart.layout)),
-					config: chart._context,
-				}));
-				const images = [];
-				try {
-					for (const { chart } of originals) {
-						await Plotly.relayout(chart, {
-							font: { color: "#0f172a" },
-							paper_bgcolor: "#ffffff",
-							plot_bgcolor: "#ffffff",
-							"xaxis.gridcolor": "#e2e8f0",
-							"xaxis.linecolor": "#64748b",
-							"xaxis.tickcolor": "#64748b",
-							"yaxis.gridcolor": "#e2e8f0",
-							"yaxis.linecolor": "#64748b",
-							"yaxis.tickcolor": "#64748b",
-							"legend.font.color": "#0f172a",
-						});
-						await Plotly.Plots.resize(chart);
-						const imageUrl = await Plotly.toImage(chart, {
-							format: "png",
-							width: Math.max(chart.clientWidth, 800),
-							height: Math.max(chart.clientHeight, 280),
-							scale: 2,
-						});
-						const image = document.createElement("img");
-						image.className = "pdf-chart-image";
-						image.alt = "Report chart";
-						image.src = imageUrl;
-						chart.classList.add("pdf-chart-source");
-						chart.parentElement.appendChild(image);
-						images.push(image);
-					}
-					await new Promise((resolve) => requestAnimationFrame(() => requestAnimationFrame(resolve)));
-					window.print();
-				} catch {
-					alert("The PDF could not be prepared. Please try again.");
-				} finally {
-					images.forEach((image) => image.remove());
-					for (const original of originals) {
-						original.chart.classList.remove("pdf-chart-source");
-						await Plotly.react(
-							original.chart,
-							original.data,
-							original.layout,
-							original.config,
-						);
-					}
-				}
-			}
-
-			function downloadTransactionsCsv() {
-				const escapeCsv = (value) => `"${String(value).replaceAll('"', '""')}"`;
-				const safeText = (value) => {
-					const text = String(value);
-					return /^[=+\-@\t\r]/.test(text) ? `'${text}` : text;
-				};
-				const rows = [["date", "description", "amount", "type", "category", "account", "treatment"]];
-				document.querySelectorAll("#txn-table tbody tr").forEach((row) => {
-					if (row.style.display === "none") return;
-					const cells = row.querySelectorAll("td");
-					rows.push([
-						row.dataset.date,
-						safeText(cells[1].getAttribute("title") || cells[1].textContent.trim()),
-						row.dataset.amount,
-						safeText(row.dataset.type),
-						safeText(row.dataset.cat),
-                        safeText(row.dataset.account),
-                        safeText(row.dataset.treatment),
-					]);
-				});
-				const csv = "\uFEFF" + rows.map((row) => row.map(escapeCsv).join(",")).join("\r\n");
-				const url = URL.createObjectURL(new Blob([csv], { type: "text/csv;charset=utf-8" }));
-				const link = document.createElement("a");
-				link.href = url;
-				link.download = "financial-transactions.csv";
-				link.click();
-				URL.revokeObjectURL(url);
-			}
-
-			function filterTable() {
-				const search = document
-					.getElementById("txn-search")
-					.value.toLowerCase();
-				const cat = document.getElementById("txn-cat").value;
-				const type = document.getElementById("txn-type").value;
-				const direction = document.getElementById("txn-direction").value;
-                const treatment = document.getElementById("txn-treatment").value;
-				const dateFrom = document.getElementById("txn-date-from").value;
-				const dateTo = document.getElementById("txn-date-to").value;
-				const rows = document.querySelectorAll("#txn-table tbody tr");
-				let visible = 0;
-				rows.forEach((row) => {
-					const text = row.textContent.toLowerCase();
-					const rowCat = row.dataset.cat;
-					const rowType = row.dataset.type;
-					const rowDate = row.dataset.date;
-					const amount = Number(row.dataset.amount);
-					const show =
-						(!search || text.includes(search)) &&
-						(!cat || rowCat === cat) &&
-						(!type || rowType === type) &&
-                        (!treatment || row.dataset.treatment === treatment) &&
-						(!direction || (direction === "in" ? amount > 0 : amount < 0)) &&
-						(!dateFrom || rowDate >= dateFrom) &&
-						(!dateTo || rowDate <= dateTo);
-					row.style.display = show ? "" : "none";
-					if (show) visible++;
-				});
-				document.getElementById("txn-count").textContent =
-					`Showing ${visible} of ${rows.length} transactions`;
-				document.getElementById("txn-empty").hidden = visible !== 0;
-			}
-
-			function clearTableFilters() {
-				document.getElementById("txn-search").value = "";
-				document.getElementById("txn-date-from").value = "";
-				document.getElementById("txn-date-to").value = "";
-				document.getElementById("txn-cat").value = "";
-				document.getElementById("txn-type").value = "";
-				document.getElementById("txn-direction").value = "";
-                document.getElementById("txn-treatment").value = "";
-				filterTable();
-			}
-
-			function sortTable(key) {
-				const tbody = document.querySelector("#txn-table tbody");
-				const headers = document.querySelectorAll("#txn-table thead th");
-				txnSort.direction = txnSort.key === key && txnSort.direction === "asc" ? "desc" : "asc";
-				txnSort.key = key;
-				const column = { date: 0, description: 1, category: 2, type: 3, amount: 4 }[key];
-				const rows = Array.from(tbody.querySelectorAll("tr"));
-				rows.sort((a, b) => {
-					const av = key === "date" ? a.dataset.date : key === "amount" ? Number(a.dataset.amount) : a.cells[column].textContent.trim().toLowerCase();
-					const bv = key === "date" ? b.dataset.date : key === "amount" ? Number(b.dataset.amount) : b.cells[column].textContent.trim().toLowerCase();
-					const comparison = av < bv ? -1 : av > bv ? 1 : 0;
-					return txnSort.direction === "asc" ? comparison : -comparison;
-				});
-				rows.forEach((row) => tbody.appendChild(row));
-				headers.forEach((header) => {
-					const button = header.querySelector(".sort-button");
-					if (!button) return;
-					const active = button.dataset.sort === key;
-					header.setAttribute("aria-sort", active ? (txnSort.direction === "asc" ? "ascending" : "descending") : "none");
-					button.querySelector("span").textContent = active ? (txnSort.direction === "asc" ? "▲" : "▼") : "";
-				});
-			}
-
-			document.querySelectorAll("#txn-table .sort-button").forEach((button) => {
-				button.addEventListener("click", () => sortTable(button.dataset.sort));
-			});
-			filterTable();
-		</script>
-	</body>
+        {% endif %}
+        <div class="actions"><button class="primary" type="submit">Save category</button>
+            <button type="button" id="cancel-edit">Cancel</button></div>
+        <p id="edit-error" role="alert"></p>
+    </form>
+</dialog>
+{% endif %}
+<script>{{ script|safe }}
+{{ editor|safe }}</script>
+</body>
 </html>

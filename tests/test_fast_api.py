@@ -1038,17 +1038,18 @@ def test_private_review_edit_exit_and_expiry_leave_rules_and_standard_intact(cli
     assert not fast_api.private_sessions
 
 
-def test_standard_remember_rules_matches_exact_description_and_direction(client, tmp_path):
+def test_standard_remember_rules_matches_merchant_and_direction(client, tmp_path):
     rules_store.save_rules([{"category": "Dining", "patterns": ["cafe"], "txn_type": "debit"}])
-    result = client.post("/analyze", files={"files": ("saved.csv", PRIVACY_CSV)}).json()
+    result = client.post("/analyze", files={"files": ("saved.csv", PRIVACY_CSV.replace("XYZ unmatched test (shop).", "UPI/Swiggy/1234567890"))}).json()
     session_id = result["report_url"].rsplit("/", 1)[-1]
     page = client.get(f"/review/{session_id}")
     assert 'id="remember-rules"' in page.text
     assert client.post(f"/review/{session_id}", json={"overrides": {"1": "Dining"}, "remember": True}).status_code == 200
     from app.categorizer import categorize_transaction
-    description = "XYZ unmatched test (shop)."
+    description = "UPI/Swiggy/9999999999"
     assert categorize_transaction(description, -1, "debit") == "Dining"
-    assert categorize_transaction(description + " suffix", -1, "debit") == "Other"
+    assert categorize_transaction("UPI/Another/1234567890", -1, "debit") == "Other"
+    assert "1234567890" not in rules_store.RULES_FILE.read_text()
     assert categorize_transaction(description, 1, "credit") == "Other Income"
     assert categorize_transaction("Cafe", -1, "debit") == "Dining"
     assert client.delete(f"/api/sessions/{session_id}").status_code == 200
@@ -1284,3 +1285,73 @@ def test_phase5_refund_category_correction(client):
     assert analyze(fast_api._load_session(session)["df"]).by_category[0].category == "Dining"
     assert client.post(url, json={"overrides": {"0": "income"}}).status_code == 200
     assert analyze(fast_api._load_session(session)["df"]).total_income == 500
+
+def test_dashboard_edit_preserves_row_identity_and_does_not_reclassify_peers(client, monkeypatch):
+    monkeypatch.setattr(fast_api, "generate_report", generate_report)
+    csv = """Date,Description,Amount
+03/02/2024,UPI/Swiggy/1234567890,-500
+01/02/2024,UPI/Swiggy/9876543210,-20000
+04/02/2024,Swiggy refund,500
+"""
+    result = client.post("/analyze", files={"files": ("purchases.csv", csv)}).json()
+    url = result["report_url"]
+    session_id = url.split("/")[-1]
+    review = f"/review/{session_id}"
+    html = client.get(url).text
+    assert "₹20,000.00" in html and "₹20,500.00" in html and "₹500.00" in html
+    frame = fast_api._load_session(session_id)["df"]
+    idx = frame.index[frame.amount == -500][0]
+    assert f'data-idx="{idx}" data-cat="Dining"' in html
+    info = client.get(f"{review}/categories/{idx}").json()
+    assert info["merchant"] == "Swiggy" and info["matches"][0].endswith("Dining")
+    saved = client.post(review, json={"overrides": {str(idx): "Shopping"}, "remember": True}).json()
+    assert saved["rules"] == [{"category": "Shopping", "txn_type": "debit", "patterns": ["Swiggy"], "source": "merchant"}]
+    future = client.post("/analyze", files={"files": ("future.csv", csv)}).json()
+    imported = fast_api._load_session(future["report_url"].split("/")[-1])["df"]
+    assert imported.loc[imported.amount < 0, "category"].tolist() == ["Shopping", "Shopping"]
+    assert imported.loc[imported.amount > 0, "refund_category"].item() == "Dining"
+    current = fast_api._load_session(session_id)["df"]
+    assert current.loc[current.amount == -500, "category"].item() == "Shopping"
+    assert current.loc[current.amount == -20000, "category"].item() == "Dining"
+    refund = current.index[current.amount == 500][0]
+    assert client.post(review, json={"overrides": {str(refund): "Shopping"}}).is_success
+    assert fast_api._load_session(session_id)["df"].at[refund, "refund_category"] == "Shopping"
+    assert client.request("DELETE", "/api/rules/merchant", json=saved["rules"][0]).is_success
+    assert client.request("DELETE", "/api/rules/merchant", json=saved["rules"][0]).status_code == 409
+    assert client.get(f"{review}/categories/{idx}").json()["matches"][0].endswith("Dining")
+
+
+@pytest.mark.parametrize("description", ["UPI", "UPI/Someone@bank/1234567890", "XYZ unmatched test (shop)."])
+def test_generic_review_does_not_save_narrations(client, description):
+    csv = f"Date,Description,Amount\n01/02/2024,{description},-100\n"
+    result = client.post("/analyze", files={"files": ("one.csv", csv)}).json()
+    session_id = result["report_url"].split("/")[-1]
+    response = client.post(f"/review/{session_id}", json={"overrides": {"0": "Dining"}, "remember": True})
+    assert "more specific" in response.json()["notice"]
+    assert not rules_store.RULES_FILE.exists()
+    assert fast_api._load_session(session_id)["df"].at[0, "category"] == "Dining"
+
+
+@pytest.mark.parametrize("scope", ["credit", "debit", "both"])
+@pytest.mark.parametrize(("pattern", "case_sensitive"), [
+    ("Shop.", False), ("case:Shop.", True), (r"re:Shop\.", False), (r"re:case:Shop\.", True)
+])
+def test_settings_check_uses_categorizer_order_and_syntax(client, pattern, case_sensitive, scope):
+    from app.categorizer import categorize_transaction
+
+    rules = [
+        {"category": name, "patterns": [pattern], "txn_type": scope}
+        for name in ("First", "Second")
+    ]
+    assert client.post("/api/rules", json=rules).is_success
+    for direction in ("credit", "debit"):
+        for description in ("Shop.", "shop.", "ShopX"):
+            check = client.post("/api/rules/check", json={
+                "rules": rules, "description": description, "direction": direction
+            }).json()
+            expected = (scope in (direction, "both") and description.endswith(".")
+                        and (not case_sensitive or description == "Shop."))
+            assert check["conflicts"]
+            assert check["matches"] == (["1. First", "2. Second"] if expected else [])
+            assert (categorize_transaction(description, 1, direction) == "First") == expected
+    assert client.get("/api/rules").json() == rules

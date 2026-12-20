@@ -96,7 +96,7 @@ def ensure_treatments(frame: pd.DataFrame) -> pd.DataFrame:
         # A merchant rule scoped to debit can still identify a refund's expense category.
         refunds["type"] = "debit"
         refunds["amount"] = -refunds["amount"]
-        matched = categorize_dataframe(refunds)["category"]
+        matched = categorize_dataframe(refunds, refund_fallback=True)["category"]
         existing = refunds["category"]
         matched = existing.where(~existing.isin(["Other", "Other Income", "Income", "UPI & Transfers"]), matched)
         frame.loc[missing, "refund_category"] = matched.replace(

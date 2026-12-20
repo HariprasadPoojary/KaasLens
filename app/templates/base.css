@@ -1,0 +1,98 @@
+:root {
+    --ink: #123849;
+    --jade: #00745f;
+    --orange: #b44720;
+    --blue: #2656ae;
+    --fog: #eff5f6;
+    --paper: #fff;
+    --muted: #506772;
+    --line: #d6e2e6;
+    --wash: #e3f6ef;
+    --pad: clamp(16px, 2.4vw, 32px);
+}
+* { box-sizing: border-box }
+[hidden] { display: none !important }
+body {
+    margin: 0; color: var(--ink); background: var(--fog);
+    font: 15px/1.52 "Segoe UI", "Helvetica Neue", sans-serif;
+    font-variant-numeric: tabular-nums;
+    overflow-wrap: anywhere;
+}
+.mast { background: var(--ink); color: white }
+.mast nav, main { width: min(1220px, 93%); margin: auto }
+.mast nav, .line, .actions { display: flex; gap: 12px; align-items: center; flex-wrap: wrap }
+.mast nav { min-height: 72px; gap: clamp(10px, 2.6vw, 38px); padding-block: 12px }
+.mast a { color: #daeaef; text-decoration: none; font-weight: 600; font-size: 15px; padding-block: 6px }
+.mast a:hover, .mast [aria-current] { color: #85f2ce; box-shadow: 0 2px }
+.mast .brand { display: flex; align-items: center; gap: 10px; margin-right: auto; font-size: 23px; letter-spacing: -.045em; color: white; box-shadow: none }
+main { padding-block: clamp(24px, 3vw, 44px) 72px }
+main.narrow { max-width: 980px }
+h1,h2,h3 { margin: 0; line-height: 1.2; letter-spacing: -.025em; font-weight: 650 }
+h1 { font-size: clamp(29px, 3vw, 40px); margin-bottom: 8px }
+h2 { font-size: 22px; margin-bottom: 14px }
+h3 { font-size: 17px; margin: 16px 0 8px }
+p { margin: 6px 0 14px; max-width: 78ch; color: var(--muted) }
+small, .sub { font-size: 13px; color: var(--muted) }
+a, summary { color: var(--jade); font-weight: 600; cursor: pointer; text-underline-offset: 3px }
+button, .button, input, select {
+    max-width: 100%; min-width: 0; padding: 9px 12px;
+    font: inherit; line-height: 1.35; border: 1px solid #a9bcc5; border-radius: 7px;
+    background: white; color: var(--ink); accent-color: var(--jade)
+}
+input:is([type=radio],[type=checkbox]) { width: 17px; height: 17px; vertical-align: middle; flex: none; margin: 0 6px 2px 0 }
+button, .button { display: inline-block; font-weight: 600; cursor: pointer; text-decoration: none; color: var(--jade) }
+button:hover, .button:hover { border-color: var(--jade); background: var(--wash) }
+.primary, button[type=submit] { background: var(--jade); color: white; border-color: var(--jade) }
+.primary:hover, button[type=submit]:hover { background: #005446 }
+button:disabled { opacity: .55; cursor: not-allowed }
+.danger, .neg, .session-delete { color: var(--orange) }
+.pos, .ok { color: var(--jade) }
+:focus-visible { outline: 3px solid #dd8419; outline-offset: 2px }
+.panel, .review-item, .preview-card {
+    background: white; padding: var(--pad); border: 1px solid var(--line); border-radius: 14px; margin-top: 20px;
+}
+.line { justify-content: space-between }
+.actions { margin-top: 16px }
+.scroll, .table-wrap, .preview-table-wrap { overflow: auto; margin-top: 16px }
+table { border-collapse: collapse; width: 100%; font-size: 14px }
+td, th { padding: 13px 10px; text-align: left; border-bottom: 1px solid var(--line) }
+th { background: var(--fog); font-weight: 600; color: var(--muted) }
+tbody tr:hover { background: #f4faf8 }
+td select { min-width: 135px; max-width: 220px }
+.changed { background: var(--wash); border-color: var(--jade) }
+.notice, #error-box, .preview-warning, #status:not(:empty), #retention-status:not(:empty) {
+    display: block; background: #fff5dd; color: #784015; padding: 12px 16px; border-radius: 8px; margin: 12px 0
+}
+#status.ok, .notice.ok { background: var(--wash); color: var(--jade) }
+#progress, #error-box { display: none }
+#progress { padding: 16px; font-weight: 600 }
+.review-grid, #account-form { display: flex; align-items: end; gap: 12px; flex-wrap: wrap }
+.review-field, #account-form label { flex: 1 1 170px; min-width: 0 }
+.review-field :is(input,select), #account-form input { display: block; width: 100%; margin-top: 4px }
+#accounts { list-style: none; padding: 0 }
+#accounts li, .session-entry, .session-item, .file-item, .preview-actions {
+    display: flex; align-items: center; gap: 12px; justify-content: space-between; flex-wrap: wrap; padding-block: 12px
+}
+#accounts li, .session-entry, .file-item { border-bottom: 1px solid var(--line) }
+#accounts button + button, .review-control + button { margin-left: 6px }
+.review-control { margin-top: 10px }
+.review-item { margin-block: 14px; border-radius: 8px; padding: 16px }
+.review-item h3 { margin-top: 0 }
+.preview-summary { font-size: 18px; font-weight: 600; color: var(--jade) }
+.preview-file { margin-block: 10px }
+.preview-table { min-width: 620px }
+.preview-actions { padding-bottom: 0 }
+@media (max-width: 700px) {
+    .mast nav { gap: 4px 14px }
+    .mast .brand { width: 100%; font-size: 21px }
+    .mast a { font-size: 13px }
+    .mast svg { width: 29px; height: 29px }
+    main, .mast nav { width: 92% }
+    td, th { padding: 10px 8px }
+    .review-item { padding: 12px }
+    .review-item .review-item { padding-inline: 0; border: none }
+    .table-wrap table, .scroll table { min-width: 670px }
+}
+@media (prefers-reduced-motion: reduce) {
+    *, *::before, *::after { animation: none !important; transition: none !important; scroll-behavior: auto !important }
+}

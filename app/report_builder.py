@@ -1,228 +1,99 @@
-"""
-Report Builder — generates a self-contained HTML report.
+"""Build a local dashboard with inline Plotly figures and no external resources."""
 
-Uses Plotly for interactive charts (bundled inline, no CDN needed).
-Uses Jinja2 for the HTML template.
-Output: single .html file that works offline.
-"""
-
+from html import escape
 from pathlib import Path
+from textwrap import wrap
 
 import pandas as pd
 import plotly.graph_objects as go
-import plotly.io as pio
-from plotly.offline import get_plotlyjs
 from jinja2 import Environment, select_autoescape
+from plotly.offline import get_plotlyjs
 
 from app.analyzer import AnalysisResult
+from app.app_shell import asset, navigation
 
-REPORT_VERSION = "12"
-
-# ── Color palette ─────────────────────────────────────────────────────────────
-
-COLORS = [
-    "#6366f1",
-    "#f59e0b",
-    "#10b981",
-    "#ef4444",
-    "#3b82f6",
-    "#8b5cf6",
-    "#ec4899",
-    "#14b8a6",
-    "#f97316",
-    "#84cc16",
-    "#06b6d4",
-    "#a855f7",
-    "#e11d48",
-    "#0ea5e9",
-    "#d97706",
-]
-
-INCOME_COLOR = "#10b981"
-EXPENSE_COLOR = "#ef4444"
-NET_COLOR = "#6366f1"
-BACKGROUND = "rgba(0,0,0,0)"
+REPORT_VERSION = "13"
+COLORS = ["#007c71", "#4268c1", "#d67634", "#8654a2", "#b94863", "#529bb7", "#b79631", "#647483"]
+INCOME, EXPENSE, SAVINGS = "#008570", "#d76237", "#284e9b"
 
 
-def _chart_config() -> dict:
-    return {
-        "displayModeBar": False,
-        "responsive": True,
-    }
-
-
-def _base_layout(**kwargs) -> dict:
-    base = dict(
-        paper_bgcolor=BACKGROUND,
-        plot_bgcolor=BACKGROUND,
-        font=dict(family="Inter, system-ui, sans-serif", size=13, color="#e2e8f0"),
-        margin=dict(l=16, r=16, t=40, b=16),
-        legend=dict(
-            orientation="h",
-            yanchor="bottom",
-            y=1.02,
-            xanchor="right",
-            x=1,
-            bgcolor="rgba(0,0,0,0)",
-        ),
-        xaxis=dict(
-            gridcolor="rgba(255,255,255,0.06)",
-            linecolor="rgba(255,255,255,0.1)",
-            tickcolor="rgba(255,255,255,0.1)",
-        ),
-        yaxis=dict(
-            gridcolor="rgba(255,255,255,0.06)",
-            linecolor="rgba(255,255,255,0.1)",
-            tickcolor="rgba(255,255,255,0.1)",
-        ),
-    )
-    base.update(kwargs)
-    return base
-
-
-def _fig_to_html(fig: go.Figure) -> str:
-    return pio.to_html(
-        fig,
-        full_html=False,
-        include_plotlyjs=False,  # injected once in template
-        config=_chart_config(),
-        div_id=None,
-    )
-
-
-# ── Chart generators ──────────────────────────────────────────────────────────
-
-
-def _chart_spending_pie(result: AnalysisResult) -> str:
-    labels = [c.category for c in result.by_category if c.gross_expenses > 0]
-    values = [c.gross_expenses for c in result.by_category if c.gross_expenses > 0]
-
-    fig = go.Figure(
-        go.Pie(
-            labels=labels,
-            values=values,
-            hole=0.55,
-            marker=dict(colors=COLORS[: len(labels)], line=dict(color="#1e293b", width=2)),
-            textinfo="label+percent",
-            textfont=dict(size=12),
-            hovertemplate="<b>%{label}</b><br>₹%{value:,.2f}<br>%{percent}<extra></extra>",
-        )
-    )
+def _figure(*traces, height: int = 268, **layout) -> dict:
+    axis = dict(fixedrange=True, automargin=True, zerolinecolor="#90a8b3", gridcolor="#e1eaed")
+    fig = go.Figure(data=list(traces))
     fig.update_layout(
-        **_base_layout(
-            title=dict(text="Gross Expenses by Category", x=0.5, font=dict(size=15)),
-            showlegend=False,
-            height=380,
-        )
+        template="none",
+        paper_bgcolor="#ffffff",
+        plot_bgcolor="#ffffff",
+        font=dict(family="Segoe UI, Helvetica Neue, sans-serif", size=13, color="#385666"),
+        hoverlabel=dict(bgcolor="#123849", font_color="white", namelength=-1),
+        height=height,
+        margin=dict(l=8, r=14, t=12, b=12),
+        showlegend=False,
+        xaxis={**axis, "showgrid": False, "nticks": 6},
+        yaxis={**axis, "tickprefix": "₹", "tickformat": "~s", "nticks": 6},
+        **layout,
     )
-    return _fig_to_html(fig)
+    return fig.to_plotly_json()
 
 
-def _chart_monthly_bar(result: AnalysisResult) -> str:
+def _charts(result: AnalysisResult, slices: list[dict]) -> dict:
     months = [m.month_label for m in result.monthly]
-    incomes = [m.income for m in result.monthly]
-    expenses = [m.expenses for m in result.monthly]
-    nets = [m.net for m in result.monthly]
-
-    fig = go.Figure()
-    fig.add_trace(
-        go.Bar(
-            name="Income",
-            x=months,
-            y=incomes,
-            marker_color=INCOME_COLOR,
-            opacity=0.85,
-            hovertemplate="Income: ₹%{y:,.2f}<extra></extra>",
-        )
+    monthly = _figure(
+        go.Bar(name="Income", x=months, y=[m.income for m in result.monthly],
+               marker_color=INCOME, hovertemplate="Income ₹%{y:,.2f}<extra></extra>"),
+        go.Bar(name="Net expenses", x=months, y=[m.expenses for m in result.monthly],
+               marker_color=EXPENSE, hovertemplate="Net expenses ₹%{y:,.2f}<extra></extra>"),
+        go.Scatter(name="Savings", x=months, y=[m.net for m in result.monthly],
+                   mode="lines+markers", line=dict(color=SAVINGS, width=3), marker_size=8,
+                   hovertemplate="Savings ₹%{y:,.2f}<extra></extra>"),
+        barmode="group", hoverdistance=6, bargap=.64 if len(months) == 1 else .3, bargroupgap=.1, barcornerradius=5, hovermode="closest",
     )
-    fig.add_trace(
-        go.Bar(
-            name="Net expenses",
-            x=months,
-            y=expenses,
-            marker_color=EXPENSE_COLOR,
-            opacity=0.85,
-            hovertemplate="Net expenses: ₹%{y:,.2f}<extra></extra>",
+    monthly["layout"]["xaxis"].update(type="category", tickangle=0)
+    charts = {"monthly": monthly}
+    if slices:
+        charts["share"] = _figure(
+            go.Pie(labels=[escape(s["label"]) for s in slices], values=[s["value"] for s in slices],
+                   hole=.69, sort=False, direction="clockwise", textinfo="none",
+                   marker=dict(colors=COLORS, line=dict(color="white", width=2)),
+                   hovertemplate="%{label}<br>₹%{value:,.2f} (%{percent})<extra></extra>"),
+            height=210, annotations=[dict(text="Purchases", showarrow=False, font_size=15)],
         )
-    )
-    fig.add_trace(
-        go.Scatter(
-            name="Savings",
-            x=months,
-            y=nets,
-            mode="lines+markers",
-            line=dict(color=NET_COLOR, width=2.5),
-            marker=dict(size=7),
-            hovertemplate="Savings: ₹%{y:,.2f}<extra></extra>",
+    if result.daily_expenses:
+        days = list(result.daily_expenses)
+        charts["daily"] = _figure(
+            go.Scatter(x=days, y=list(result.daily_expenses.values()),
+                       mode="lines+markers" if len(days) <= 60 else "lines",
+                       marker_size=7, fill="tozeroy", fillcolor="rgba(38,86,174,.10)",
+                       line=dict(color=SAVINGS, width=2),
+                       hovertemplate="%{x|%d %b %Y}<br>₹%{y:,.2f}<extra></extra>"),
+            height=min(440, max(268, 40 * len(result.by_category))), hovermode="x",
         )
-    )
-    fig.update_layout(
-        **_base_layout(
-            title=dict(text="Monthly Income vs Expenses", x=0.5, font=dict(size=15)),
-            barmode="group",
-            height=360,
+        charts["daily"]["layout"]["xaxis"].update(type="date", tickformat="%d %b<br>%Y")
+        if len(days) == 1:
+            charts["daily"]["layout"]["xaxis"].update(tickvals=days, tickmode="array")
+
+        cats = result.by_category[:12]
+        labels = [escape(c.category) for c in cats]
+        def axis_label(label: str) -> str:
+            parts = wrap(label, width=16)
+            if len(parts) > 2:
+                parts = [parts[0], parts[1][:15] + "…"]
+            return "<br>".join(escape(part) for part in parts)
+
+        net = _figure(
+            go.Bar(x=[c.total for c in cats], y=list(range(len(cats))), orientation="h",
+                   marker_color=[EXPENSE if c.total >= 0 else INCOME for c in cats],
+                   customdata=labels, hovertemplate="%{customdata}<br>₹%{x:,.2f}<extra></extra>"),
+            height=max(205, 44 * len(cats) + 52), bargap=.46, barcornerradius=4,
         )
-    )
-    return _fig_to_html(fig)
-
-
-def _chart_daily_trend(result: AnalysisResult) -> str:
-    dates = list(result.daily_expenses.keys())
-    amounts = list(result.daily_expenses.values())
-
-    fig = go.Figure()
-    fig.add_trace(
-        go.Scatter(
-            x=dates,
-            y=amounts,
-            mode="lines+markers" if len(dates) == 1 else "lines",
-            fill="tozeroy",
-            line=dict(color=EXPENSE_COLOR, width=1.5),
-            fillcolor="rgba(239,68,68,0.15)",
-            hovertemplate="%{x}<br>₹%{y:,.2f}<extra></extra>",
-            name="Daily net expenses",
+        net["layout"]["xaxis"].update(tickprefix="₹", tickformat="~s", showgrid=True, rangemode="tozero")
+        net["layout"]["yaxis"] = dict(
+            tickmode="array", tickvals=list(range(len(cats))), autorange="reversed",
+            ticktext=[axis_label(c.category) for c in cats], ticklabelstandoff=8,
+            fixedrange=True, automargin=True, showgrid=False, zeroline=False,
         )
-    )
-    fig.update_layout(
-        **_base_layout(
-            title=dict(text="Daily Net Expenses", x=0.5, font=dict(size=15)),
-            height=280,
-            showlegend=False,
-        )
-    )
-    return _fig_to_html(fig)
-
-
-def _chart_category_bar(result: AnalysisResult) -> str:
-    cats = [c.category for c in reversed(result.by_category)]
-    totals = [c.total for c in reversed(result.by_category)]
-    colors = [COLORS[i % len(COLORS)] for i in range(len(cats))]
-
-    fig = go.Figure(
-        go.Bar(
-            x=totals,
-            y=cats,
-            orientation="h",
-            marker=dict(color=colors, line=dict(color="rgba(0,0,0,0)")),
-            hovertemplate="<b>%{y}</b><br>₹%{x:,.2f}<extra></extra>",
-            text=[f"₹{t:,.2f}" for t in totals],
-            textposition="outside",
-            textfont=dict(size=11),
-        )
-    )
-    fig.update_layout(
-        **_base_layout(
-            title=dict(text="Net Expenses by Category", x=0.5, font=dict(size=15)),
-            height=max(300, len(cats) * 38),
-            showlegend=False,
-            xaxis=dict(zeroline=True, visible=True),
-            margin=dict(l=120, r=80, t=40, b=16),
-        )
-    )
-    return _fig_to_html(fig)
-
-
-# ── Main entry point ──────────────────────────────────────────────────────────
+        charts["net"] = net
+    return charts
 
 
 def render_report(
@@ -231,37 +102,31 @@ def render_report(
     private: bool = False,
 ) -> str:
     """Render a self-contained report without writing to disk."""
-    review_url = f"/review/{session_id}" if session_id else None
-    uncategorized_count = sum(
-        1
-        for _, row in result.transactions.iterrows()
-        if row["category"] in ("Other", "Other Income")
-    )
-    table_transactions = result.transactions.copy()
-    table_transactions["date_iso"] = pd.to_datetime(table_transactions["date"], format="%d %b %Y").dt.strftime(
-        "%Y-%m-%d"
-    )
-    table_categories = sorted(table_transactions["category"].dropna().unique())
+    rows = result.transactions.copy()
+    rows["date_iso"] = pd.to_datetime(rows["date"], format="%d %b %Y").dt.strftime("%Y-%m-%d")
+    uncategorized = int(rows["category"].isin(["Other", "Other Income"]).sum())
+    purchases = sorted((c for c in result.by_category if c.gross_expenses > 0),
+                       key=lambda c: -c.gross_expenses)
+    slices = [dict(label=c.category, value=c.gross_expenses, categories=[c.category])
+              for c in purchases[:7]]
+    if len(purchases) > 7:
+        rest = purchases[7:]
+        slices.append(dict(label="Remaining categories", categories=[c.category for c in rest],
+                           value=sum(round(c.gross_expenses * 100) for c in rest) / 100))
 
     env = Environment(autoescape=select_autoescape(["html"]))
-    template = env.from_string(
-        (Path(__file__).parent / "templates" / "report.html").read_text(encoding="utf-8")
-    )
-
+    template = env.from_string(asset("report.html"))
+    peak = max(result.daily_expenses, key=lambda day: result.daily_expenses[day], default=None)
     return template.render(
-        result=result,
-        report_version=REPORT_VERSION,
-        plotly_js=get_plotlyjs(),
-        table_transactions=table_transactions,
-        table_categories=table_categories,
-        pie_chart=_chart_spending_pie(result),
-        monthly_chart=_chart_monthly_bar(result),
-        daily_chart=_chart_daily_trend(result),
-        cat_bar_chart=_chart_category_bar(result),
-        review_url=review_url if uncategorized_count > 0 else None,
-        uncategorized_count=uncategorized_count,
-        session_id=session_id,
-        private=private,
+        peak=peak, peak_label=pd.Timestamp(peak).strftime("%d %b %Y") if peak else "",
+        result=result, report_version=REPORT_VERSION, plotly_js=get_plotlyjs(),
+        styles=asset("base.css") + asset("report.css"), script=asset("report.js"),
+        editor=asset("rule_actions.js") + asset("editor.js") if session_id else "",
+        navigation=navigation(), table_transactions=rows,
+        table_categories=sorted(rows["category"].dropna().unique()),
+        charts=_charts(result, slices), slices=slices, colors=COLORS,
+        review_url=f"/review/{session_id}" if session_id and uncategorized else None,
+        uncategorized_count=uncategorized, session_id=session_id, private=private,
     )
 
 
