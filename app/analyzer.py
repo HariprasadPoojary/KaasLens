@@ -66,6 +66,7 @@ class AnalysisResult:
 
     # Warnings passed through from parser
     warnings: list[str] = field(default_factory=list)
+    import_review: dict = field(default_factory=dict)
 
 
 # ── Income categories — legacy category labels ────────
@@ -84,6 +85,8 @@ def analyze(df: pd.DataFrame, warnings: list[str] | None = None) -> AnalysisResu
     """
     if df.attrs.get("review_required"):
         raise ValueError("Debit or credit direction requires review before analysis.")
+    if df.attrs.get("overlap_review_required"):
+        raise ValueError("Possible overlapping transactions require review before analysis.")
     if df.empty:
         raise ValueError("Cannot analyze an empty dataframe.")
 
@@ -216,4 +219,5 @@ def analyze(df: pd.DataFrame, warnings: list[str] | None = None) -> AnalysisResu
         daily_expenses=daily_expenses,
         transactions=transactions,
         warnings=warnings,
+        import_review=df.attrs.get("import_review", {}),
     )

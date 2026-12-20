@@ -55,13 +55,15 @@ Use plain literal patterns for ordinary merchant names. Use raw regex only when 
 ## Web workflow
 
 - `GET /`: upload page.
-- `POST /preview`: accepts CSV and Excel uploads, shows detected sheets, candidate counts, source positions, balance reconciliation, transactions, totals and warnings. Totals are withheld when direction requires review.
-- `POST /analyze`: accepts CSV and Excel uploads and optional `date_from` / `date_to` and `sheet_selection` fields, parses and merges statements, applies filtering and categorization, persists the session, generates a report, and returns a report URL and uncategorized count.
+- `POST /preview`: reads CSV and Excel uploads into a bounded, temporary in-memory import review managed by `app/import_review.py`. Returns a preview ID, revision, detected fields, sheets, candidate counts, row issues, balance reconciliation, sample, overlap decisions and totals.
+- `GET /preview/{id}`, `POST /preview/{id}`, `POST /preview/{id}/files/{index}`, and `DELETE /preview/{id}`: retrieve, revise, replace an individual statement or cancel a review. Every edit checks the revision. Source rows are kept immutable and normalization is rerun from memory only for affected mappings or corrections.
+- `POST /analyze`: confirms a preview by ID and exact revision, or accepts CSV and Excel uploads and optional `date_from` / `date_to` and `sheet_selection` fields for existing API callers. Unresolved transaction rows and uncertain overlaps require review. Analysis applies filtering and categorization, persists the confirmed session and generates a report with the reviewed counts and skipped entries.
 - `GET /report/{session_id}`: serves the generated report.
 - `GET /review/{session_id}` and `POST /review/{session_id}`: show unmatched transactions and apply category overrides, then regenerate the report.
 - `GET /settings`, `GET /api/rules`, `POST /api/rules`, and `POST /api/rules/reset`: serve and manage categorization rules.
 
 Session IDs are short UUID-derived identifiers. Session files use Python pickle and are local application state, not a portable or untrusted interchange format.
+Preview identifiers are unrelated to saved sessions. Previews are process-local, expire after idle time, and are cleared after cancellation, confirmation and restart. Keep transaction references and account evidence local and use reliable cross-source evidence before removing a duplicate.
 
 ## Current repository findings and follow-up points
 

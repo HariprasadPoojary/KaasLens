@@ -1,6 +1,7 @@
 """Read native Excel statements using generic, locally detected transaction layouts."""
 
 from pathlib import Path
+from io import BytesIO
 from zipfile import ZipFile
 
 import openpyxl
@@ -23,9 +24,9 @@ class WorkbookError(ValueError):
     """An actionable workbook error safe to return to the upload UI."""
 
 
-def _read_workbook(path: Path):
+def _read_workbook(path: Path | BytesIO, extension: str | None = None):
     """Yield rows one sheet at a time, keeping physical row and column positions."""
-    if path.suffix.lower() == ".xlsx":
+    if (extension or (path.suffix.lower() if isinstance(path, Path) else "")) == ".xlsx":
         with ZipFile(path) as archive:
             entries = archive.infolist()
             if (
@@ -60,7 +61,11 @@ def _read_workbook(path: Path):
         finally:
             book.close()
     else:
-        book = xlrd.open_workbook(str(path), on_demand=True, ragged_rows=True)
+        book = xlrd.open_workbook(
+            str(path) if isinstance(path, Path) else None,
+            file_contents=path.getvalue() if isinstance(path, BytesIO) else None,
+            on_demand=True, ragged_rows=True,
+        )
         try:
             if book.nsheets > MAX_SHEETS:
                 raise WorkbookError("Workbook has too many sheets.")
@@ -99,6 +104,25 @@ def _read_workbook(path: Path):
             book.release_resources()
 
 
+def read_excel_rows(path: Path | BytesIO, extension: str | None = None):
+    cells = 0
+    try:
+        for name, row_iter in _read_workbook(path, extension):
+            rows = []
+            for index, row in enumerate(row_iter, 1):
+                cells += len(row)
+                if index > MAX_ROWS or len(row) > MAX_COLUMNS or cells > MAX_CELLS:
+                    raise WorkbookError("Workbook exceeds the Excel cell or row limit.")
+                rows.append(SourceRow(index, row))
+            yield name, rows
+    except WorkbookError:
+        raise
+    except Exception:
+        raise ValueError(
+            "Cannot open workbook. It may be damaged, encrypted or unsupported."
+        ) from None
+
+
 def parse_excel(filepath: str, selected_sheets: list[str] | None = None) -> ParseResult:
     path = Path(filepath)
     records: list[dict] = []
@@ -107,19 +131,10 @@ def parse_excel(filepath: str, selected_sheets: list[str] | None = None) -> Pars
     issues: list[dict] = []
     candidate_count = 0
     review_required = False
-    cells = 0
     try:
-        for name, row_iter in _read_workbook(path):
-            rows: list[list] = []
-            for row in row_iter:
-                cells += len(row)
-                if len(rows) >= MAX_ROWS or len(row) > MAX_COLUMNS or cells > MAX_CELLS:
-                    raise WorkbookError("Workbook exceeds the Excel cell or row limit.")
-                rows.append(row)
-            parsed = normalize_rows(
-                [SourceRow(index, row) for index, row in enumerate(rows, 1)], name
-            )
-            has_transactions = bool(parsed.records) or parsed.review_required
+        for name, rows in read_excel_rows(path):
+            parsed = normalize_rows(rows, name)
+            has_transactions = bool(parsed.candidate_count) or parsed.review_required
             status = {
                 "name": name,
                 "status": "transactions"
@@ -137,6 +152,7 @@ def parse_excel(filepath: str, selected_sheets: list[str] | None = None) -> Pars
                 "issues": parsed.issues,
                 "review_required": parsed.review_required,
                 "reconciliation": parsed.reconciliation,
+                "footer": parsed.footer,
             }
             sheets.append(status)
             if status["selected"]:
