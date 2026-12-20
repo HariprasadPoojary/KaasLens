@@ -8,10 +8,12 @@ from zipfile import ZipFile
 import openpyxl
 import xlrd
 
+from app.const import MAX_FILE_SIZE_BYTES
 from app.parser import ParseResult, parse_csv, parse_csv_content
+from app.pdf_importer import parse_pdf_content
 from app.statement_rows import SourceRow, normalize_rows, records_frame
 
-SUPPORTED_EXTENSIONS = {".csv", ".xlsx", ".xls"}
+SUPPORTED_EXTENSIONS = {".csv", ".xlsx", ".xls", ".pdf"}
 OLE_SIGNATURE = bytes.fromhex("D0CF11E0A1B11AE1")
 ZIP_SIGNATURE = b"PK\x03\x04"
 MAX_WORKBOOK_BYTES = 100 * 1024 * 1024  # expanded ZIP content
@@ -220,6 +222,12 @@ def parse_statement(
         extension = _validate_signature(path.name, source.read(8))
     if extension == ".csv":
         return parse_csv(filepath)
+    if extension == ".pdf":
+        if path.stat().st_size > MAX_FILE_SIZE_BYTES:
+            raise ValueError("PDF exceeds the file size limit.")
+        if selected_sheets is not None:
+            raise ValueError("PDF statements do not have selectable worksheets.")
+        return parse_pdf_content(path.name, path.read_bytes())
     return parse_excel(filepath, selected_sheets)
 
 
@@ -230,6 +238,10 @@ def parse_statement_content(
     extension = _validate_signature(name, content[:8])
     if extension == ".csv":
         return parse_csv_content(name, content, max_csv_rows)
+    if extension == ".pdf":
+        if selected_sheets is not None:
+            raise ValueError("PDF statements do not have selectable worksheets.")
+        return parse_pdf_content(name, content)
     return _parse_excel_source(name, BytesIO(content), selected_sheets)
 
 
@@ -239,11 +251,11 @@ def _validate_signature(name: str, signature: bytes) -> str:
         if signature.startswith((ZIP_SIGNATURE, OLE_SIGNATURE, b"%PDF")):
             raise ValueError("File contents do not match the .csv extension.")
         return extension
-    expected = {".xlsx": ZIP_SIGNATURE, ".xls": OLE_SIGNATURE}.get(extension)
+    expected = {".xlsx": ZIP_SIGNATURE, ".xls": OLE_SIGNATURE, ".pdf": b"%PDF-"}.get(extension)
     if expected is None:
-        raise ValueError("Choose a CSV, XLSX or XLS statement.")
+        raise ValueError("Choose a CSV, XLSX, XLS or PDF statement.")
     if not signature.startswith(expected):
         raise ValueError(
-            f"File contents do not match {extension}; choose the original workbook."
+            f"File contents do not match {extension}; choose the original statement."
         )
     return extension

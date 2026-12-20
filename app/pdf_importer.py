@@ -1,0 +1,425 @@
+"""Read selectable-text PDFs with recognizable, spatially aligned ledger columns."""
+
+import json
+import logging
+import re
+import subprocess
+import sys
+from bisect import bisect_left, bisect_right
+from dataclasses import asdict
+from io import BytesIO
+from pathlib import Path
+
+import pdfplumber
+from pdfminer.pdfdocument import PDFPasswordIncorrect
+from pdfminer.pdftypes import resolve1
+from pdfplumber.utils.clustering import cluster_objects
+from pdfplumber.utils.exceptions import PdfminerException
+
+from app.const import MAX_FILE_SIZE_BYTES
+from app.parser import ParseResult
+from app.statement_rows import (
+    CLOSING_LABELS,
+    OPENING_LABELS,
+    SUMMARY,
+    SourceRow,
+    columns,
+    header,
+    is_header,
+    money,
+    normalize_rows,
+    records_frame,
+    statement_date,
+)
+
+MAX_PAGES = 200
+MAX_CHARACTERS = 500_000
+MAX_LINES = 50_000
+MAX_COLUMNS = 128
+MAX_EXTRACTION_SECONDS = 25
+
+# Reader diagnostics can contain extracted text, metadata and PDF objects.
+logging.getLogger("pdfminer").setLevel(logging.CRITICAL + 1)
+logging.getLogger("pdfplumber").setLevel(logging.CRITICAL + 1)
+
+PAGE_NOTE = re.compile(
+    r"(?:page\s+\d+(?:\s+(?:of|/)\s*\d+)?|"
+    r"(?:account |bank )?statement(?: of account)?|"
+    r"(?:this is a |computer generated |system generated )"
+    r"(?:computer.generated |system.generated )?(?:statement|document).*|"
+    r"(?:generated on|printed on)\b.*)",
+    re.I,
+)
+
+
+class PDFReadError(ValueError):
+    """An actionable PDF error safe to display to the user."""
+
+
+class PDFPasswordRequired(PDFReadError):
+    """The PDF requires a password or the submitted password is incorrect."""
+
+
+def _segments(words: list[dict]) -> list[list[dict]]:
+    groups: list[list[dict]] = []
+    for word in words:
+        if not groups or word["x0"] - groups[-1][-1]["x1"] > 8:
+            groups.append([])
+        groups[-1].append(word)
+    return groups
+
+
+def _text(words: list[dict]) -> str:
+    return " ".join(word["text"] for word in words)
+
+
+def _values(words: list[dict], boundaries: list[float]) -> list[str]:
+    cells: list[list[dict]] = [[] for _ in range(len(boundaries) + 1)]
+    for word in words:
+        index = bisect_right(boundaries, (word["x0"] + word["x1"]) / 2)
+        cells[index].append(word)
+    return [_text(cell) for cell in cells]
+
+
+def _grid_geometry(cells: list) -> tuple[float, ...]:
+    """Use the actual vertical borders of a fully divided table row."""
+    if not cells or any(cell is None for cell in cells):
+        return ()
+    return tuple(cell[0] for cell in cells) + (cells[-1][2],)
+
+
+def _same_grid(first: tuple[float, ...], second: tuple[float, ...]) -> bool:
+    return bool(
+        first
+        and len(first) == len(second)
+        and all(abs(left - right) <= 3 for left, right in zip(first, second))
+    )
+
+
+def _find_ledger_grid(page, headings: list[str], geometry: tuple[float, ...]):
+    """Select a ruled ledger by its header or previously established borders."""
+    matches = []
+    for table in page.find_tables():
+        values = [
+            [" ".join(cell.split()) if cell else "" for cell in row]
+            for row in table.extract(x_tolerance=2, y_tolerance=3)
+        ]
+        recognized = next(
+            (index for index, row in enumerate(values) if is_header(columns(row))),
+            None,
+        )
+        if recognized is not None:
+            new_headings = values[recognized]
+            new_geometry = _grid_geometry(table.rows[recognized].cells)
+            if headings and [header(s) for s in headings] != [header(s) for s in new_headings]:
+                raise PDFReadError(
+                    f"Transaction columns change on PDF page {page.page_number}. Choose another bank export."
+                )
+            if not new_geometry or len(new_geometry) > MAX_COLUMNS + 1:
+                raise PDFReadError(
+                    f"Cannot determine the transaction table borders on PDF page {page.page_number}."
+                )
+            matches.append((table, values, new_headings, new_geometry))
+        elif geometry and any(
+            _same_grid(geometry, _grid_geometry(row.cells)) for row in table.rows
+        ):
+            matches.append((table, values, headings, geometry))
+    if len(matches) > 1:
+        raise PDFReadError(
+            f"Multiple transaction tables on PDF page {page.page_number} require separate exports."
+        )
+    if not matches and geometry:
+        raise PDFReadError(
+            f"Cannot locate the continuation transaction table on PDF page {page.page_number}. Choose another bank export."
+        )
+    return matches[0] if matches else None
+
+
+def _grid_source_rows(page_number: int, lines: list, number: int, grid) -> list[SourceRow]:
+    """Convert complete table cells into rows, preserving physical line ranges."""
+    table, values, headings, geometry = grid
+    mapping = columns(headings)
+    tops = [min(word["top"] for word in line) for line in lines]
+    start = bisect_left(tops, table.bbox[1])
+    stop = bisect_left(tops, table.bbox[3])
+    rows: list[SourceRow] = []
+
+    def position(index: int) -> str:
+        return f"PDF page {page_number}, line {index + 1}"
+
+    # Notes outside a ruled ledger are not part of its transaction rows.
+    # Refuse to silently discard any dated or transaction-shaped text outside it.
+    for index in [*range(start), *range(stop, len(lines))]:
+        line = sorted(lines[index], key=lambda word: word["x0"])
+        segments = [_text(group) for group in _segments(line)]
+        cells = _values(line, list(geometry[1:-1]))
+        has_amount = any(
+            money(cells[mapping[field]])[0] is not None
+            for field in ("debit", "credit", "amount")
+            if field in mapping
+        )
+        if (
+            statement_date(cells[mapping["date"]]) is not None
+            or (has_amount and cells[mapping["description"]] and len(segments) >= 2)
+            or (statement_date(line[0]["text"]) is not None and len(line) >= 3)
+        ):
+            raise PDFReadError(
+                f"Possible transaction outside the ruled table on {position(index)}. Choose another bank export."
+            )
+        if not PAGE_NOTE.fullmatch(_text(line).strip()):
+            rows.append(
+                SourceRow(
+                    number + index + 1,
+                    segments if index < start else [_text(line)],
+                    location=position(index),
+                )
+            )
+    for table_row, row in zip(table.rows, values):
+        if not any(row):
+            continue
+        first = bisect_left(tops, table_row.bbox[1])
+        last = bisect_left(tops, table_row.bbox[3]) - 1
+        if first > last:
+            raise PDFReadError(
+                f"Cannot locate a table row on PDF page {page_number}. Choose another bank export."
+            )
+        labels = (header(row[mapping["date"]]), header(row[mapping["description"]]))
+        summary = statement_date(row[mapping["date"]]) is None and any(
+            label in OPENING_LABELS or label in CLOSING_LABELS or SUMMARY.fullmatch(label)
+            for label in labels
+        )
+        # Banks often merge unused cells in opening, total and closing rows.
+        # The shared normalizer can reconcile their labeled amounts.
+        malformed = not summary and not _same_grid(geometry, _grid_geometry(table_row.cells))
+        rows.append(
+            SourceRow(
+                number + first + 1,
+                row,
+                end=number + last + 1 if last > first else None,
+                malformed=malformed,
+                possible_transactions=malformed or not summary,
+                location=position(first),
+                end_location=position(last) if last > first else "",
+            )
+        )
+    return sorted(rows, key=lambda row: row.number)
+
+
+def _read_pages(document) -> list[SourceRow]:
+    page_tree = resolve1(document.doc.catalog.get("Pages"))
+    expected_pages = resolve1(page_tree.get("Count")) if isinstance(page_tree, dict) else None
+    if not isinstance(expected_pages, int) or not 1 <= expected_pages <= MAX_PAGES:
+        raise PDFReadError(f"PDF must contain between 1 and {MAX_PAGES} pages.")
+    if len(document.pages) != expected_pages:
+        raise PDFReadError("PDF page count is inconsistent. Choose an undamaged statement.")
+    rows: list[SourceRow] = []
+    headings: list[str] = []
+    mapping: dict[str, int] = {}
+    boundaries: list[float] = []
+    grid_geometry: tuple[float, ...] = ()
+    number = character_count = 0
+    previous: SourceRow | None = None
+    previous_top = 0.0
+    previous_page = 0
+    for page in document.pages:
+        page_number = page.page_number
+        try:
+            character_count += len(page.chars)
+            if character_count > MAX_CHARACTERS:
+                raise PDFReadError("PDF exceeds the selectable-text size limit.")
+            words = page.extract_words(x_tolerance=2, y_tolerance=3)
+            # A scan may have a small selectable overlay, e.g. a page number.
+            if not words or any(
+                image["width"] * image["height"] > page.width * page.height * 0.45
+                for image in page.images
+            ):
+                raise PDFReadError(
+                    f"PDF page {page_number} may be image-only or scanned. "
+                    "Choose a selectable-text PDF, CSV or Excel export from your bank."
+                )
+            lines = cluster_objects(words, "top", 3)
+            if number + len(lines) > MAX_LINES:
+                raise PDFReadError("PDF exceeds the physical line limit.")
+            grid = _find_ledger_grid(page, headings, grid_geometry)
+            if grid is not None:
+                rows.extend(_grid_source_rows(page_number, lines, number, grid))
+                _, _, headings, grid_geometry = grid
+                mapping = columns(headings)
+                number += len(lines)
+                previous = None
+                continue
+            for line_number, line in enumerate(lines, 1):
+                number += 1
+                line = sorted(line, key=lambda word: word["x0"])
+                top = line[0]["top"]
+                groups = _segments(line)
+                segments = [_text(group) for group in groups]
+                if len(segments) > MAX_COLUMNS:
+                    raise PDFReadError("PDF exceeds the column limit.")
+                location = f"PDF page {page_number}, line {line_number}"
+                detected = columns(segments)
+                if is_header(detected):
+                    if headings and [header(s) for s in segments] != [header(s) for s in headings]:
+                        raise PDFReadError(
+                            f"Transaction columns change on PDF page {page_number}. "
+                            "Choose a CSV or Excel export or separate the layouts."
+                        )
+                    headings, mapping = segments, detected
+                    boundaries = [
+                        (left[-1]["x1"] + right[0]["x0"]) / 2
+                        for left, right in zip(groups, groups[1:])
+                    ]
+                    rows.append(SourceRow(number, segments, location=location))
+                    continue
+                if PAGE_NOTE.fullmatch(_text(line).strip()):
+                    continue
+                if not headings:
+                    if (
+                        any(statement_date(part) is not None for part in segments)
+                        or statement_date(line[0]["text"]) is not None
+                    ) and len(line) >= 3:
+                        raise PDFReadError(
+                            f"Possible transaction before a recognized header on PDF page {page_number}. "
+                            "Choose a CSV or Excel export."
+                        )
+                    rows.append(SourceRow(number, segments, location=location))
+                    continue
+                values = _values(line, boundaries)
+                labels = {header(part) for part in segments + values}
+                if labels & (OPENING_LABELS | CLOSING_LABELS) or any(
+                    SUMMARY.fullmatch(label) for label in labels
+                ):
+                    # Keep recognized balance/summary rows for shared reconciliation.
+                    rows.append(SourceRow(number, values, location=location))
+                    previous = None
+                    continue
+                populated = {i for i, value in enumerate(values) if value}
+                description_index = mapping["description"]
+                if (
+                    populated == {description_index}
+                    and previous is not None
+                    and (page_number != previous_page or top - previous_top <= 22)
+                ):
+                    previous.values[description_index] += " " + values[description_index]
+                    previous.end = number
+                    previous.end_location = location
+                    previous_top, previous_page = top, page_number
+                    continue
+                # Retain even single-cell or undated ledger lines for explicit review.
+                # A recognized dated row can be normalized without structural guesses.
+                malformed = not values[mapping["date"]]
+                row = SourceRow(
+                    number,
+                    values,
+                    malformed=malformed,
+                    possible_transactions=malformed,
+                    location=location,
+                )
+                rows.append(row)
+                previous = row if statement_date(values[mapping["date"]]) is not None else None
+                previous_top, previous_page = top, page_number
+        finally:
+            page.close()
+    if not headings:
+        raise PDFReadError(
+            "No recognizable transaction table was found in the PDF. "
+            "Choose a selectable-text bank statement, CSV or Excel export."
+        )
+    return rows
+
+
+def _extract_pdf_rows(content: bytes, password: str | None = None) -> list[SourceRow]:
+    try:
+        with pdfplumber.open(BytesIO(content), password=password) as document:
+            return _read_pages(document)
+    except PdfminerException as exc:
+        if exc.args and isinstance(exc.args[0], PDFPasswordIncorrect):
+            raise PDFPasswordRequired(
+                "Incorrect PDF password. Try again."
+                if password
+                else "This PDF is locked. Enter its password."
+            ) from None
+        raise PDFReadError("Cannot read PDF. It may be damaged or unsupported.") from None
+    except PDFPasswordIncorrect:
+        raise PDFPasswordRequired(
+            "Incorrect PDF password. Try again."
+            if password
+            else "This PDF is locked. Enter its password."
+        ) from None
+    except PDFReadError:
+        raise
+    except Exception:
+        raise PDFReadError("Cannot read PDF. It may be damaged or unsupported.") from None
+
+
+def read_pdf_rows(content: bytes, password: str | None = None) -> list[SourceRow]:
+    """Bound extraction time even when a malformed compressed stream stalls the reader."""
+    if not content.startswith(b"%PDF-"):
+        raise PDFReadError("File contents do not match .pdf; choose the original PDF.")
+    if len(content) > MAX_FILE_SIZE_BYTES:
+        raise PDFReadError("PDF exceeds the file size limit.")
+    if not content.rstrip().endswith(b"%%EOF"):
+        raise PDFReadError("Cannot read PDF. It may be damaged or incomplete.")
+    if password is not None and len(password) > 256:
+        raise PDFReadError("Enter a PDF password of up to 256 characters.")
+    # The worker receives data over pipes. Passwords are never command arguments,
+    # environment variables, temporary files, or part of its returned rows.
+    try:
+        result = subprocess.run(
+            [sys.executable, "-m", "app.pdf_importer"],
+            input=json.dumps(password).encode("ascii") + b"\n" + content,
+            stdout=subprocess.PIPE,
+            stderr=subprocess.DEVNULL,
+            cwd=Path(__file__).resolve().parent.parent,
+            timeout=MAX_EXTRACTION_SECONDS,
+            creationflags=subprocess.CREATE_NO_WINDOW if sys.platform == "win32" else 0,
+            check=True,
+        )
+        response = json.loads(result.stdout)
+    except subprocess.TimeoutExpired:
+        raise PDFReadError(
+            "PDF extraction exceeded the time limit. Choose a smaller PDF, CSV or Excel export."
+        ) from None
+    except OSError, subprocess.SubprocessError, ValueError:
+        raise PDFReadError("Cannot read PDF. It may be damaged or unsupported.") from None
+    if response.get("locked"):
+        raise PDFPasswordRequired(response["error"])
+    if response.get("error"):
+        raise PDFReadError(response["error"])
+    return [SourceRow(**row) for row in response["rows"]]
+
+
+def _worker() -> None:
+    password = json.loads(sys.stdin.buffer.readline(8192))
+    content = sys.stdin.buffer.read(MAX_FILE_SIZE_BYTES + 1)
+    response: dict[str, object]
+    try:
+        rows = _extract_pdf_rows(content, password)
+        response = {"rows": [asdict(row) for row in rows]}
+    except PDFPasswordRequired as exc:
+        response = {"locked": True, "error": str(exc)}
+    except PDFReadError as exc:
+        response = {"error": str(exc)}
+    sys.stdout.write(json.dumps(response))
+
+
+def parse_pdf_content(filename: str, content: bytes) -> ParseResult:
+    parsed = normalize_rows(read_pdf_rows(content))
+    df = records_frame(parsed.records)
+    return ParseResult(
+        df,
+        filename,
+        len(df),
+        (df["date"].min().date(), df["date"].max().date()),
+        parsed.warnings,
+        parsed.detected_columns,
+        candidate_count=parsed.candidate_count,
+        issues=parsed.issues,
+        review_required=parsed.review_required,
+        reconciliation=parsed.reconciliation,
+        footer=parsed.footer,
+    )
+
+
+if __name__ == "__main__":
+    _worker()

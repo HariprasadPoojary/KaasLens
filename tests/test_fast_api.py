@@ -14,6 +14,7 @@ from app import const
 from app.const import CATEGORY_RULES
 from app.report_builder import generate_report
 from test_excel_importer import write_workbook
+from test_pdf_importer import statement_pdf
 
 
 @pytest.fixture
@@ -50,13 +51,100 @@ VALID_CSV = """Date,PARTICULARS,Debit,Credit,Balance
 """
 
 
+def test_pdf_mixed_upload_unlock_retry_remove_and_confirm(client, tmp_path, monkeypatch):
+    workbook = write_workbook(tmp_path / "mixed.xlsx", {
+        "Included": [["Date", "Description", "Amount"], ["2024-02-01", "Train", -20.10]],
+        "Excluded": [["Date", "Description", "Amount"], ["2024-02-02", "Refund", 9.50]],
+    })
+    content = statement_pdf("synthetic-password")
+    uploaded = [
+        ("files", ("locked.PDF", content)),
+        ("files", ("mixed.xlsx", workbook.read_bytes())),
+        ("files", ("right.csv", VALID_CSV)),
+        ("files", ("scan.pdf", statement_pdf(scan=True))),
+    ]
+    data = client.post("/preview", files=uploaded).json()
+    route = f"/preview/{data['preview_id']}"
+    assert data["files"][0]["password_required"]
+    assert not data["files"][1]["password_required"]
+    assert not data["can_confirm"] and data["credit_total"] is None
+    assert client.post("/analyze", json={"preview_id": data["preview_id"], "revision": data["revision"]}).status_code == 422
+    wrong = client.post(route, json={"action": "unlock", "file": 0, "revision": data["revision"], "password": "wrong"})
+    assert wrong.status_code == 400 and "Incorrect PDF password" in wrong.json()["error"]
+    assert client.get(route).json()["revision"] == data["revision"]
+
+    def update(action, **fields):
+        nonlocal data
+        response = client.post(route, json={"action": action, "revision": data["revision"], **fields})
+        assert response.status_code == 200
+        data = response.json()
+
+    update("unlock", file=0, password="synthetic-password")
+    assert not data["files"][0]["password_required"]
+    assert fast_api.previews[data["preview_id"]].files[0].locked_content is None
+    assert "synthetic-password" not in json.dumps(data)
+    update("select", file=1, table=1, selected=False)
+    update("remove", file=3)
+    assert data["can_confirm"]
+    assert data["counts"]["final"] == 6
+    assert data["credit_total"] == 51000.25
+    assert data["debit_total"] == 645.35
+    monkeypatch.setattr(fast_api, "generate_report", generate_report)
+    result = client.post("/analyze", json={"preview_id": data["preview_id"], "revision": data["revision"]})
+    assert result.status_code == 200
+    report = client.get(result.json()["report_url"])
+    assert "₹51,000.25" in report.text and "₹645.35" in report.text
+    assert "synthetic-password" not in report.text
+    session = next((tmp_path / "sessions").glob("*.pkl"))
+    assert b"synthetic-password" not in session.read_bytes()
+    assert content not in session.read_bytes()
+    assert not list((tmp_path / "uploads").iterdir())
+    assert client.get(route).status_code == 410
+
+
+def test_pdf_format_parity_and_locked_replacement(client, tmp_path):
+    rows = [
+        ["Date", "Description", "Debit", "Credit", "Balance"],
+        ["01/01/2024", "Salary", "", 1000.25, 1100.25],
+        ["05/01/2024", "UPI Coffee Shop", 25.15, "", 1075.10],
+        ["06/01/2024", "NEFT Rent", 100.10, "", 975.00],
+    ]
+    csv = "\n".join(",".join(map(str, row)) for row in rows).encode()
+    files = [("ledger.csv", csv), ("ledger.pdf", statement_pdf())]
+    for suffix in (".xls", ".xlsx"):
+        workbook = write_workbook(tmp_path / ("ledger" + suffix), {"Ledger": rows})
+        files.append((workbook.name, workbook.read_bytes()))
+    expected = None
+    for filename, content in files:
+        data = client.post("/preview", files={"files": (filename, content)}).json()
+        assert data["can_confirm"]
+        actual = (data["counts"]["candidates"], data["date_range"], data["credit_total"],
+                  data["debit_total"], [(row["date"], row["description"], row["amount"], row["type"]) for row in data["sample"]])
+        if expected is None:
+            expected = actual
+        assert actual == expected
+        client.delete(f"/preview/{data['preview_id']}")
+    data = client.post("/preview", files={"files": ("damaged.pdf", b"%PDF-bad")}).json()
+    route = f"/preview/{data['preview_id']}"
+    response = client.post(f"{route}/files/0", data={"revision": data["revision"]},
+                           files={"file": ("locked.pdf", statement_pdf("new-password"))})
+    assert response.status_code == 200
+    data = response.json()
+    assert data["files"][0]["password_required"]
+    data = client.post(route, json={"action": "unlock", "file": 0, "revision": data["revision"], "password": "new-password"}).json()
+    assert data["can_confirm"]
+    assert (data["counts"]["candidates"], data["date_range"], data["credit_total"],
+            data["debit_total"], [(row["date"], row["description"], row["amount"], row["type"]) for row in data["sample"]]) == expected
+    client.delete(route)
+
+
 def test_analyze_rejects_non_csv_upload(client, tmp_path):
     response = client.post(
         "/analyze", files={"files": ("statement.txt", b"not a csv", "text/plain")}
     )
 
     assert response.status_code == 400
-    assert "Only CSV, XLSX and XLS files" in response.json()["error"]
+    assert "Only CSV, XLSX, XLS and PDF files" in response.json()["error"]
     assert list((tmp_path / "uploads").iterdir()) == []
 
 
@@ -288,7 +376,7 @@ def test_home_page_displays_configured_upload_limits(client, monkeypatch):
     response = client.get("/")
 
     assert response.status_code == 200
-    assert "up to 3 CSV or Excel files" in response.text
+    assert "up to 3 CSV, Excel or PDF files" in response.text
     assert "2 MiB per file" in response.text
     assert "7 MiB total per upload" in response.text
 
