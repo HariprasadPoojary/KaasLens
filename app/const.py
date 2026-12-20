@@ -60,6 +60,12 @@ DIRECTION_ALIASES = [
     "Direction",
     "D/C",
 ]
+REFERENCE_ALIASES = [
+    "Transaction ID", "Transaction Reference", "Transaction Ref", "Reference Number",
+    "Reference No", "Ref No/Cheque No", "Ref No", "UTR", "CHQNO",
+]
+ACCOUNT_ALIASES = ["Account Number", "Account No", "Account", "A/C No"]
+BANK_ALIASES = ["Bank", "Bank Name"]
 
 # Upload limits for the web interface, measured in bytes unless noted otherwise.
 MAX_UPLOAD_FILES = 10

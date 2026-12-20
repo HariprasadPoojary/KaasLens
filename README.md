@@ -90,8 +90,9 @@ uv sync
     - Upload one or more CSV, XLSX or XLS bank statements, including a mixture of formats
     - Optionally filter by date range
     - Click "Preview selected statements" to inspect imported rows, totals and any warnings
-    - For Excel, select the transaction sheets you want and update the preview if selections change
-    - Click "Confirm & Generate Report"
+    - Select the transaction sheets you want, confirm or change column mappings, and correct or explicitly skip flagged rows
+    - Review possible overlapping transactions and choose which copies to remove or keep
+    - Review the imported, corrected, skipped, duplicate and date-filtered counts, then click "Confirm & Generate Report"
 
 4. **Review results**:
     - View the generated HTML report with categorized transactions
@@ -102,7 +103,11 @@ Upload limits are configured together in `app/const.py`: up to 10 statement file
 
 CSV and Excel imports share the same case-insensitive column aliases. They recognize transaction dates, descriptions, separated debit/credit columns, signed amounts, Dr/Cr indicators and optional running balances. CSV supports comma, semicolon, tab and pipe delimiters and UTF-8 (with or without BOM), UTF-16 with BOM, Windows-1252 and Latin-1. Text dates use day-first ordering for ambiguous numeric dates (for example, 01/02/2024 means 1 February 2024) unless unambiguous statement dates establish a consistent month-first convention. Mixed conventions are flagged for review, explicit year-first dates and common date-time exports also work. Currency strings can include rupees, Indian digit grouping, and accounting parentheses. Monetary values are rounded to paise, cash totals are independent of category names, and the downloaded CSV uses ISO dates and two decimal places.
 
-The importer skips metadata, repeated headers and recognizable opening/closing balance and totals rows. The preview lists candidate and imported counts, excluded rows with their source positions, and full-statement balance reconciliation before any date filter. Explicit opening/closing balances are used when present; otherwise the first transaction can establish an inferred opening balance. Discrepancies are shown in the preview and report warnings. For unresolved debit/credit direction, the preview withholds totals and report generation is blocked until the source is corrected or an affected worksheet is deselected and the preview is refreshed.
+The importer skips metadata, repeated headers and recognizable opening/closing balance and totals rows. The preview lists candidate and imported counts, flagged rows with their file, sheet and physical row positions, and full-statement balance reconciliation before any date filter. It also shows the complete excluded non-transaction footer range for CSV and Excel. A malformed CSV quote warning identifies the affected record and the physical lines it consumed; earlier correctly formatted notes are included in the footer range. Explicit opening/closing balances are used when present; otherwise the first transaction can establish an inferred opening balance. Discrepancies are shown in the preview and report warnings. Correct invalid dates, descriptions, signed amounts or running balances in the review, or explicitly skip the affected rows. The original files are never modified. Unresolved transaction rows, uncertain column mappings and undecided overlaps block confirmation.
+
+The preview reads the files once and keeps source rows and edits in local memory while the review is open. It supports up to four active previews, 100,000 source rows, 500,000 source cells and 20 million source text characters per preview. Each preview expires after 15 minutes of inactivity, and is cleared when canceled, successfully confirmed or the server restarts. Failed files can be replaced or removed individually. Changes recalculate the preview and increment its revision; only the current revision can be confirmed. The report records final row counts and explicitly skipped entries.
+
+Automatic overlap removal requires an explicit bank and full account number, matching transaction reference, date and signed amount, and compatible balances where present. A similar description, date and amount alone require a review decision for matches across files or transaction sheets. Genuine repeat purchases and opposite-direction transfers are retained. If a statement omits identifying columns, use the overlap review to choose the correct copies.
 
 Excel workbooks must be unencrypted and within 50 sheets, 100,000 rows per sheet, 128 columns, two million cells overall, and 100 MiB expanded ZIP content for XLSX. Open the workbook locally and save an unencrypted standard XLS or XLSX copy if necessary. Formula cells require stored calculated results.
 
@@ -208,8 +213,12 @@ These aliases apply to both CSV and Excel. The additional `AMOUNT_ALIASES`, `DIR
 | Method | Endpoint           | Description                  |
 | ------ | ------------------ | ---------------------------- |
 | GET    | `/`                | Upload interface             |
-| POST   | `/preview`         | Preview statements and Excel sheet selection |
-| POST   | `/analyze`         | Process uploaded statements  |
+| POST   | `/preview`         | Upload once and create a temporary import review |
+| GET    | `/preview/{id}`    | Retrieve the current review revision |
+| POST   | `/preview/{id}`    | Apply one mapping, row, sheet, date or overlap change |
+| POST   | `/preview/{id}/files/{index}` | Replace one failed statement |
+| DELETE | `/preview/{id}`    | Cancel an unfinished review |
+| POST   | `/analyze`         | Confirm the reviewed revision or process direct uploads |
 | GET    | `/report/{id}`     | View generated report        |
 | GET    | `/review/{id}`     | Transaction review interface |
 | POST   | `/review/{id}`     | Apply reclassifications      |

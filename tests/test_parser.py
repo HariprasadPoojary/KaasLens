@@ -246,14 +246,14 @@ class TestMergeStatements:
         merged = merge_statements([r1, r2])
         assert len(merged) == r1.row_count + r2.row_count
 
-    def test_duplicates_removed_on_merge(self, tmp_path):
+    def test_ambiguous_duplicates_retained_for_review_on_merge(self, tmp_path):
         f1 = write_csv(tmp_path, "s1.csv", STANDARD_CSV)
         f2 = write_csv(tmp_path, "s2.csv", STANDARD_CSV)  # identical
         r1 = parse_csv(str(f1))
         r2 = parse_csv(str(f2))
         merged = merge_statements([r1, r2])
-        # Deduplication should give same count as one file
-        assert len(merged) == r1.row_count
+        assert len(merged) == r1.row_count * 2
+        assert merged.attrs["overlap_review_required"]
 
     def test_merge_empty_raises(self):
         with pytest.raises(ValueError, match="No parse results"):
@@ -437,8 +437,22 @@ def test_malformed_preamble_and_footer_do_not_hide_transactions(tmp_path):
     assert not result.review_required
     assert result.warnings == [
         "Skipped 1 metadata row(s) before header.",
-        "Malformed CSV note at lines 6-7; ignored.",
+        "Malformed quoted CSV note beginning at line 6; reader consumed lines 6-7. No transaction candidates found in that record.",
     ]
+    assert result.footer == {"start_row": 5, "end_row": 7}
+
+
+def test_malformed_footer_does_not_swallow_transaction_with_invalid_date(tmp_path):
+    path = write_csv(
+        tmp_path, "footer-and-transaction.csv",
+        'Date,Description,Amount\n2024-01-01,Salary,1000\n"Unclosed note\ninvalid,Cafe,-250\nBank notes',
+    )
+    result = parse_csv(str(path))
+    assert result.row_count == 1
+    assert result.candidate_count == 2
+    assert result.issues[0]["row"] == 4
+    assert result.issues[0]["issues"] == ["missing or invalid date"]
+    assert result.footer == {"start_row": 5, "end_row": 5}
 
 
 def test_amount_direction_inferred_only_with_matching_balance(tmp_path):

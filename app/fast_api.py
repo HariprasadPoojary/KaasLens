@@ -13,6 +13,7 @@ Routes:
   POST /api/rules/reset       → reset rules to defaults
 """
 
+import asyncio
 import json
 import pickle
 import re
@@ -22,7 +23,7 @@ from contextlib import asynccontextmanager
 from datetime import date, datetime
 from html import escape
 from pathlib import Path
-from typing import AsyncIterator, cast
+from typing import AsyncIterator
 
 import pandas as pd
 from fastapi import FastAPI, Request
@@ -37,6 +38,7 @@ from app.analyzer import analyze
 from app.categorizer import categorize_dataframe
 from app.excel_importer import SUPPORTED_EXTENSIONS, parse_statement
 from app.parser import merge_statements
+from app.import_review import Preview, expire_previews, get_preview, parse_range, previews, read_file, store_preview
 from app.report_builder import REPORT_VERSION, generate_report
 from app.rules_store import (
     get_category_names,
@@ -99,7 +101,20 @@ def cleanup_expired_artifacts(now: float | None = None) -> None:
 async def lifespan(_: FastAPI) -> AsyncIterator[None]:
     """Run retention cleanup at startup, outside active request handling."""
     cleanup_expired_artifacts()
-    yield
+    previews.clear()
+
+    async def cleanup_reviews():
+        while True:
+            await asyncio.sleep(30)
+            expire_previews()
+
+    task = asyncio.create_task(cleanup_reviews())
+    try:
+        yield
+    finally:
+        task.cancel()
+        await asyncio.gather(task, return_exceptions=True)
+        previews.clear()
 
 
 app = FastAPI(title="Ledger Lens", lifespan=lifespan)
@@ -114,7 +129,7 @@ class RequestSizeLimitMiddleware:
     async def __call__(self, scope: Scope, receive: Receive, send: Send) -> None:
         if (
             scope["type"] != "http"
-            or scope["path"] not in {"/analyze", "/preview"}
+            or not (scope["path"] in {"/analyze", "/preview"} or scope["path"].startswith("/preview/"))
             or scope["method"] != "POST"
         ):
             await self.app(scope, receive, send)
@@ -323,134 +338,158 @@ async def preview_statements(request: Request):
             },
         )
 
-    date_from_value = form.get("date_from")
-    date_to_value = form.get("date_to")
-    date_from = date_from_value if isinstance(date_from_value, str) else None
-    date_to = date_to_value if isinstance(date_to_value, str) else None
-
-    def parse_date_filter(value: str | None, label: str) -> date | None:
-        if value is None or not value.strip():
-            return None
-        try:
-            parsed = date.fromisoformat(value.strip())
-        except ValueError:
-            raise ValueError(f"{label} must be a valid date in YYYY-MM-DD format.") from None
-        if parsed.isoformat() != value.strip():
-            raise ValueError(f"{label} must be a valid date in YYYY-MM-DD format.")
-        return parsed
-
     try:
-        start_date = parse_date_filter(date_from, "Start date")
-        end_date = parse_date_filter(date_to, "End date")
-        sheet_selection = _sheet_selection(form.get("sheet_selection"), len(files))
-    except ValueError as exc:
-        await form.close()
-        return JSONResponse(status_code=400, content={"error": str(exc)})
-    if start_date and end_date and start_date > end_date:
-        await form.close()
-        return JSONResponse(
-            status_code=400, content={"error": "Start date must be on or before end date."}
-        )
-
-    preview_id = uuid.uuid4().hex[:10]
-    temp_paths: list[Path] = []
-    try:
-        results = []
+        start, end = parse_range(form.get("date_from"), form.get("date_to"))
+        selection = _sheet_selection(form.get("sheet_selection"), len(files))
+        preview = Preview([], start, end)
         for index, file in enumerate(files):
-            extension = Path(file.filename or "").suffix.lower()
-            path = UPLOAD_DIR / f"preview_{preview_id}_{index}{extension}"
-            temp_paths.append(path)
-            path.write_bytes(await file.read())
-            try:
-                result = parse_statement(str(path), sheet_selection.get(index))
-                result.df["source_file"] = Path(file.filename or "").name
-                results.append(result)
-            except Exception as exc:
-                filename = file.filename or "uploaded file"
-                return JSONResponse(
-                    status_code=422,
-                    content={
-                        "error": f"Could not preview {filename}: {exc} Check that it is a supported bank statement CSV or Excel workbook."
-                    },
-                )
-
-        review_required = any(result.review_required for result in results)
-        warnings = [
-            f"{Path(files[index].filename or result.source_file).name}: {warning}" if len(results) > 1 else warning
-            for index, result in enumerate(results) for warning in result.warnings
-        ]
-        files_preview = [
-            {
-                "name": Path(files[index].filename or result.source_file).name,
-                "detected_columns": result.detected_columns,
-                "transaction_count": result.row_count,
-                "candidate_count": result.candidate_count,
-                "issues": result.issues,
-                "review_required": result.review_required,
-                "reconciliation": result.reconciliation,
-                "warnings": result.warnings,
-                "sheets": result.sheets,
-            }
-            for index, result in enumerate(results)
-        ]
-        df = results[0].df if len(results) == 1 else merge_statements(results)
-        if start_date:
-            df = df[df["date"] >= pd.Timestamp(start_date)]
-        if end_date:
-            df = df[df["date"] <= pd.Timestamp(end_date)]
-        if df.empty and not review_required:
-            return JSONResponse(
-                status_code=422,
-                content={
-                    "error": "No transactions remain after parsing and applying the selected date range. Change the dates or choose different files.",
-                    "warnings": warnings,
-                    "files": files_preview,
-                },
-            )
-
-        sample = []
-        for _, row in df.head(5).iterrows():
-            transaction_date = cast(pd.Timestamp, row["date"])
-            transaction_amount = cast(float, row["amount"])
-            sample.append(
-                {
-                    "date": transaction_date.date().isoformat(),
-                    "description": str(row["description"]),
-                    "amount": float(transaction_amount),
-                    "type": str(row["type"]),
-                    "row": int(row["source_row"]),
-                    "end_row": int(row["source_end_row"]),
-                    "source_file": str(row["source_file"]),
-                    **({"sheet": str(row["source_sheet"])} if pd.notna(row.get("source_sheet")) else {}),
-                }
-            )
-        credit_total = debit_total = None
-        if not review_required:
-            credit_total = sum(round(amount * 100) for amount in df.loc[df["amount"] > 0, "amount"]) / 100
-            debit_total = -sum(round(amount * 100) for amount in df.loc[df["amount"] < 0, "amount"]) / 100
-        return JSONResponse(
-            content={
-                "files": files_preview,
-                "transaction_count": len(df),
-                "date_range": [
-                    df["date"].min().date().isoformat(),
-                    df["date"].max().date().isoformat(),
-                ] if not df.empty else [],
-                "warnings": warnings,
-                "sample": sample,
-                "review_required": review_required,
-                "credit_total": credit_total,
-                "debit_total": debit_total,
-            }
-        )
+            name = (file.filename or "").replace("\\", "/").rsplit("/", 1)[-1]
+            parsed = read_file(name, await file.read(), selection.get(index))
+            preview.check_size(parsed)
+            preview.files.append(parsed)
+        store_preview(preview)
+        data, _ = preview.snapshot()
+        if all(file.error for file in preview.files):
+            data["error"] = " ".join(file.error for file in preview.files)
+            return JSONResponse(status_code=422, content=data, headers={"Cache-Control": "no-store"})
+        return JSONResponse(content=data, headers={"Cache-Control": "no-store"})
+    except ValueError as exc:
+        return JSONResponse(status_code=400, content={"error": str(exc)})
     finally:
-        for path in temp_paths:
-            path.unlink(missing_ok=True)
         await form.close()
+
+
+def _review_error(identifier: str, revision: object) -> tuple[Preview | None, JSONResponse | None]:
+    preview = get_preview(identifier)
+    if preview is None:
+        return None, JSONResponse(status_code=410, content={"error": "This preview expired or was cleared. Upload the statements again."})
+    if type(revision) is not int or revision != preview.revision:
+        return None, JSONResponse(status_code=409, content={"error": "This preview revision is stale. Reload the current review before confirming."})
+    return preview, None
+
+
+@app.get("/preview/{identifier}")
+async def current_preview(identifier: str):
+    preview = get_preview(identifier)
+    if preview is None:
+        return JSONResponse(status_code=410, content={"error": "This preview has expired. Upload the statements again."})
+    data, _ = preview.snapshot()
+    return JSONResponse(content=data, headers={"Cache-Control": "no-store"})
+
+
+@app.post("/preview/{identifier}")
+async def update_preview(identifier: str, request: Request):
+    try:
+        body = await request.json()
+        if not isinstance(body, dict):
+            raise ValueError("Invalid review submission.")
+        preview, error = _review_error(identifier, body.get("revision"))
+        if error is not None:
+            return error
+        assert preview is not None
+        preview.update(body)
+        data, _ = preview.snapshot()
+        return JSONResponse(content=data, headers={"Cache-Control": "no-store"})
+    except ValueError as exc:
+        return JSONResponse(status_code=400, content={"error": str(exc)})
+
+
+@app.delete("/preview/{identifier}")
+async def cancel_preview(identifier: str):
+    previews.pop(identifier, None)
+    return JSONResponse(content={"ok": True})
+
+
+@app.post("/preview/{identifier}/files/{index}")
+async def replace_preview_file(identifier: str, index: int, request: Request):
+    try:
+        form = await request.form(max_files=1)
+    except (HTTPException, MultiPartException):
+        return JSONResponse(status_code=400, content={"error": "Choose one replacement statement."})
+    try:
+        file = form.get("file")
+        if not isinstance(file, UploadFile) or not file.filename or Path(file.filename).suffix.lower() not in SUPPORTED_EXTENSIONS:
+            return JSONResponse(status_code=400, content={"error": "Choose a CSV, XLSX or XLS statement."})
+        if (file.size or 0) > const.MAX_FILE_SIZE_BYTES:
+            return JSONResponse(status_code=413, content={"error": "Replacement exceeds the file size limit."})
+        content = await file.read()
+        try:
+            revision = int(str(form.get("revision")))
+        except ValueError:
+            revision = -1
+        preview, error = _review_error(identifier, revision)
+        if error is not None:
+            return error
+        assert preview is not None
+        if not 0 <= index < len(preview.files) or preview.files[index].removed:
+            return JSONResponse(status_code=400, content={"error": "Unknown statement file."})
+        replacement = read_file(file.filename.replace("\\", "/").rsplit("/", 1)[-1], content)
+        if replacement.error:
+            return JSONResponse(status_code=422, content={"error": replacement.error})
+        preview.check_size(replacement, index)
+        preview.files[index] = replacement
+        preview.decisions.clear()
+        preview.revision += 1
+        data, _ = preview.snapshot()
+        return JSONResponse(content=data, headers={"Cache-Control": "no-store"})
+    except ValueError as exc:
+        return JSONResponse(status_code=400, content={"error": str(exc)})
+    finally:
+        await form.close()
+
+
+def _generate_analysis(df: pd.DataFrame, warnings: list[str], source_files: list[str], import_review: dict | None = None):
+    session_id = uuid.uuid4().hex[:10]
+    df = categorize_dataframe(df)
+    if import_review is not None:
+        df.attrs["import_review"] = import_review
+    report_path = REPORT_DIR / f"report_{session_id}.html"
+    try:
+        _save_session(session_id, {"df": df, "warnings": warnings, "source_files": source_files, "import_review": import_review})
+        analysis = analyze(df, warnings)
+        generate_report(analysis, str(report_path), session_id=session_id)
+    except Exception:
+        (SESSION_DIR / f"{session_id}.pkl").unlink(missing_ok=True)
+        report_path.unlink(missing_ok=True)
+        raise
+    other_count = int((df["category"].isin(["Other", "Other Income"])).sum())
+    return {"report_url": f"/report/{session_id}", "other_count": other_count}
+
+
+def _confirm_review(identifier: str, revision: object):
+    try:
+        number = int(str(revision))
+    except (TypeError, ValueError):
+        number = -1
+    preview, error = _review_error(identifier, number)
+    if error is not None:
+        return error
+    assert preview is not None
+    data, df = preview.snapshot()
+    if not data["can_confirm"]:
+        return JSONResponse(status_code=422, content={"error": "Resolve all review items and include at least one transaction before confirming."})
+    counts = data["counts"]
+    warnings = data["warnings"]
+    # The confirmation retains the reviewed normalized records and audit summary only.
+    df = df.drop(columns=["account_key", "reference", "row_id", "import_source"], errors="ignore")
+    try:
+        result = _generate_analysis(df, warnings, [file.name for file in preview.files if not file.removed], {"counts": counts, "skipped": data["skipped"], "footers": data["footers"]})
+    except Exception:
+        return JSONResponse(status_code=500, content={"error": "Could not generate the report. Your reviewed transactions are still available. Try confirming again."})
+    del previews[identifier]
+    return JSONResponse(content={**result, "counts": counts})
 
 
 @app.post("/analyze")
 async def analyze_statements(request: Request):
+    if request.headers.get("content-type", "").split(";", 1)[0] == "application/json":
+        try:
+            body = await request.json()
+            if not isinstance(body, dict) or set(body) != {"preview_id", "revision"} or not isinstance(body["preview_id"], str):
+                raise ValueError
+        except ValueError:
+            return JSONResponse(status_code=400, content={"error": "Send a preview ID and reviewed revision."})
+        return _confirm_review(body["preview_id"], body["revision"])
     try:
         form = await request.form(max_files=const.MAX_UPLOAD_FILES)
     except MultiPartException:
@@ -475,6 +514,15 @@ async def analyze_statements(request: Request):
                 },
             )
         return JSONResponse(status_code=exc.status_code, content={"error": str(exc.detail)})
+
+    identifier = form.get("preview_id")
+    if isinstance(identifier, str):
+        try:
+            if form.getlist("files") or any(form.get(key) is not None for key in ("date_from", "date_to", "sheet_selection")):
+                return JSONResponse(status_code=400, content={"error": "Confirm the reviewed revision without additional uploads or filters."})
+            return _confirm_review(identifier, form.get("revision"))
+        finally:
+            await form.close()
 
     files = [value for value in form.getlist("files") if isinstance(value, UploadFile)]
     date_from_value = form.get("date_from")
@@ -565,10 +613,16 @@ async def analyze_statements(request: Request):
                 return JSONResponse(
                     status_code=422,
                     content={
-                        "error": f"Debit or credit direction requires review in {Path(file.filename or '').name}. Correct the source statement or deselect the affected worksheet and preview again.",
+                        "error": f"Statement mapping or debit or credit direction requires review in {Path(file.filename or '').name}. Preview the statement to resolve it.",
                         "warnings": result.warnings,
                         "issues": result.issues,
                     },
+                )
+            if any(issue["excluded"] for issue in result.issues):
+                return JSONResponse(
+                    status_code=422,
+                    content={"error": f"Unresolved transaction rows require review in {Path(file.filename or '').name}. Preview the statement to correct or explicitly skip them.",
+                             "warnings": result.warnings, "issues": result.issues},
                 )
             parse_results.append(result)
             all_warnings.extend(
@@ -576,7 +630,9 @@ async def analyze_statements(request: Request):
                 for warning in result.warnings
             )
 
-        df = parse_results[0].df if len(parse_results) == 1 else merge_statements(parse_results)
+        df = merge_statements(parse_results)
+        if df.attrs.get("overlap_review_required"):
+            return JSONResponse(status_code=422, content={"error": "Possible overlapping transactions require review. Upload the files for preview and confirm the overlap decisions."})
 
         # ── Date range filter ─────────────────────────────────────────────────────
         if start_date:
@@ -593,23 +649,11 @@ async def analyze_statements(request: Request):
                 },
             )
 
-        df = categorize_dataframe(df)
         source_files = [
             (file.filename or "").replace("\\", "/").rsplit("/", 1)[-1] for file in files
         ]
-        _save_session(
-            session_id,
-            {"df": df, "warnings": all_warnings, "source_files": source_files},
-        )
-
-        analysis = analyze(df, all_warnings)
-        report_path = REPORT_DIR / f"report_{session_id}.html"
-        generate_report(analysis, str(report_path), session_id=session_id)
-
-        other_count = int((df["category"].isin(["Other", "Other Income"])).sum())
-        return JSONResponse(
-            content={"report_url": f"/report/{session_id}", "other_count": other_count}
-        )
+        df = df.drop(columns=["account_key", "reference", "import_source"], errors="ignore")
+        return JSONResponse(content=_generate_analysis(df, all_warnings, source_files))
     finally:
         for path in saved_paths:
             path.unlink(missing_ok=True)

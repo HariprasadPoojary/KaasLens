@@ -1,6 +1,7 @@
 """Shared statement row normalization for delimited text and Excel workbooks."""
 
 import re
+from hashlib import sha256
 from dataclasses import dataclass, field
 from datetime import date, datetime, time
 from decimal import Decimal, InvalidOperation, ROUND_HALF_UP
@@ -17,6 +18,9 @@ HEADERS = {
     "balance": const.BALANCE_ALIASES,
     "amount": const.AMOUNT_ALIASES,
     "direction": const.DIRECTION_ALIASES,
+    "reference": const.REFERENCE_ALIASES,
+    "account": const.ACCOUNT_ALIASES,
+    "bank": const.BANK_ALIASES,
 }
 OPENING_LABELS = {
     "opening balance",
@@ -71,6 +75,8 @@ class NormalizedRows:
     warnings: list[str] = field(default_factory=list)
     review_required: bool = False
     reconciliation: dict = field(default_factory=dict)
+    footer: dict = field(default_factory=dict)
+    candidates: list[dict] = field(default_factory=list)
 
 
 @dataclass
@@ -84,6 +90,11 @@ class Candidate:
     direction_uncertain: bool = False
     invalid_balance: bool = False
     raw_date: object = None
+    reference: str = ""
+    account_key: str = ""
+    corrected: bool = False
+    skipped: bool = False
+    date_ambiguous: bool = False
 
 
 def header(value: object) -> str:
@@ -107,6 +118,18 @@ def is_header(found: dict[str, int]) -> bool:
     return {"date", "description"} <= found.keys() and bool(
         found.keys() & {"debit", "credit", "amount"}
     )
+
+
+def ambiguous_mapping(row: SourceRow, detected: dict[str, int]) -> bool:
+    """Distinguish competing aliases from the usual transaction/value date pair."""
+    names = [header(value) for value in row.values]
+    if "date" in detected and names.count(names[detected["date"]]) > 1:
+        return True
+    for name in ("description", "debit", "credit", "amount", "direction", "balance"):
+        aliases = {header(alias) for alias in HEADERS[name]}
+        if sum(value in aliases for value in names) > 1:
+            return True
+    return "amount" in detected and bool({"debit", "credit"} & detected.keys())
 
 
 def blank(value: object) -> bool:
@@ -322,7 +345,31 @@ def _candidate(row: SourceRow, found: dict[str, int], width: int) -> Candidate:
         issues,
         uncertain,
         raw_date=raw_date,
+        reference=transaction_reference(_value(row.values, found, "reference")),
+        account_key=account_key(_value(row.values, found, "bank"), _value(row.values, found, "account")),
     )
+
+
+def account_key(bank: object, account: object) -> str:
+    """Require an explicit institution and full, unmasked account number."""
+    name = header(bank)
+    if isinstance(account, float) and account.is_integer() and 0 < account < 10**15:
+        account = int(account)
+    number = re.sub(r"[ -]", "", str(account or ""))
+    if not name or not re.fullmatch(r"\d{8,30}", number):
+        return ""
+    return sha256(f"{name}|{number}".encode()).hexdigest()
+
+
+def transaction_reference(value: object) -> str:
+    reference = str(value or "").strip().casefold()
+    return reference if re.search(r"[1-9a-z]", reference) and reference not in {
+        "na", "n/a", "none", "null", "not available"
+    } else ""
+
+
+def source_value(value: object) -> str:
+    return "" if value is None else str(value)
 
 
 def _balance_evidence(
@@ -378,6 +425,7 @@ def _compare(
     split: bool,
     result: NormalizedRows,
     prefix: str,
+    allow_reverse: bool = True,
 ) -> None:
     if not candidates:
         return
@@ -408,25 +456,32 @@ def _compare(
         for delta, candidate in evidence
         if candidate.amount and delta == -candidate.amount
     ]
-    reversed_count = len(reversed_candidates)
-    nonzero_checks = sum(candidate.amount != 0 for _, candidate in evidence)
-    if split and reversed_count and reversed_count == nonzero_checks:
+    reversal_evidence = [
+        (delta, candidate.amount)
+        for delta, candidate in evidence
+        if not candidate.corrected and candidate.amount is not None and candidate.amount != 0
+    ]
+    if allow_reverse and split and reversal_evidence and all(
+        delta == -amount for delta, amount in reversal_evidence
+    ):
         for candidate in candidates:
-            if candidate.amount is not None:
+            if candidate.amount is not None and not candidate.corrected:
                 candidate.amount *= -1
         result.warnings.append(
             f"{prefix}debit and credit columns reversed to match running balances."
         )
         standard = sum(delta == candidate.amount for delta, candidate in evidence)
-    elif reversed_count:
-        result.review_required = True
+    elif reversed_candidates:
         # A contradictory balance transition can arise from an incorrect sign or
         # a damaged balance. Do not silently choose one interpretation.
         for candidate in reversed_candidates:
+            if candidate.corrected:
+                continue
             candidate.issues.append(
                 "unresolved debit or credit direction from running balances"
             )
             candidate.direction_uncertain = True
+            result.review_required = True
     if len(evidence) > standard:
         result.warnings.append(
             f"{prefix}{len(evidence) - standard} running balance change(s) do not match imported amounts. Check missing transactions, balance values and direction."
@@ -508,26 +563,51 @@ def _compare(
         )
 
 
-def normalize_rows(rows: list[SourceRow], sheet: str | None = None) -> NormalizedRows:
+def normalize_rows(
+    rows: list[SourceRow], sheet: str | None = None,
+    mapping: dict[str, int] | None = None, header_row: int | None = None,
+    edits: dict[int, dict] | None = None,
+) -> NormalizedRows:
     result = NormalizedRows()
     found: dict[str, int] = {}
     width = 0
     candidates: list[Candidate] = []
+    footer_rows: list[SourceRow] = []
     opening = closing = None
     summary_columns: dict[str, int] = {}
     after_count_header = False
     prefix = f"Sheet {sheet}: " if sheet is not None else ""
+    metadata: dict[str, object] = {}
+    mapped_header: list = []
     for row in rows:
         values = row.values
         detected = columns(values)
+        if not found and len(values) >= 2:
+            for field_name in ("bank", "account"):
+                if header(values[0]) in {header(alias) for alias in HEADERS[field_name]}:
+                    metadata[field_name] = values[1]
+        if mapping is not None:
+            if row.number == header_row:
+                detected = mapping
+                mapped_header = values
+            elif found and (values == mapped_header or is_header(detected)):
+                # A repeated header must retain the user's column assignments.
+                detected = mapping
+            else:
+                detected = {}
         if not row.malformed and is_header(detected):
             if not found:
                 result.header_row = row.number
                 result.detected_columns = {
                     name: str(values[index]).strip() for name, index in detected.items()
                 }
+                if mapping is None and ambiguous_mapping(row, detected):
+                    result.review_required = True
+                    result.warnings.append(f"{prefix}Competing column assignments require confirmation.")
             found, width = detected, len(values)
             after_count_header = False
+            if candidates:
+                footer_rows.append(row)
             continue
         labels = [header(value) for value in values]
         anchors = {
@@ -541,6 +621,8 @@ def normalize_rows(rows: list[SourceRow], sheet: str | None = None) -> Normalize
         }
         if not row.malformed and len(anchors) == 2:
             summary_columns = anchors
+            if candidates:
+                footer_rows.append(row)
             continue
         if (
             summary_columns
@@ -554,6 +636,8 @@ def normalize_rows(rows: list[SourceRow], sheet: str | None = None) -> Normalize
                     opening = start if start is not None else opening
                     closing = end if end is not None else closing
                     summary_columns = {}
+                    if candidates:
+                        footer_rows.append(row)
                     continue
             summary_columns = {}
         if anchors and not row.malformed:
@@ -565,6 +649,8 @@ def normalize_rows(rows: list[SourceRow], sheet: str | None = None) -> Normalize
                     opening = amount
                 if name == "closing" and amount is not None:
                     closing = amount
+                if candidates:
+                    footer_rows.append(row)
                 continue
         if not found or (
             not row.malformed and not any(not blank(value) for value in values)
@@ -575,6 +661,8 @@ def normalize_rows(rows: list[SourceRow], sheet: str | None = None) -> Normalize
         if after_count_header and not row.malformed:
             after_count_header = False
             if statement_date(raw_date) is None:
+                if candidates:
+                    footer_rows.append(row)
                 continue
         if (
             not row.malformed
@@ -584,12 +672,16 @@ def normalize_rows(rows: list[SourceRow], sheet: str | None = None) -> Normalize
                 for label in (header(raw_date), header(description))
             )
         ):
+            if candidates:
+                footer_rows.append(row)
             continue
         if not row.malformed and (
             {"dr count", "cr count"} <= set(labels)
             or {"debit count", "credit count"} <= set(labels)
         ):
             after_count_header = True
+            if candidates:
+                footer_rows.append(row)
             continue
         populated = [index for index, value in enumerate(values) if not blank(value)]
         if (
@@ -605,19 +697,36 @@ def normalize_rows(rows: list[SourceRow], sheet: str | None = None) -> Normalize
                 sheet is None
                 and len(values) > 1
                 and position in {found.get("date"), found.get("description")}
+            ) or (
+                sheet is not None
+                and position != 0
+                and position == found.get("description")
             )
             if not is_candidate:
                 if row.malformed:
                     result.warnings.append(
-                        f"{prefix}Malformed CSV note at lines {row.position}; ignored."
+                        f"Malformed quoted CSV note beginning at line {row.number}; "
+                        f"reader consumed lines {row.position}. No transaction candidates found in that record."
                     )
                 # Single-field explanatory notes and headings are not transactions.
+                if candidates:
+                    footer_rows.append(row)
                 continue
         candidate = _candidate(row, found, width)
+        candidate.account_key = candidate.account_key or account_key(
+            _value(values, found, "bank") or metadata.get("bank"),
+            _value(values, found, "account") or metadata.get("account"),
+        )
         candidate.invalid_balance = (
             not blank(_value(values, found, "balance")) and candidate.balance is None
         )
         candidates.append(candidate)
+        footer_rows.clear()
+    if footer_rows:
+        result.footer = {
+            "start_row": footer_rows[0].number,
+            "end_row": footer_rows[-1].end or footer_rows[-1].number,
+        }
     result.candidate_count = len(candidates)
     conventions = {
         _date_convention(candidate.raw_date)
@@ -634,6 +743,30 @@ def normalize_rows(rows: list[SourceRow], sheet: str | None = None) -> Normalize
         result.warnings.append(
             f"{prefix}Both day-first and month-first dates occur in the statement. Ambiguous numeric dates interpreted day-first; verify the dates."
         )
+        for candidate in candidates:
+            if isinstance(candidate.raw_date, str):
+                match = re.fullmatch(r"(\d{1,2})[/.-](\d{1,2})[/.-](\d{2}|\d{4})", _date_text(candidate.raw_date))
+                if match and candidate.date is not None:
+                    first, second = int(match[1]), int(match[2])
+                    candidate.date_ambiguous = 1 <= first <= 12 and 1 <= second <= 12 and first != second
+    for candidate in candidates:
+        edit = (edits or {}).get(candidate.source.number)
+        if not edit:
+            continue
+        if edit["action"] == "skip":
+            candidate.skipped = True
+            candidate.issues = ["explicitly skipped"]
+        else:
+            candidate.corrected = True
+            candidate.date = statement_date(edit["date"])
+            candidate.description = edit["description"]
+            candidate.amount, _ = money(edit["amount"])
+            candidate.issues.clear()
+            candidate.date_ambiguous = False
+            if "balance" in edit:
+                candidate.balance, _ = money(edit["balance"])
+                candidate.invalid_balance = False
+        candidate.direction_uncertain = False
     if result.header_row is not None and sheet is None and result.header_row > 1:
         result.warnings.insert(
             0, f"Skipped {result.header_row - 1} metadata row(s) before header."
@@ -645,14 +778,28 @@ def normalize_rows(rows: list[SourceRow], sheet: str | None = None) -> Normalize
         "debit" in found and "credit" in found,
         result,
         prefix,
+        allow_reverse=mapping is None,
     )
     for candidate in candidates:
         row = candidate.source
-        if candidate.issues or candidate.invalid_balance:
+        notices = [
+            *(["invalid running balance"] if candidate.invalid_balance else []),
+            *(["ambiguous numeric date (day-first assumed)"] if candidate.date_ambiguous else []),
+        ]
+        result.candidates.append({
+            "row": row.number, "end_row": row.end or row.number,
+            "date": candidate.date.date().isoformat() if candidate.date is not None else "",
+            "description": candidate.description,
+            "amount": candidate.amount / 100 if candidate.amount is not None else None,
+            "balance": candidate.balance / 100 if candidate.balance is not None else None,
+            "raw": [source_value(value) for value in row.values] if candidate.issues or notices or candidate.corrected else [],
+            "corrected": candidate.corrected, "skipped": candidate.skipped,
+            "excluded": bool(candidate.issues),
+            "issues": [*candidate.issues, *notices],
+        })
+        if candidate.issues or notices:
             excluded = bool(candidate.issues)
-            issues = [*candidate.issues]
-            if candidate.invalid_balance:
-                issues.append("invalid running balance")
+            issues = [*candidate.issues, *notices]
             location = (
                 f"Sheet {sheet}, row {row.position}"
                 if sheet is not None
@@ -690,6 +837,8 @@ def normalize_rows(rows: list[SourceRow], sheet: str | None = None) -> Normalize
                 else None,
                 "source_row": row.number,
                 "source_end_row": row.end or row.number,
+                "reference": candidate.reference,
+                "account_key": candidate.account_key,
                 **({"source_sheet": sheet} if sheet is not None else {}),
             }
         )
@@ -705,6 +854,8 @@ def records_frame(records: list[dict], workbook: bool = False) -> pd.DataFrame:
         "balance",
         "source_row",
         "source_end_row",
+        "reference",
+        "account_key",
     ]
     if workbook:
         cols.append("source_sheet")

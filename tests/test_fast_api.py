@@ -213,7 +213,7 @@ def test_analyze_accepts_file_count_at_configured_limit(client, monkeypatch):
         "/analyze",
         files=[
             ("files", ("one.csv", VALID_CSV, "text/csv")),
-            ("files", ("two.csv", VALID_CSV, "text/csv")),
+            ("files", ("two.csv", VALID_CSV.replace("2024", "2025"), "text/csv")),
         ],
     )
 
@@ -594,5 +594,285 @@ def test_reconciliation_discrepancy_is_reported_before_filter(client):
 def test_preview_returns_candidate_warnings_when_no_valid_dates(client):
     content = "Date,Description,Amount\ninvalid,Cafe,-1250"
     preview = client.post("/preview", files={"files": ("invalid.csv", content)})
-    assert preview.status_code == 422
+    assert preview.status_code == 200
+    assert preview.json()["review_required"]
     assert preview.json()["warnings"] == ["CSV row 2: missing or invalid date; excluded from totals."]
+
+
+def update_import(client, preview, **action):
+    response = client.post(f"/preview/{preview['preview_id']}", json={"revision": preview["revision"], **action})
+    assert response.status_code == 200, response.text
+    return response.json()
+
+
+def confirm_import(client, preview):
+    return client.post("/analyze", data={"preview_id": preview["preview_id"], "revision": preview["revision"]})
+
+
+def test_import_review_250_candidates_and_rendered_skips(client, tmp_path, monkeypatch):
+    rows = ["Date,Description,Amount"]
+    rows.extend(f"2024-02-01,Purchase {index},-1.25" for index in range(247))
+    rows += ["invalid,Fix date,-3.50", "2024-02-02,Fix amount,bad", "invalid,Skip this,bad"]
+    response = client.post("/preview", files={"files": ("250.csv", "\n".join(rows))})
+    assert response.status_code == 200
+    preview = response.json()
+    assert preview["counts"] == dict(candidates=250, imported=247, corrected=0, skipped=0, unresolved=3, duplicates=0, filtered=0, final=247)
+    assert confirm_import(client, preview).status_code == 422
+    assert list((tmp_path / "uploads").iterdir()) == []
+    original = preview
+    preview = update_import(client, preview, action="correct", file=0, table=0, row=249, date="2024-02-02", description="Fix date", amount="-3.50")
+    assert confirm_import(client, original).status_code == 409
+    preview = update_import(client, preview, action="correct", file=0, table=0, row=250, date="2024-02-02", description="Fix amount", amount="-4.50")
+    preview = update_import(client, preview, action="skip", file=0, table=0, row=251)
+    assert preview["counts"] == dict(candidates=250, imported=247, corrected=2, skipped=1, unresolved=0, duplicates=0, filtered=0, final=249)
+    assert preview["debit_total"] == 316.75
+    monkeypatch.setattr(fast_api, "generate_report", generate_report)
+    # The original upload is unnecessary at confirmation and must never be parsed again.
+    monkeypatch.setattr(fast_api, "parse_statement", lambda *args: pytest.fail("reparsed upload"))
+    monkeypatch.setattr(fast_api, "read_file", lambda *args: pytest.fail("reread upload"))
+    result = confirm_import(client, preview)
+    assert result.status_code == 200
+    assert result.json()["counts"]["final"] == 249
+    report = client.get(result.json()["report_url"])
+    assert "249 included" in report.text and "Explicitly skipped transactions" in report.text
+    assert "250.csv row 251" in report.text and "Skip this" in report.text
+    assert "₹316.75" in report.text
+    assert client.get(f"/preview/{preview['preview_id']}").status_code == 410
+    assert confirm_import(client, preview).status_code == 410
+
+
+@pytest.mark.parametrize("extension", [".csv", ".xlsx", ".xls"])
+def test_manual_mapping_and_correction_across_date_boundary(client, tmp_path, extension):
+    rows = [["When", "What", "Money", "Code"], ["2024-01-31", "Cafe", "250", "DR"], ["2024-02-02", "Cafe", "125", "unknown"]]
+    if extension == ".csv":
+        content = "\n".join(",".join(row) for row in rows)
+    else:
+        content = write_workbook(tmp_path / ("unknown" + extension), {"Ledger": rows}).read_bytes()
+    response = client.post("/preview", files={"files": ("unknown" + extension, content)}, data={"date_from": "2024-02-01"})
+    preview = response.json()
+    assert preview["review_required"]
+    assert preview["files"][0]["tables"][0]["mapping_required"]
+    preview = update_import(client, preview, action="mapping", file=0, table=0, header_row=1, mapping={"date": 0, "description": 1, "amount": 2, "direction": 3})
+    assert preview["counts"]["unresolved"] == 1 and preview["counts"]["filtered"] == 1
+    assert preview["review_required"]
+    preview = update_import(client, preview, action="correct", file=0, table=0, row=3, date="2024-01-31", description="Cafe", amount="-125")
+    assert preview["counts"]["corrected"] == 1 and preview["counts"]["filtered"] == 2
+    assert not preview["can_confirm"]
+    preview = update_import(client, preview, action="dates", date_from="2024-01-31", date_to="2024-01-31")
+    assert preview["debit_total"] == 375 and preview["counts"]["final"] == 2
+    assert confirm_import(client, preview).status_code == 200
+
+
+def test_import_confirmed_overlap_preserves_repeat_and_transfer(client):
+    header = "Bank,Example Bank\nAccount Number,1234567890\nDate,Description,Amount,Transaction ID\n"
+    original = header + "2024-02-01,Cafe,-250,TX-A\n2024-02-01,Cafe,-250,TX-B"
+    overlapping = header + "2024-02-01,Cafe,-250,TX-A"
+    preview = client.post("/preview", files=[("files", ("same.csv", original)), ("files", ("same.csv", overlapping))]).json()
+    assert preview["counts"]["duplicates"] == 1
+    assert preview["debit_total"] == 500 and preview["transaction_count"] == 2
+    assert preview["duplicate_rows"][0]["reference"] == "tx-a"
+    assert confirm_import(client, preview).status_code == 200
+    transfer = header + "2024-02-02,Transfer,-250,TX-C"
+    receiving = header.replace("1234567890", "9876543210") + "2024-02-02,Transfer,250,TX-C"
+    preview = client.post("/preview", files=[("files", ("one.csv", transfer)), ("files", ("two.csv", receiving))]).json()
+    assert preview["credit_total"] == preview["debit_total"] == 250
+    assert preview["counts"]["duplicates"] == 0
+
+
+def test_uncertain_overlap_user_decision_same_names_and_sizes(client):
+    first = "Date,Description,Amount\n2024-02-01,Cafe,-250\n2024-02-01,Cafe,-250"
+    second = "Date,Description,Amount\n2024-02-01,Cafe,-250\n2024-02-02,Taxi,-250"
+    assert len(first) == len(second)
+    preview = client.post("/preview", files=[("files", ("same.csv", first)), ("files", ("same.csv", second))]).json()
+    assert len(preview["files"]) == 2
+    assert preview["counts"]["duplicates"] == 0
+    group = preview["overlaps"][0]
+    assert len(group["rows"]) == 3 and preview["review_required"]
+    assert confirm_import(client, preview).status_code == 422
+    duplicate = next(row["id"] for row in group["rows"] if row["file_index"] == 1)
+    preview = update_import(client, preview, action="overlap", group=group["id"], remove=[duplicate])
+    assert preview["debit_total"] == 750 and preview["counts"]["duplicates"] == 1
+    assert preview["transaction_count"] == 3
+    assert confirm_import(client, preview).status_code == 200
+
+
+def test_import_recover_single_failed_file_and_cancel(client, tmp_path):
+    preview = client.post("/preview", files=[("files", ("valid.csv", VALID_CSV)), ("files", ("broken.xlsx", b"bad"))]).json()
+    assert preview["files"][1]["error"] and preview["files"][0]["transaction_count"] == 2
+    assert not preview["can_confirm"]
+    replacement = client.post(f"/preview/{preview['preview_id']}/files/1", data={"revision": preview["revision"]}, files={"file": ("new.csv", VALID_CSV.replace("2024", "2025"))})
+    assert replacement.status_code == 200
+    preview = replacement.json()
+    assert preview["transaction_count"] == 4 and preview["can_confirm"]
+    preview = update_import(client, preview, action="remove", file=1)
+    assert preview["transaction_count"] == 2
+    assert client.delete(f"/preview/{preview['preview_id']}").status_code == 200
+    assert client.get(f"/preview/{preview['preview_id']}").status_code == 410
+    assert all(not list((tmp_path / folder).iterdir()) for folder in ("uploads", "sessions", "reports"))
+
+
+def test_import_preview_idle_expiry_and_capacity(client, monkeypatch):
+    from app import import_review
+    monkeypatch.setattr(import_review, "MAX_PREVIEWS", 1)
+    first = client.post("/preview", files={"files": ("a.csv", VALID_CSV)}).json()
+    response = client.post("/preview", files={"files": ("b.csv", VALID_CSV)})
+    assert response.status_code == 400
+    import_review.previews[first["preview_id"]].touched -= import_review.PREVIEW_IDLE_SECONDS + 1
+    assert confirm_import(client, first).status_code == 410
+    assert client.post("/preview", files={"files": ("b.csv", VALID_CSV)}).status_code == 200
+
+
+def test_preview_bad_mapping_and_edit_keep_revision(client):
+    preview = client.post("/preview", files={"files": ("data.csv", VALID_CSV)}).json()
+    url = f"/preview/{preview['preview_id']}"
+    response = client.post(url, json={"revision": preview["revision"], "action": "mapping", "file": 0, "table": 0, "header_row": 1, "mapping": {"date": 0, "description": 0, "amount": 1}})
+    assert response.status_code == 400
+    response = client.post(url, json={"revision": preview["revision"], "action": "correct", "file": 0, "table": 0, "row": 2, "date": "not a date", "description": "Salary", "amount": "bad"})
+    assert response.status_code == 400
+    assert client.get(url).json()["revision"] == preview["revision"]
+    assert confirm_import(client, preview).status_code == 200
+
+
+def test_recognized_but_competing_columns_require_mapping(client):
+    content = "Date,Details,Description,Amount\n2024-02-01,First,Second,-250"
+    files = {"files": ("competing.csv", content)}
+    preview = client.post("/preview", files=files).json()
+    assert preview["review_required"]
+    assert preview["files"][0]["tables"][0]["mapping_required"]
+    assert client.post("/analyze", files=files).status_code == 422
+    preview = update_import(client, preview, action="mapping", file=0, table=0, header_row=1, mapping={"date": 0, "description": 2, "amount": 3})
+    assert preview["sample"][0]["description"] == "Second"
+    assert preview["debit_total"] == 250
+    assert confirm_import(client, preview).status_code == 200
+
+
+def test_review_sheet_selection_uses_cached_workbook(client, tmp_path, monkeypatch):
+    book = write_workbook(tmp_path / "sheets.xlsx", {
+        "Valid": [["Date", "Description", "Amount"], ["2024-02-01", "Cafe", -250]],
+        "Flagged": [["Date", "Description", "Amount", "Type"], ["2024-02-02", "Cafe", 250, "unknown"]],
+    })
+    preview = client.post("/preview", files={"files": (book.name, book.read_bytes())}).json()
+    monkeypatch.setattr(fast_api, "read_file", lambda *args: pytest.fail("reparsed workbook"))
+    original = preview
+    preview = update_import(client, preview, action="select", file=0, table=1, selected=False)
+    assert preview["can_confirm"] and preview["debit_total"] == 250
+    stale = client.post(f"/preview/{preview['preview_id']}", json={"revision": original["revision"], "action": "select", "file": 0, "table": 1, "selected": True})
+    assert stale.status_code == 409
+    assert confirm_import(client, preview).status_code == 200
+
+
+def test_failed_confirmation_keeps_preview_and_cleans_artifacts(client, tmp_path, monkeypatch):
+    preview = client.post("/preview", files={"files": ("valid.csv", VALID_CSV)}).json()
+    good_writer = fast_api.generate_report
+
+    def fail_writer(*args, **kwargs):
+        raise OSError("synthetic report failure")
+
+    monkeypatch.setattr(fast_api, "generate_report", fail_writer)
+    failed = confirm_import(client, preview)
+    assert failed.status_code == 500
+    assert "still available" in failed.json()["error"]
+    assert all(not list((tmp_path / folder).iterdir()) for folder in ("sessions", "reports"))
+    assert client.get(f"/preview/{preview['preview_id']}").json()["revision"] == preview["revision"]
+    monkeypatch.setattr(fast_api, "generate_report", good_writer)
+    assert confirm_import(client, preview).status_code == 200
+
+
+def test_review_startup_and_shutdown_release_unfinished_previews(client):
+    from app.import_review import previews
+    preview = client.post("/preview", files={"files": ("valid.csv", VALID_CSV)}).json()
+    assert preview["preview_id"] in previews
+    with TestClient(fast_api.app) as restarted:
+        assert restarted.get(f"/preview/{preview['preview_id']}").status_code == 410
+        new = restarted.post("/preview", files={"files": ("new.csv", VALID_CSV)}).json()
+        assert new["preview_id"] in previews
+    assert not previews
+
+
+def test_running_balance_and_mixed_date_warnings_can_be_corrected(client):
+    content = ("Date,Description,Amount,Balance\n"
+               "15/01/2024,Salary,1000,1000\n"
+               "01/02/2024,Cafe,-250,bad\n"
+               "02/15/2024,Taxi,-250,500")
+    preview = client.post("/preview", files={"files": ("dates.csv", content)}).json()
+    flagged = preview["files"][0]["tables"][0]["flagged"]
+    assert len(flagged) == 1 and len(flagged[0]["issues"]) == 2
+    preview = update_import(client, preview, action="correct", file=0, table=0, row=3,
+                            date="2024-02-01", description="Cafe", amount="-250", balance="750")
+    assert preview["counts"]["corrected"] == 1
+    assert preview["files"][0]["reconciliation"]["status"] == "reconciled"
+    assert preview["files"][0]["tables"][0]["flagged"][0]["issues"] == []
+    response = client.post("/analyze", json={"preview_id": preview["preview_id"], "revision": preview["revision"]})
+    assert response.status_code == 200
+
+
+def test_review_source_row_limit_counts_blank_rows(client, monkeypatch):
+    from app import import_review
+    monkeypatch.setattr(import_review, "MAX_SOURCE_ROWS", 4)
+    response = client.post("/preview", files={"files": ("large.csv", VALID_CSV + "\n\n\n")})
+    assert response.status_code == 422
+    assert "row limit" in response.json()["error"]
+    response = client.post("/preview", files=[
+        ("files", ("first.csv", VALID_CSV)),
+        ("files", ("second.csv", VALID_CSV)),
+    ])
+    assert response.status_code == 400
+    assert "combined statements" in response.json()["error"]
+
+
+@pytest.mark.parametrize("extension", [".csv", ".xlsx", ".xls"])
+def test_preview_footer_range_and_report_for_all_formats(client, tmp_path, monkeypatch, extension):
+    rows = [
+        ["Date", "Description", "Debit", "Credit", "Balance"],
+        ["2024-02-01", "Salary", "", 1000, 1000],
+        ["2024-02-02", "Cafe", 250, "", 750],
+        [],
+        ["Statement notes"],
+        ["Other bank note"],
+        [],
+        ["Closing Balance", "", "", "", 750],
+        ["Computer generated statement"],
+    ]
+    if extension == ".csv":
+        csv_content = "\n".join(",".join(str(value) for value in row) for row in rows)
+        data = csv_content + '\n"Unclosed note\ncontinued note'
+        expected_end = 11
+    else:
+        path = write_workbook(tmp_path / ("footer" + extension), {"Ledger": rows})
+        data = path.read_bytes()
+        expected_end = 9
+    response = client.post("/preview", files={"files": ("footer" + extension, data)})
+    assert response.status_code == 200
+    preview = response.json()
+    table = preview["files"][0]["tables"][0]
+    assert table["footer"] == {"start_row": 5, "end_row": expected_end}
+    assert preview["counts"]["candidates"] == preview["counts"]["final"] == 2
+    assert preview["credit_total"] == 1000 and preview["debit_total"] == 250
+    assert table["reconciliation"]["status"] == "reconciled"
+    if extension != ".csv":
+        assert not table["warnings"]
+    monkeypatch.setattr(fast_api, "generate_report", generate_report)
+    confirmed = confirm_import(client, preview)
+    assert confirmed.status_code == 200
+    report = client.get(confirmed.json()["report_url"])
+    assert "Non-transaction footers excluded" in report.text
+    assert f"5–{expected_end}" in report.text
+
+
+@pytest.mark.parametrize("extension", [".xlsx", ".xls"])
+def test_excel_invalid_only_sheet_is_not_silently_deselected(client, tmp_path, extension):
+    path = write_workbook(tmp_path / ("invalid-sheet" + extension), {
+        "Valid": [["Date", "Description", "Amount"], ["2024-02-01", "Salary", 1000]],
+        "Invalid": [["Date", "Description", "Amount"], ["invalid", "Cafe", -250]],
+    })
+    files = {"files": (path.name, path.read_bytes())}
+    preview = client.post("/preview", files=files).json()
+    assert preview["review_required"]
+    assert preview["files"][0]["sheets"][1]["selected"]
+    assert preview["counts"]["unresolved"] == 1
+    assert client.post("/analyze", files=files).status_code == 422
+    preview = update_import(client, preview, action="correct", file=0, table=1, row=2,
+                            date="2024-02-02", description="Cafe", amount="-250")
+    assert preview["counts"]["corrected"] == 1
+    assert preview["debit_total"] == 250
+    assert confirm_import(client, preview).status_code == 200

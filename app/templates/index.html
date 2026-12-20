@@ -264,6 +264,12 @@
 			.preview-table-wrap { overflow-x: auto; }
 			.preview-table { width: 100%; border-collapse: collapse; text-align: left; }
 			.preview-table th, .preview-table td { padding: 7px; border-bottom: 1px solid var(--border); white-space: nowrap; }
+            .review-item { border: 1px solid var(--border); border-radius: 8px; padding: 10px; margin-top: 10px; overflow-wrap: anywhere; }
+            .review-item summary { cursor: pointer; color: var(--accent); font-size: 0.85rem; }
+            .review-grid { display: grid; grid-template-columns: repeat(auto-fit, minmax(140px, 1fr)); gap: 8px; margin: 10px 0; }
+            .review-field { display: grid; gap: 4px; font-size: 0.76rem; color: var(--muted); min-width: 0; }
+            .review-field input, .review-field select { width: 100%; padding: 6px; color: var(--text); background: var(--surface2); border: 1px solid var(--border); border-radius: 5px; min-width: 0; }
+            .review-control { margin: 5px 5px 5px 0; padding: 6px 10px; border: 1px solid var(--border); background: var(--surface2); color: var(--accent); border-radius: 6px; cursor: pointer; font: inherit; font-size: 0.76rem; }
 			.preview-actions { display: flex; gap: 10px; }
 			.preview-actions .btn { display: block; margin-top: 14px; }
 			.preview-actions .btn[hidden] { display: none; }
@@ -528,8 +534,8 @@
 			<section id="preview-panel" class="preview-card" hidden aria-live="polite">
 				<div id="preview-content"></div>
 				<div class="preview-actions">
-					<button class="btn secondary" type="button" onclick="backToFiles()">Choose different files</button>
-					<button class="btn secondary" id="refresh-preview" type="button" onclick="previewFiles()" hidden>Update preview</button>
+					<button class="btn secondary" type="button" onclick="backToFiles()">Cancel review / choose files</button>
+					<button class="btn secondary" id="refresh-preview" type="button" onclick="reloadPreview()" hidden>Reload current preview</button>
 					<button class="btn" id="confirm-btn" type="button" onclick="submitFiles()">Confirm &amp; Generate Report</button>
 				</div>
 			</section>
@@ -592,7 +598,8 @@
 			}
 
 			let selectedFiles = [];
-			let sheetSelection = {};
+			let activePreview = null;
+			let reviewBusy = false;
 			document.getElementById("analyze-btn").textContent = "Preview selected statements";
 			const zone = document.getElementById("dropzone");
 			zone.addEventListener("dragover", (e) => {
@@ -618,16 +625,7 @@
 				const errorBox = document.getElementById("error-box");
 				errorBox.style.display = invalid.length ? "block" : "none";
 				errorBox.textContent = invalid.length ? "Choose CSV, XLSX or XLS files. Unsupported: " + invalid.map((file) => file.name).join(", ") : "";
-				f.filter(supported).forEach(
-					(x) => {
-						if (
-							!selectedFiles.find(
-								(y) => y.name === x.name && y.size === x.size,
-							)
-						)
-							selectedFiles.push(x);
-					},
-				);
+				selectedFiles.push(...f.filter(supported));
 				renderFileList();
 			}
 			function removeFile(i) {
@@ -635,7 +633,6 @@
 				renderFileList();
 			}
 			function renderFileList() {
-				sheetSelection = {};
 				const fileList = document.getElementById("file-list");
 				fileList.replaceChildren();
 				selectedFiles.forEach((file, index) => {
@@ -663,183 +660,256 @@
 				const to = document.getElementById("date-to").value;
 				if (from) form.append("date_from", from);
 				if (to) form.append("date_to", to);
-				form.append("sheet_selection", JSON.stringify(sheetSelection));
 			}
-			function backToFiles() {
-				document.getElementById("preview-panel").hidden = true;
-				document.getElementById("selection-panel").hidden = false;
-				document.getElementById("error-box").style.display = "none";
-			}
-			function renderPreview(data) {
-				document.getElementById("confirm-btn").disabled = data.review_required;
-				document.getElementById("refresh-preview").hidden = true;
-				const content = document.getElementById("preview-content");
-				content.replaceChildren();
-				const summary = document.createElement("p");
-				summary.className = "preview-summary";
-				const money = (value) => value.toLocaleString("en-IN", {style: "currency", currency: "INR"});
-				const period = data.date_range.length ? ` · ${data.date_range[0]} to ${data.date_range[1]}` : "";
-				summary.textContent = data.review_required
-					? `${data.transaction_count} valid transactions${period} · Direction requires review. Correct the source or deselect the affected sheet, then update the preview before generating a report.`
-					: `${data.transaction_count} transactions${period} · Credits ${money(data.credit_total)} · Debits ${money(data.debit_total)}`;
-				content.append(summary);
-				for (const [index, file] of data.files.entries()) {
-					const block = document.createElement("p");
-					block.className = "preview-file";
-					const detected = Object.entries(file.detected_columns)
-						.filter(([, column]) => column)
-						.map(([field, column]) => `${field}: ${column}`).join(" · ");
-					block.textContent = `${file.name} — ${file.transaction_count} of ${file.candidate_count} candidate rows imported — columns: ${detected || "none"}`;
-					content.append(block);
-					const showReconciliation = (check, name = "") => {
-						if (!check?.status || check.status === "unavailable") return;
-						const detail = document.createElement("p");
-						detail.className = "preview-file";
-						const scope = name ? `${name} — ` : "";
-						detail.textContent = `${scope}Full statement balance: ${check.status} · ${check.matching_transitions} of ${check.checked_transitions} balance changes matched`;
-						if (check.status !== "review required" && check.opening_balance !== null && check.closing_balance !== null) {
-							detail.textContent += ` · Opening ${money(check.opening_balance)} (${check.opening_source}) · Movement ${money(check.movement)} · Closing ${money(check.closing_balance)} (${check.closing_source})`;
-						}
-						content.append(detail);
-					};
-					showReconciliation(file.reconciliation);
-					if (file.sheets?.length) {
-						sheetSelection[index] = file.sheets.filter((sheet) => sheet.selected).map((sheet) => sheet.name);
-						for (const sheet of file.sheets) {
-							const label = document.createElement("label");
-							label.className = "preview-file";
-							label.style.display = "block";
-							const checkbox = document.createElement("input");
-							checkbox.type = "checkbox";
-							checkbox.checked = sheet.selected;
-							checkbox.disabled = sheet.status !== "transactions";
-							checkbox.addEventListener("change", () => {
-								if (checkbox.checked) sheetSelection[index].push(sheet.name);
-								else sheetSelection[index] = sheetSelection[index].filter((name) => name !== sheet.name);
-								document.getElementById("confirm-btn").disabled = true;
-								document.getElementById("refresh-preview").hidden = false;
-							});
-							label.append(checkbox, document.createTextNode(` ${sheet.name} · ${sheet.status} · ${sheet.transaction_count} rows`));
-							content.append(label);
-							if (sheet.selected) showReconciliation(sheet.reconciliation, sheet.name);
-							if (sheet.status === "no valid transactions" && sheet.warnings?.length) {
-								const warning = document.createElement("p");
-								warning.className = "preview-warning";
-								warning.textContent = `${sheet.name}: ${sheet.candidate_count - sheet.transaction_count} invalid transaction rows excluded.`;
-								content.append(warning);
-							}
-						}
-					}
-				}
-				if (data.warnings.length) {
-					const heading = document.createElement("h3");
-					heading.textContent = "Parser warnings";
-					content.append(heading);
-					for (const warning of data.warnings) {
-						const item = document.createElement("p");
-						item.className = "preview-warning";
-						item.textContent = `• ${warning}`;
-						content.append(item);
-					}
-				}
-				const heading = document.createElement("h3");
-				heading.textContent = "Transaction sample";
-				content.append(heading);
-				const wrap = document.createElement("div");
-				wrap.className = "preview-table-wrap";
-				const table = document.createElement("table");
-				table.className = "preview-table";
-				const head = table.createTHead().insertRow();
-				for (const label of ["Date", "Description", "Amount", "Type", "Source"]) {
-					const th = document.createElement("th");
-					th.textContent = label;
-					head.append(th);
-				}
-				const body = table.createTBody();
-				for (const row of data.sample) {
-					const tr = body.insertRow();
-					const position = row.end_row === row.row ? `${row.row}` : `${row.row}–${row.end_row}`;
-					for (const value of [row.date, row.description, money(row.amount), row.type, `${row.source_file}${row.sheet ? ` / ${row.sheet}` : ""} · row ${position}`]) {
-						tr.insertCell().textContent = value;
-					}
-				}
-				wrap.append(table);
-				content.append(wrap);
-			}
-			async function previewFiles() {
-				if (!selectedFiles.length) return;
-				const btn = document.getElementById("analyze-btn");
-				const progress = document.getElementById("progress");
-				const errorBox = document.getElementById("error-box");
-				btn.disabled = true;
-				document.getElementById("refresh-preview").disabled = true;
-				document.getElementById("confirm-btn").disabled = true;
-				progress.style.display = "block";
-				errorBox.style.display = "none";
-				try {
-					const form = new FormData();
-					selectedFiles.forEach((file) => form.append("files", file));
-					appendDateFilters(form);
-					const response = await fetch("/preview", { method: "POST", body: form });
-					const data = await response.json();
-					if (!response.ok) throw new Error([data.error || "Could not preview these files.", ...(data.warnings || [])].join(" "));
-					renderPreview(data);
-					document.getElementById("selection-panel").hidden = true;
-					document.getElementById("preview-panel").hidden = false;
-				} catch (err) {
-					errorBox.style.display = "block";
-					errorBox.textContent = "⚠ " + err.message;
-				} finally {
-					progress.style.display = "none";
-					btn.disabled = false;
-					document.getElementById("refresh-preview").disabled = false;
-				}
-			}
-			async function submitFiles() {
-				if (!selectedFiles.length) return;
-				const btn = document.getElementById("confirm-btn");
-				const progress = document.getElementById("progress");
-				const errorBox = document.getElementById("error-box");
-				btn.disabled = true;
-				btn.style.display = "none";
-				progress.style.display = "block";
-				errorBox.style.display = "none";
-				const steps = ["step-1", "step-2", "step-3", "step-4"];
-				let si = 0;
-				setStep(steps[0], "active");
-				const timer = setInterval(() => {
-					if (si < steps.length - 1) {
-						setStep(steps[si], "done");
-						si++;
-						setStep(steps[si], "active");
-					}
-				}, 900);
-				const form = new FormData();
-				selectedFiles.forEach((f) => form.append("files", f));
-				appendDateFilters(form);
-				try {
-					const res = await fetch("/analyze", {
-						method: "POST",
-						body: form,
-					});
-					clearInterval(timer);
-					steps.forEach((s) => setStep(s, "done"));
-					if (!res.ok) {
-						const err = await res.json();
-						throw new Error(err.error || "Unknown error");
-					}
-					const data = await res.json();
-					await new Promise((r) => setTimeout(r, 400));
-					window.location.href = data.report_url;
-				} catch (err) {
-					clearInterval(timer);
-					progress.style.display = "none";
-					btn.disabled = false;
-					btn.style.display = "block";
-					errorBox.style.display = "block";
-					errorBox.textContent = "⚠ " + err.message;
-				}
-			}
+            function node(tag, text, className) {
+                const element = document.createElement(tag);
+                if (text !== undefined) element.textContent = text;
+                if (className) element.className = className;
+                return element;
+            }
+            const money = (value) => value == null ? "—" : value.toLocaleString("en-IN", {style: "currency", currency: "INR"});
+            function control(label, handler) {
+                const button = node("button", label, "review-control");
+                button.type = "button";
+                button.addEventListener("click", handler);
+                return button;
+            }
+            function inputField(parent, label, type, value) {
+                const field = node("label", label, "review-field");
+                const input = node("input");
+                input.type = type;
+                input.value = value ?? "";
+                field.append(input);
+                parent.append(field);
+                return input;
+            }
+            function reportError(message) {
+                const box = document.getElementById("error-box");
+                box.textContent = message;
+                box.style.display = message ? "block" : "none";
+            }
+            async function backToFiles() {
+                if (reviewBusy) return;
+                if (activePreview) {
+                    try { await fetch(`/preview/${activePreview.preview_id}`, {method: "DELETE"}); }
+                    catch { reportError("Could not cancel the preview. Try again."); return; }
+                    activePreview = null;
+                }
+                document.getElementById("preview-panel").hidden = true;
+                document.getElementById("selection-panel").hidden = false;
+                reportError("");
+            }
+            function renderMapping(parent, file, table) {
+                const group = node("details", undefined, "review-item");
+                group.open = table.mapping_required;
+                group.append(node("summary", table.mapping_required ? "Confirm column mapping" : "Change column mapping"));
+                const headerLabel = node("label", "Header row ", "review-field");
+                const header = node("select");
+                const options = [...table.header_options];
+                if (!options.some(option => option.row === table.header_row)) options.push({row: table.header_row, values: table.headers});
+                for (const option of options) {
+                    const item = node("option", `Row ${option.row}: ${option.values.join(" | ")}`);
+                    item.value = option.row;
+                    header.append(item);
+                }
+                header.value = table.header_row;
+                headerLabel.append(header);
+                group.append(headerLabel);
+                const fields = node("div", undefined, "review-grid");
+                const selects = {};
+                const labels = {date: "Date", description: "Description", amount: "Signed amount", debit: "Debit", credit: "Credit", direction: "Direction", balance: "Balance", reference: "Reference", account: "Account number", bank: "Bank"};
+                const rebuild = () => {
+                    fields.replaceChildren();
+                    const values = options.find(option => option.row === Number(header.value)).values;
+                    for (const [key, label] of Object.entries(labels)) {
+                        const field = node("label", label, "review-field");
+                        const select = node("select");
+                        const none = node("option", "None"); none.value = ""; select.append(none);
+                        values.forEach((value, index) => {
+                            const option = node("option", `${index + 1}. ${value || "(blank)"}`);
+                            option.value = index;
+                            select.append(option);
+                        });
+                        select.value = Number(header.value) === table.header_row ? (table.mapping[key] ?? "") : "";
+                        selects[key] = select;
+                        field.append(select); fields.append(field);
+                    }
+                };
+                header.addEventListener("change", rebuild); rebuild();
+                group.append(fields, control("Apply mapping", () => {
+                    const mapping = Object.fromEntries(Object.entries(selects).filter(([, select]) => select.value !== "").map(([key, select]) => [key, Number(select.value)]));
+                    updateReview({action: "mapping", file: file.index, table: table.table, header_row: Number(header.value), mapping});
+                }));
+                parent.append(group);
+            }
+            function renderFlagged(parent, file, table, row) {
+                const item = node("div", undefined, "review-item");
+                const position = `File ${file.index + 1} · ${file.name}${table.name ? ` / ${table.name}` : ""} · row ${row.row}${row.end_row !== row.row ? `–${row.end_row}` : ""}`;
+                item.append(node("strong", position), node("p", row.skipped ? "Skipped" : row.corrected ? "Corrected" : row.issues.join(", "), "preview-warning"));
+                if (row.raw.length) item.append(node("p", row.raw.join(" | "), "preview-file"));
+                const fields = node("div", undefined, "review-grid");
+                const date = inputField(fields, "Date", "date", row.date);
+                const description = inputField(fields, "Description", "text", row.description);
+                const amount = inputField(fields, "Signed amount (negative = debit)", "text", row.amount);
+                const balance = "balance" in table.mapping ? inputField(fields, "Running balance (optional)", "text", row.balance) : null;
+                const base = {file: file.index, table: table.table, row: row.row};
+                item.append(fields, control("Save correction", () => updateReview({...base, action: "correct", date: date.value, description: description.value, amount: amount.value, ...(balance ? {balance: balance.value} : {})})));
+                if (!row.skipped) item.append(control("Skip row", () => updateReview({...base, action: "skip"})));
+                if (row.corrected || row.skipped) item.append(control("Restore original", () => updateReview({...base, action: "restore"})));
+                parent.append(item);
+            }
+            function renderPreview(data) {
+                activePreview = data;
+                document.getElementById("confirm-btn").disabled = !data.can_confirm;
+                document.getElementById("refresh-preview").hidden = true;
+                const content = document.getElementById("preview-content");
+                content.replaceChildren();
+                const period = data.date_range.length ? ` · ${data.date_range[0]} to ${data.date_range[1]}` : "";
+                content.append(node("h2", "Review transactions"), node("p", data.review_required ?
+                    `${data.transaction_count} valid transactions${period} · Resolve the review items to confirm totals.` :
+                    data.can_confirm ? `${data.transaction_count} transactions${period} · Credits ${money(data.credit_total)} · Debits ${money(data.debit_total)}` :
+                    "No transactions are included. Change the date filter, sheet selection or files.", "preview-summary"));
+                const counts = data.counts;
+                content.append(node("p", `${counts.candidates} candidates = ${counts.imported} imported + ${counts.corrected} corrected + ${counts.skipped} skipped + ${counts.unresolved} unresolved. ${counts.imported + counts.corrected} valid − ${counts.duplicates} duplicate rows − ${counts.filtered} date-filtered = ${counts.final} included.`, "preview-file"));
+                const dates = node("div", undefined, "review-grid");
+                const from = inputField(dates, "From date", "date", data.date_from);
+                const to = inputField(dates, "To date", "date", data.date_to);
+                dates.append(control("Apply date filter", () => updateReview({action: "dates", date_from: from.value, date_to: to.value})));
+                content.append(dates);
+                for (const file of data.files) {
+                    const card = node("div", undefined, "review-item");
+                    card.append(node("h3", `File ${file.index + 1} · ${file.name} · ${file.transaction_count} of ${file.candidate_count} candidate rows`));
+                    card.append(control("Remove file", () => updateReview({action: "remove", file: file.index})));
+                    if (file.error) {
+                        card.append(node("p", file.error, "preview-warning"));
+                        const replacement = node("input"); replacement.type = "file"; replacement.accept = ".csv,.xls,.xlsx";
+                        card.append(replacement, control("Replace file", () => {
+                            if (replacement.files.length) replaceFile(file.index, replacement.files[0]);
+                        }));
+                    }
+                    for (const table of file.tables) {
+                        const block = node("div", undefined, "review-item");
+                        if (table.name !== null) {
+                            const label = node("label", undefined, "preview-file");
+                            const checkbox = node("input"); checkbox.type = "checkbox"; checkbox.checked = table.selected;
+                            checkbox.disabled = table.header_row === null;
+                            checkbox.addEventListener("change", () => updateReview({action: "select", file: file.index, table: table.table, selected: checkbox.checked}));
+                            label.append(checkbox, document.createTextNode(` ${table.name} · ${table.status} · ${table.transaction_count} rows`));
+                            block.append(label);
+                        }
+                        if (table.selected && table.header_row !== null) {
+                            const fields = Object.entries(table.detected_columns).filter(([, value]) => value).map(([key, value]) => `${key}: ${value}`).join(" · ");
+                            if (fields) block.append(node("p", fields, "preview-file"));
+                            renderMapping(block, file, table);
+                            const check = table.reconciliation;
+                            if (check?.status && check.status !== "unavailable") block.append(node("p", `Full statement balance: ${check.status} · ${check.matching_transitions} of ${check.checked_transitions} matched · Opening ${money(check.opening_balance)} · Movement ${money(check.movement)} · Closing ${money(check.closing_balance)} · Difference ${money(check.difference)}`, "preview-file"));
+                            if (table.footer?.start_row) block.append(node("p", `Non-transaction footer excluded · ${table.name === null ? "lines" : "rows"} ${table.footer.start_row}–${table.footer.end_row} (notes and summaries)`, "preview-file"));
+                            for (const row of table.flagged) renderFlagged(block, file, table, row);
+                        }
+                        card.append(block);
+                    }
+                    content.append(card);
+                }
+                for (const group of data.overlaps) {
+                    const block = node("div", undefined, "review-item");
+                    block.append(node("h3", group.decision === null ? "Possible overlapping transactions" : "Overlap decision saved"), node("p", "Mark only the copies you want to exclude. Leave all unchecked to keep genuine repeats.", "preview-file"));
+                    const choices = [];
+                    for (const row of group.rows) {
+                        const label = node("label", undefined, "preview-file"); label.style.display = "block";
+                        const option = node("input"); option.type = "checkbox"; option.checked = group.decision?.includes(row.id) ?? false;
+                        label.append(option, document.createTextNode(` File ${row.file_index + 1} · ${row.source_file}${row.sheet ? ` / ${row.sheet}` : ""} · row ${row.row} · ${row.date} · ${row.description} · ${money(row.amount)}${row.reference ? ` · ref ${row.reference}` : ""}`));
+                        choices.push([row.id, option]); block.append(label);
+                    }
+                    block.append(control("Save overlap decision", () => updateReview({action: "overlap", group: group.id, remove: choices.filter(([, option]) => option.checked).map(([id]) => id)})));
+                    content.append(block);
+                }
+                if (data.duplicate_rows.length) {
+                    const block = node("details", undefined, "review-item");
+                    block.append(node("summary", `Excluded copies (${data.duplicate_rows.length})`));
+                    for (const row of data.duplicate_rows) block.append(node("p", `File ${row.file_index + 1} · ${row.source_file}${row.sheet ? ` / ${row.sheet}` : ""} · row ${row.row} · ${row.description} · ${money(row.amount)}`, "preview-file"));
+                    content.append(block);
+                }
+                if (data.warnings.length) {
+                    const block = node("details", undefined, "review-item");
+                    block.append(node("summary", `Parser warnings (${data.warnings.length})`));
+                    for (const warning of data.warnings) block.append(node("p", warning, "preview-warning"));
+                    content.append(block);
+                }
+                content.append(node("h3", "Transaction sample"));
+                const wrap = node("div", undefined, "preview-table-wrap");
+                const table = node("table", undefined, "preview-table");
+                const head = table.createTHead().insertRow();
+                for (const label of ["Date", "Description", "Amount", "Type", "Source"]) head.append(node("th", label));
+                const body = table.createTBody();
+                for (const row of data.sample) {
+                    const tr = body.insertRow();
+                    for (const value of [row.date, row.description, money(row.amount), row.type, `File ${row.file_index + 1} · ${row.source_file}${row.sheet ? ` / ${row.sheet}` : ""} · row ${row.row}`]) tr.insertCell().textContent = value;
+                }
+                wrap.append(table); content.append(wrap);
+            }
+            async function reviewRequest(url, options) {
+                if (reviewBusy) return;
+                reviewBusy = true;
+                const panel = document.getElementById("preview-panel");
+                panel.inert = true;
+                reportError("");
+                try {
+                    const response = await fetch(url, options);
+                    const data = await response.json();
+                    if (!response.ok) {
+                        if (response.status === 409) document.getElementById("refresh-preview").hidden = false;
+                        if (response.status === 410) document.getElementById("confirm-btn").disabled = true;
+                        throw new Error(data.error);
+                    }
+                    renderPreview(data);
+                } catch (error) { reportError(error.message); }
+                finally { reviewBusy = false; panel.inert = false; }
+            }
+            function updateReview(action) {
+                return reviewRequest(`/preview/${activePreview.preview_id}`, {method: "POST", headers: {"Content-Type": "application/json"}, body: JSON.stringify({...action, revision: activePreview.revision})});
+            }
+            function replaceFile(index, file) {
+                const form = new FormData(); form.append("file", file); form.append("revision", activePreview.revision);
+                return reviewRequest(`/preview/${activePreview.preview_id}/files/${index}`, {method: "POST", body: form});
+            }
+            function reloadPreview() { return reviewRequest(`/preview/${activePreview.preview_id}`, {method: "GET"}); }
+            async function previewFiles() {
+                if (!selectedFiles.length || reviewBusy) return;
+                reviewBusy = true;
+                const btn = document.getElementById("analyze-btn");
+                const progress = document.getElementById("progress");
+                btn.disabled = true; progress.style.display = "block"; reportError("");
+                try {
+                    const form = new FormData(); selectedFiles.forEach(file => form.append("files", file)); appendDateFilters(form);
+                    const response = await fetch("/preview", {method: "POST", body: form});
+                    const data = await response.json();
+                    if (!data.preview_id) throw new Error(data.error || "Could not preview statements.");
+                    renderPreview(data);
+                    document.getElementById("selection-panel").hidden = true;
+                    document.getElementById("preview-panel").hidden = false;
+                } catch (error) { reportError(error.message); }
+                finally { btn.disabled = false; progress.style.display = "none"; reviewBusy = false; }
+            }
+            async function submitFiles() {
+                if (!activePreview?.can_confirm || reviewBusy) return;
+                reviewBusy = true;
+                const panel = document.getElementById("preview-panel"); panel.inert = true;
+                const progress = document.getElementById("progress"); progress.style.display = "block";
+                reportError("");
+                try {
+                    const form = new FormData(); form.append("preview_id", activePreview.preview_id); form.append("revision", activePreview.revision);
+                    const response = await fetch("/analyze", {method: "POST", body: form});
+                    const data = await response.json();
+                    if (!response.ok) {
+                        if (response.status === 409) document.getElementById("refresh-preview").hidden = false;
+                        if (response.status === 410) document.getElementById("confirm-btn").disabled = true;
+                        throw new Error(data.error);
+                    }
+                    activePreview = null;
+                    window.location.href = data.report_url;
+                } catch (error) { reportError(error.message); }
+                finally { reviewBusy = false; panel.inert = false; progress.style.display = "none"; }
+            }
 			function setStep(id, state) {
 				const el = document.getElementById(id);
 				el.classList.remove("active", "done");

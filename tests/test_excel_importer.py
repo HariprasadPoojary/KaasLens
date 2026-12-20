@@ -71,6 +71,7 @@ def test_select_sheets(workbook):
     assert result.row_count == 2
     assert result.df["amount"].sum() == pytest.approx(58750.10)
     assert not result.warnings
+    assert result.sheets[1]["footer"] == {"start_row": 6, "end_row": 7}
     with pytest.raises(ValueError, match="unknown or non-transaction"):
         parse_statement(str(workbook), ["Summary"])
 

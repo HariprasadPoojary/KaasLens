@@ -378,6 +378,21 @@
 			</div>
 		</div>
 
+        {% if result.import_review %}
+        <div class="warning">
+            <strong>Import review</strong>
+            {% set counts = result.import_review.counts %}
+            <p>{{ counts.candidates }} candidates · {{ counts.imported }} imported · {{ counts.corrected }} corrected · {{ counts.skipped }} skipped · {{ counts.duplicates }} duplicates · {{ counts.filtered }} date-filtered · {{ counts.final }} included</p>
+            {% if result.import_review.skipped %}
+            <p>Explicitly skipped transactions</p>
+            <ul>{% for item in result.import_review.skipped %}<li>{{ item }}</li>{% endfor %}</ul>
+            {% endif %}
+            {% if result.import_review.footers %}
+            <p>Non-transaction footers excluded</p>
+            <ul>{% for item in result.import_review.footers %}<li>{{ item }}</li>{% endfor %}</ul>
+            {% endif %}
+        </div>
+        {% endif %}
 		{% if result.warnings %}
 		<div class="warning">
 			⚠️ <strong>Parser notes:</strong>
