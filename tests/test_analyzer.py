@@ -141,7 +141,7 @@ class TestIncomeExpenses:
         result = analyze(df)
         assert result.net_savings < 0
 
-    def test_zero_income_savings_rate_is_zero(self):
+    def test_zero_income_savings_rate_is_unavailable(self):
         df = pd.DataFrame(
             {
                 "date": pd.to_datetime(["2024-01-05"]),
@@ -152,7 +152,7 @@ class TestIncomeExpenses:
             }
         )
         result = analyze(df)
-        assert result.savings_rate == 0.0
+        assert result.savings_rate is None
 
 
 # ── Monthly summaries ─────────────────────────────────────────────────────────
@@ -357,3 +357,47 @@ class TestEdgeCases:
         assert result.date_from
         assert result.date_to
         assert result.total_months > 0
+
+
+def test_phase5_transfer_only_month_and_refunds_exceed_purchases():
+    frame = pd.DataFrame({
+        "date": pd.to_datetime(["2024-01-01", "2024-01-02", "2024-02-01", "2024-03-01"]),
+        "description": ["Move out", "Move in", "Zomato purchase", "Zomato reversal"],
+        "amount": [-10000, 10000, -2000, 2500],
+        "type": ["debit", "credit", "debit", "credit"],
+        "category": ["Other", "Other Income", "Dining", "Other Income"],
+        "treatment": ["transfer", "transfer", "purchase", "refund"],
+        "account_id": ["hdfc", "sbi", "hdfc", "hdfc"],
+        "account": ["Main", "Savings", "Main", "Main"],
+        "refund_category": ["", "", "", "Dining"],
+    })
+    result = analyze(frame)
+    assert (result.cash_in, result.cash_out, result.net_cash_flow) == (12500, 12000, 500)
+    assert (result.total_income, result.gross_expenses, result.refunds, result.total_expenses, result.net_savings) == (
+        0, 2000, 2500, -500, 500
+    )
+    jan, feb, mar = result.monthly
+    assert (jan.income, jan.expenses, jan.net, jan.cash_in, jan.cash_out) == (0, 0, 0, 10000, 10000)
+    assert jan.savings_rate is None
+    assert feb.expenses == 2000 and mar.expenses == -2500
+    assert len(result.by_category) == 1
+    assert (result.by_category[0].gross_expenses, result.by_category[0].refunds, result.by_category[0].total) == (
+        2000, 2500, -500
+    )
+    assert result.daily_expenses == {"2024-02-01": 2000, "2024-03-01": -2500}
+    assert len(result.transactions) == 4
+
+
+def test_phase5_repeated_reference_is_uncertain_across_posting_dates():
+    from app.financial_treatment import transfer_groups
+
+    frame = pd.DataFrame({
+        "date": pd.to_datetime(["2024-01-01", "2024-01-02", "2024-01-03", "2024-05-01", "2024-05-02"]),
+        "description": ["out", "in", "in", "out", "in"],
+        "amount": [-100, 100, 100, -100, 100],
+        "reference": ["123456789012"] * 5,
+        "account_id": ["a", "b", "c", "a", "b"],
+    })
+    assert transfer_groups(frame) == [([0, 1, 2], False), ([3, 4], True)]
+    frame["account_id"] = ""
+    assert transfer_groups(frame) == []

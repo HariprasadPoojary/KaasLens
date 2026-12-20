@@ -135,6 +135,8 @@ class TestReportContent:
             50.0,
             "credit",
             "Other Income",
+            "Unassigned",
+            "income",
         ]
         out = str(tmp_path / "r.html")
         generate_report(analysis_result, out)

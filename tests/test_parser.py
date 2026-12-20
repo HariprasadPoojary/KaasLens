@@ -362,10 +362,14 @@ def test_signed_amount_and_accounting_formats(tmp_path):
     ]
     assert result.df["amount"].tolist() == [100000.25, -1250.15, 50.05, -20.10, 0.01]
     analysis = analyze(categorize_dataframe(result.df))
-    assert (analysis.total_income, analysis.total_expenses, analysis.net_savings) == (
+    assert (analysis.cash_in, analysis.cash_out, analysis.net_cash_flow) == (
         100050.31,
         1270.25,
         98780.06,
+    )
+    assert (analysis.total_income, analysis.gross_expenses, analysis.refunds,
+            analysis.total_expenses, analysis.net_savings) == (
+        100000.26, 1270.25, 50.05, 1220.20, 98780.06,
     )
 
 
