@@ -100,9 +100,13 @@ uv sync
 
 Upload limits are configured together in `app/const.py`: up to 10 statement files per request, 10 MiB per file, and 50 MiB for the complete request including multipart form data. Change those values in that file to adjust the limits. The upload page displays the current limits. Requests above the total limit and files above the per-file limit are rejected with an error before they are saved for analysis.
 
-Excel imports recognize transaction dates, descriptions, split debit/credit columns or signed amounts (including Dr/Cr indicators), and optional running balances. Excel text dates use day-first ordering unless explicitly year-first. The importer skips metadata, repeated headers and recognizable summary rows. It reports excluded malformed transaction rows and discrepancies between balances and transaction amounts. Excel workbooks must be unencrypted and within 50 sheets, 100,000 rows per sheet, 128 columns, two million cells overall, and 100 MiB expanded ZIP content for XLSX. Open the workbook locally and save an unencrypted standard XLS or XLSX copy if necessary. Formula cells require stored calculated results.
+CSV and Excel imports share the same case-insensitive column aliases. They recognize transaction dates, descriptions, separated debit/credit columns, signed amounts, Dr/Cr indicators and optional running balances. CSV supports comma, semicolon, tab and pipe delimiters and UTF-8 (with or without BOM), UTF-16 with BOM, Windows-1252 and Latin-1. Text dates use day-first ordering for ambiguous numeric dates (for example, 01/02/2024 means 1 February 2024) unless unambiguous statement dates establish a consistent month-first convention. Mixed conventions are flagged for review, explicit year-first dates and common date-time exports also work. Currency strings can include rupees, Indian digit grouping, and accounting parentheses. Monetary values are rounded to paise, cash totals are independent of category names, and the downloaded CSV uses ISO dates and two decimal places.
 
-The native Axis Bank XLS and SBI XLSX layouts have been checked with local samples. Synthetic examples also exercise common layouts associated with other Indian banks. See the [Excel verification record](roadmap.md#excel-verification-record) for the exact evidence and gaps.
+The importer skips metadata, repeated headers and recognizable opening/closing balance and totals rows. The preview lists candidate and imported counts, excluded rows with their source positions, and full-statement balance reconciliation before any date filter. Explicit opening/closing balances are used when present; otherwise the first transaction can establish an inferred opening balance. Discrepancies are shown in the preview and report warnings. For unresolved debit/credit direction, the preview withholds totals and report generation is blocked until the source is corrected or an affected worksheet is deselected and the preview is refreshed.
+
+Excel workbooks must be unencrypted and within 50 sheets, 100,000 rows per sheet, 128 columns, two million cells overall, and 100 MiB expanded ZIP content for XLSX. Open the workbook locally and save an unencrypted standard XLS or XLSX copy if necessary. Formula cells require stored calculated results.
+
+The native Axis Bank CSV and XLS, and SBI XLSX layouts have been checked against local samples. Synthetic examples also exercise common layouts associated with other Indian banks. See the [roadmap verification records](roadmap.md#phase-1b-reliable-csv-imports-and-totals) for the exact evidence and gaps.
 
 ### Command Line Interface
 
@@ -122,11 +126,15 @@ from app.analyzer import analyze
 # Parse a CSV, XLSX or XLS statement
 result = parse_statement("path/to/statement.xlsx")
 
-# Categorize transactions
-df = categorize_dataframe(result.df)
+# Check parser warnings and review requirements before calculating totals.
+for warning in result.warnings:
+    print(warning)
+if result.review_required:
+    raise ValueError("Correct the unresolved transaction direction before analysis.")
 
-# Generate analysis
-analysis = analyze(df)
+# Categorize transactions and generate analysis.
+df = categorize_dataframe(result.df)
+analysis = analyze(df, result.warnings)
 ```
 
 ## 📁 Project Structure
@@ -139,7 +147,8 @@ LedgerLens/
 │   ├── const.py                      # Category rules and configuration
 │   ├── excel_importer.py              # Statement dispatch and Excel parsing
 │   ├── fast_api.py                   # FastAPI web server
-│   ├── parser.py                     # CSV parsing utilities
+│   ├── parser.py                     # CSV dialect detection and parsing
+│   ├── statement_rows.py             # Shared transaction normalization and balances
 │   ├── report_builder.py             # HTML report generation
 │   ├── rules_store.py                # Rules management
 │   └── templates/                    # HTML templates
@@ -188,11 +197,11 @@ Column name aliases are configurable in [app/const.py](app/const.py). Add your c
 ```python
 DATE_ALIASES = ["Date", "Tran Date", "Your Bank Date Column"]
 DESCRIPTION_ALIASES = ["PARTICULARS", "Details", "Your Bank Description Column"]
-DEBIT_ALIASES = ["Debit", "CR", "Debit Amount"]
-CREDIT_ALIASES = ["Credit", "DR", "Credit Amount"]
+DEBIT_ALIASES = ["Debit", "DR", "Debit Amount", "Your Bank Debit Column"]
+CREDIT_ALIASES = ["Credit", "CR", "Credit Amount", "Your Bank Credit Column"]
 ```
 
-Excel has corresponding `EXCEL_*_ALIASES` lists in the same module, plus amount and direction aliases. Workbook header matching is case-insensitive and uses ordinary debit/credit terminology.
+These aliases apply to both CSV and Excel. The additional `AMOUNT_ALIASES`, `DIRECTION_ALIASES`, and `BALANCE_ALIASES` lists define the other supported fields. Debit/credit labels use their ordinary meaning unless running-balance evidence consistently establishes that both columns are reversed.
 
 ## 📊 API Endpoints
 

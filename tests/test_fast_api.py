@@ -485,3 +485,114 @@ def test_cleanup_expired_artifacts_removes_only_old_app_artifacts(client, tmp_pa
     assert recent_session.exists()
     assert recent_report.exists()
     assert unrelated_old_file.exists()
+
+
+@pytest.mark.parametrize("extension", [".csv", ".xls", ".xlsx"])
+def test_full_statement_reconciliation_before_date_filter(client, tmp_path, monkeypatch, extension):
+    rows = [
+        ["Date", "Description", "Debit", "Credit", "Balance"],
+        [None, "Opening Balance", None, None, 10.00],
+        ["01/02/2024", "Salary", None, 60000.25, 60010.25],
+        ["02/02/2024", "Cafe", 1250.15, None, 58760.10],
+        [None, "Closing Balance", None, None, 58760.10],
+    ]
+    if extension == ".csv":
+        import csv
+        from io import StringIO
+
+        output = StringIO()
+        csv.writer(output).writerows(rows)
+        data = output.getvalue().encode()
+    else:
+        workbook = write_workbook(tmp_path / ("ledger" + extension), {"Ledger": rows})
+        data = workbook.read_bytes()
+    files = {"files": ("ledger" + extension, data)}
+    preview = client.post("/preview", files=files, data={"date_from": "2024-02-02"})
+    assert preview.status_code == 200
+    body = preview.json()
+    assert body["transaction_count"] == 1
+    assert not body["review_required"]
+    assert body["credit_total"] == 0 and body["debit_total"] == 1250.15
+    file_info = body["files"][0]
+    assert file_info["candidate_count"] == 2
+    reconciliation = file_info["reconciliation"] if extension == ".csv" else file_info["sheets"][0]["reconciliation"]
+    assert reconciliation["status"] == "reconciled"
+    assert reconciliation["opening_balance"] == 10.00
+    assert reconciliation["movement"] == 58750.10
+    assert reconciliation["closing_balance"] == 58760.10
+    assert reconciliation["difference"] == 0
+    assert reconciliation["checked_transitions"] == 2
+    assert body["sample"][0]["row"] == 4
+    assert body["sample"][0]["source_file"] == "ledger" + extension
+    monkeypatch.setattr(fast_api, "generate_report", generate_report)
+    analyzed = client.post("/analyze", files=files)
+    assert analyzed.status_code == 200
+    report = client.get(analyzed.json()["report_url"])
+    assert "₹60,000.25" in report.text
+    assert "₹1,250.15" in report.text
+    assert "₹58,750.10" in report.text
+    assert 'data-amount="60000.25"' in report.text
+    assert 'data-amount="-1250.15"' in report.text
+    assert 'data-date="2024-02-02"' in report.text
+
+
+def test_preview_requires_direction_review_and_analyze_cannot_bypass_it(client, tmp_path):
+    data = "Date,Description,Amount,Type\n2024-02-01,Salary,60000,CR\n2024-02-02,Cafe,1250,unknown"
+    files = {"files": ("uncertain.csv", data)}
+    preview = client.post("/preview", files=files, data={"date_to": "2024-02-01"})
+    assert preview.status_code == 200
+    body = preview.json()
+    assert body["review_required"]
+    assert body["credit_total"] is None and body["debit_total"] is None
+    assert body["files"][0]["candidate_count"] == 2
+    assert body["files"][0]["issues"][0]["row"] == 3
+    analyzed = client.post("/analyze", files=files, data={"date_to": "2024-02-01"})
+    assert analyzed.status_code == 422
+    assert "requires review" in analyzed.json()["error"]
+    assert analyzed.json()["issues"][0]["row"] == 3
+    assert all(not list((tmp_path / directory).iterdir()) for directory in ("uploads", "sessions", "reports"))
+
+
+def test_all_uncertain_csv_candidates_are_visible_in_preview(client):
+    data = "Date,Description,Amount,Type\n2024-02-02,Cafe,1250,unknown"
+    preview = client.post("/preview", files={"files": ("uncertain.csv", data)})
+    assert preview.status_code == 200
+    body = preview.json()
+    assert body["review_required"] and not body["sample"] and not body["date_range"]
+    assert body["files"][0]["issues"][0]["requires_review"]
+
+
+def test_excel_uncertain_sheet_requires_review_until_deselected(client, tmp_path):
+    workbook = write_workbook(tmp_path / "uncertain.xlsx", {
+        "Valid": [["Date", "Description", "Amount"], ["2024-02-01", "Salary", 60000]],
+        "Uncertain": [["Date", "Description", "Amount", "Type"], ["2024-02-02", "Cafe", 1250, "unknown"]],
+    })
+    files = {"files": (workbook.name, workbook.read_bytes())}
+    preview = client.post("/preview", files=files)
+    assert preview.status_code == 200 and preview.json()["review_required"]
+    assert preview.json()["files"][0]["sheets"][1]["issues"][0]["row"] == 2
+    assert client.post("/analyze", files=files).status_code == 422
+    data = {"sheet_selection": json.dumps({"0": ["Valid"]})}
+    updated = client.post("/preview", files=files, data=data)
+    assert updated.status_code == 200 and not updated.json()["review_required"]
+    assert updated.json()["credit_total"] == 60000
+    assert client.post("/analyze", files=files, data=data).status_code == 200
+
+
+def test_reconciliation_discrepancy_is_reported_before_filter(client):
+    data = "Date,Description,Amount,Balance\n,Opening Balance,,0\n2024-02-01,Salary,60000,60000\n2024-02-02,Cafe,-1250,58000\n,Closing Balance,,58000"
+    files = {"files": ("discrepancy.csv", data)}
+    preview = client.post("/preview", files=files, data={"date_to": "2024-02-01"})
+    assert preview.status_code == 200
+    body = preview.json()
+    assert body["transaction_count"] == 1
+    assert body["files"][0]["reconciliation"]["difference"] == -750
+    assert any("before date filters" in warning for warning in body["warnings"])
+    assert not body["review_required"]
+
+
+def test_preview_returns_candidate_warnings_when_no_valid_dates(client):
+    content = "Date,Description,Amount\ninvalid,Cafe,-1250"
+    preview = client.post("/preview", files={"files": ("invalid.csv", content)})
+    assert preview.status_code == 422
+    assert preview.json()["warnings"] == ["CSV row 2: missing or invalid date; excluded from totals."]

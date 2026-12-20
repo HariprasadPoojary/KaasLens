@@ -671,14 +671,17 @@
 				document.getElementById("error-box").style.display = "none";
 			}
 			function renderPreview(data) {
-				document.getElementById("confirm-btn").disabled = false;
+				document.getElementById("confirm-btn").disabled = data.review_required;
 				document.getElementById("refresh-preview").hidden = true;
 				const content = document.getElementById("preview-content");
 				content.replaceChildren();
 				const summary = document.createElement("p");
 				summary.className = "preview-summary";
 				const money = (value) => value.toLocaleString("en-IN", {style: "currency", currency: "INR"});
-				summary.textContent = `${data.transaction_count} transactions · ${data.date_range[0]} to ${data.date_range[1]} · Credits ${money(data.credit_total)} · Debits ${money(data.debit_total)}`;
+				const period = data.date_range.length ? ` · ${data.date_range[0]} to ${data.date_range[1]}` : "";
+				summary.textContent = data.review_required
+					? `${data.transaction_count} valid transactions${period} · Direction requires review. Correct the source or deselect the affected sheet, then update the preview before generating a report.`
+					: `${data.transaction_count} transactions${period} · Credits ${money(data.credit_total)} · Debits ${money(data.debit_total)}`;
 				content.append(summary);
 				for (const [index, file] of data.files.entries()) {
 					const block = document.createElement("p");
@@ -686,8 +689,20 @@
 					const detected = Object.entries(file.detected_columns)
 						.filter(([, column]) => column)
 						.map(([field, column]) => `${field}: ${column}`).join(" · ");
-					block.textContent = `${file.name} — ${file.transaction_count} parsed rows — columns: ${detected || "none"}`;
+					block.textContent = `${file.name} — ${file.transaction_count} of ${file.candidate_count} candidate rows imported — columns: ${detected || "none"}`;
 					content.append(block);
+					const showReconciliation = (check, name = "") => {
+						if (!check?.status || check.status === "unavailable") return;
+						const detail = document.createElement("p");
+						detail.className = "preview-file";
+						const scope = name ? `${name} — ` : "";
+						detail.textContent = `${scope}Full statement balance: ${check.status} · ${check.matching_transitions} of ${check.checked_transitions} balance changes matched`;
+						if (check.status !== "review required" && check.opening_balance !== null && check.closing_balance !== null) {
+							detail.textContent += ` · Opening ${money(check.opening_balance)} (${check.opening_source}) · Movement ${money(check.movement)} · Closing ${money(check.closing_balance)} (${check.closing_source})`;
+						}
+						content.append(detail);
+					};
+					showReconciliation(file.reconciliation);
 					if (file.sheets?.length) {
 						sheetSelection[index] = file.sheets.filter((sheet) => sheet.selected).map((sheet) => sheet.name);
 						for (const sheet of file.sheets) {
@@ -706,10 +721,11 @@
 							});
 							label.append(checkbox, document.createTextNode(` ${sheet.name} · ${sheet.status} · ${sheet.transaction_count} rows`));
 							content.append(label);
+							if (sheet.selected) showReconciliation(sheet.reconciliation, sheet.name);
 							if (sheet.status === "no valid transactions" && sheet.warnings?.length) {
 								const warning = document.createElement("p");
 								warning.className = "preview-warning";
-								warning.textContent = `${sheet.name}: ${sheet.warnings.length} invalid transaction rows excluded.`;
+								warning.textContent = `${sheet.name}: ${sheet.candidate_count - sheet.transaction_count} invalid transaction rows excluded.`;
 								content.append(warning);
 							}
 						}
@@ -734,7 +750,7 @@
 				const table = document.createElement("table");
 				table.className = "preview-table";
 				const head = table.createTHead().insertRow();
-				for (const label of ["Date", "Description", "Amount", "Type"]) {
+				for (const label of ["Date", "Description", "Amount", "Type", "Source"]) {
 					const th = document.createElement("th");
 					th.textContent = label;
 					head.append(th);
@@ -742,7 +758,8 @@
 				const body = table.createTBody();
 				for (const row of data.sample) {
 					const tr = body.insertRow();
-					for (const value of [row.date, row.description, row.amount.toLocaleString(), row.type]) {
+					const position = row.end_row === row.row ? `${row.row}` : `${row.row}–${row.end_row}`;
+					for (const value of [row.date, row.description, money(row.amount), row.type, `${row.source_file}${row.sheet ? ` / ${row.sheet}` : ""} · row ${position}`]) {
 						tr.insertCell().textContent = value;
 					}
 				}
@@ -765,7 +782,7 @@
 					appendDateFilters(form);
 					const response = await fetch("/preview", { method: "POST", body: form });
 					const data = await response.json();
-					if (!response.ok) throw new Error(data.error || "Could not preview these files.");
+					if (!response.ok) throw new Error([data.error || "Could not preview these files.", ...(data.warnings || [])].join(" "));
 					renderPreview(data);
 					document.getElementById("selection-panel").hidden = true;
 					document.getElementById("preview-panel").hidden = false;

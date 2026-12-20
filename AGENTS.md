@@ -32,11 +32,12 @@ CSV or Excel upload(s)
 ```
 
 - `app/const.py`: column-name aliases and built-in default category rules.
-- `app/parser.py`: detects headers and bank columns, parses dates and amounts, normalizes to `date`, `description`, `amount`, and `type`, and reports non-fatal parsing warnings. `ParseResult` exposes the normalized dataframe as `.df`.
-- `app/excel_importer.py`: validates statement file signatures, detects Excel transaction sheets and headers, normalizes amounts and dates, and retains source sheet and row information. Uses local `openpyxl` and `xlrd` readers and bounded workbook parsing.
+- `app/parser.py`: detects CSV encodings and delimiters, preserves physical record positions, and calls the shared row normalizer. `ParseResult` exposes `.df`, candidate counts, row issues, reconciliation and whether direction requires review.
+- `app/statement_rows.py`: shares header matching, date and amount normalization, candidate accounting, direction checks and balance reconciliation for CSV and Excel. Normalize to `date`, `description`, `amount`, and `type`, retaining source rows. Reconcile full statements before date filtering; unresolved direction blocks report totals.
+- `app/excel_importer.py`: validates statement signatures, reads bounded local `openpyxl` and `xlrd` workbooks, and applies the shared normalizer per sheet. Retains sheet selection, source positions, candidate counts and per-sheet reconciliation.
 - `app/categorizer.py`: compiles rule patterns and assigns a category. Rules are evaluated in order; the first matching rule wins. Unmatched positive amounts become `Other Income`; other unmatched transactions become `Other`. Optional row-index overrides support manual review.
 - `app/rules_store.py`: reads `data/rules.json` when available and otherwise uses `CATEGORY_RULES` from `const.py`; saves or resets rules. The categorizer loads rules for each dataframe categorization so UI edits apply to subsequent analyses without restarting the server.
-- `app/analyzer.py`: transforms the categorized dataframe into an `AnalysisResult` containing totals, monthly/category summaries, merchant lists, daily spending, warnings, and report transactions. Transaction signs determine cash inflows and outflows independently of categories.
+- `app/analyzer.py`: transforms the categorized dataframe into an `AnalysisResult` containing totals, monthly/category summaries, merchant lists, daily spending, warnings, and report transactions. Transaction signs determine cash inflows and outflows independently of categories. Monetary aggregates use integer paise and report values keep two decimal places.
 - `app/report_builder.py`: builds Plotly charts and renders `app/templates/report.html` with Jinja2. Plotly output is HTML and chart template variables must remain marked safe in the template so they render as charts rather than escaped text. Plotly is included inline, so generated reports work offline.
 - `app/fast_api.py`: defines upload, report, review, settings, and rules API routes. It saves a categorized dataframe and parser warnings in a pickle session so review edits can regenerate the report without parsing the CSVs again.
 
@@ -54,7 +55,7 @@ Use plain literal patterns for ordinary merchant names. Use raw regex only when 
 ## Web workflow
 
 - `GET /`: upload page.
-- `POST /preview`: accepts CSV and Excel uploads, shows detected sheets, transactions, totals and warnings.
+- `POST /preview`: accepts CSV and Excel uploads, shows detected sheets, candidate counts, source positions, balance reconciliation, transactions, totals and warnings. Totals are withheld when direction requires review.
 - `POST /analyze`: accepts CSV and Excel uploads and optional `date_from` / `date_to` and `sheet_selection` fields, parses and merges statements, applies filtering and categorization, persists the session, generates a report, and returns a report URL and uncategorized count.
 - `GET /report/{session_id}`: serves the generated report.
 - `GET /review/{session_id}` and `POST /review/{session_id}`: show unmatched transactions and apply category overrides, then regenerate the report.

@@ -1,26 +1,65 @@
-# ── Column name aliases (case-insensitive matching) ────────────────────────────
-DATE_ALIASES = ["Date", "Tran Date"]
-DESCRIPTION_ALIASES = ["PARTICULARS", "Details"]
-DEBIT_ALIASES = ["Debit", "CR"]
-CREDIT_ALIASES = ["Credit", "DR"]
-BALANCE_ALIASES = ["Balance", "BAL"]
-
-# Workbook headers use ordinary debit/credit terminology. The CSV DR/CR aliases
-# above retain their historical Axis mapping until the CSV accuracy phase.
-EXCEL_DATE_ALIASES = DATE_ALIASES + [
-    "Transaction Date", "Txn Date", "Posting Date", "Transaction Dt", "Value Date", "Value Dt",
+# Column aliases shared by CSV and workbook readers (case-insensitive).
+DATE_ALIASES = [
+    "Tran Date",
+    "Transaction Date",
+    "Txn Date",
+    "Transaction Dt",
+    "Posting Date",
+    "Date",
+    "Value Date",
+    "Value Dt",
 ]
-EXCEL_DESCRIPTION_ALIASES = DESCRIPTION_ALIASES + [
-    "Description", "Narration", "Transaction Particulars", "Transaction Remarks", "Remarks",
-    "Transaction Description", "Transaction Description / Particulars", "Name",
+DESCRIPTION_ALIASES = [
+    "PARTICULARS",
+    "Details",
+    "Description",
+    "Narration",
+    "Transaction Particulars",
+    "Transaction Remarks",
+    "Remarks",
+    "Transaction Description",
+    "Transaction Description / Particulars",
+    "Name",
 ]
-EXCEL_DEBIT_ALIASES = ["Debit", "Withdrawal", "Withdrawals", "Withdrawal Amount", "Withdrawal Amt",
-                       "Debit Amount", "Withdrawn Amount", "Dr Amount", "DR"]
-EXCEL_CREDIT_ALIASES = ["Credit", "Deposit", "Deposits", "Deposit Amount", "Deposit Amt",
-                        "Credit Amount", "Amount Deposited", "Cr Amount", "CR"]
-EXCEL_BALANCE_ALIASES = BALANCE_ALIASES + ["Closing Balance", "Running Balance", "Ledger Balance"]
+DEBIT_ALIASES = [
+    "Debit",
+    "Withdrawal",
+    "Withdrawals",
+    "Withdrawal Amount",
+    "Withdrawal Amt",
+    "Debit Amount",
+    "Withdrawn Amount",
+    "Dr Amount",
+    "DR",
+]
+CREDIT_ALIASES = [
+    "Credit",
+    "Deposit",
+    "Deposits",
+    "Deposit Amount",
+    "Deposit Amt",
+    "Credit Amount",
+    "Amount Deposited",
+    "Cr Amount",
+    "CR",
+]
+BALANCE_ALIASES = [
+    "Balance",
+    "BAL",
+    "Closing Balance",
+    "Running Balance",
+    "Ledger Balance",
+]
 AMOUNT_ALIASES = ["Amount", "Transaction Amount", "Txn Amount"]
-DIRECTION_ALIASES = ["Type", "Transaction Type", "Debit/Credit", "Dr/Cr", "Cr/Dr", "Direction", "D/C"]
+DIRECTION_ALIASES = [
+    "Type",
+    "Transaction Type",
+    "Debit/Credit",
+    "Dr/Cr",
+    "Cr/Dr",
+    "Direction",
+    "D/C",
+]
 
 # Upload limits for the web interface, measured in bytes unless noted otherwise.
 MAX_UPLOAD_FILES = 10

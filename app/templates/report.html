@@ -646,7 +646,7 @@
 						data-cat="{{ row.category }}"
 						data-type="{{ row.type }}"
 						data-date="{{ row.date_iso }}"
-						data-amount="{{ row.amount }}"
+						data-amount="{{ '%.2f'|format(row.amount) }}"
 					>
 						<td style="color: var(--muted); white-space: nowrap">
 							{{ row.date }}
@@ -766,7 +766,7 @@
 					if (row.style.display === "none") return;
 					const cells = row.querySelectorAll("td");
 					rows.push([
-						safeText(cells[0].textContent.trim()),
+						row.dataset.date,
 						safeText(cells[1].getAttribute("title") || cells[1].textContent.trim()),
 						row.dataset.amount,
 						safeText(row.dataset.type),

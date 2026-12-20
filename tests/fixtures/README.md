@@ -9,7 +9,7 @@ fixtures were not copied from a real person, bank, account, or statement.
   notation and grouping, plus a bad date and a transaction with no amount.
 - `axis_reversed_columns.csv` models the `CR` / `DR` / `BAL` aliases where the
   `CR` column represents incoming funds and the `DR` column represents outgoing
-  funds. Balance changes make this reversed convention detectable.
+  funds. The fixture originally exposed the historical reversed parser alias mapping; the headers themselves use ordinary CR/DR semantics. Short, descending and balance-free variants exercise the corrected convention.
 - `debit_credit_aliases.csv` covers `Date` / `PARTICULARS`, day-first dates,
   quoted Indian digit grouping, and accounting-style negative amounts.
 

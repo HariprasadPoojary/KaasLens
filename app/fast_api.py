@@ -363,8 +363,7 @@ async def preview_statements(request: Request):
             path.write_bytes(await file.read())
             try:
                 result = parse_statement(str(path), sheet_selection.get(index))
-                if result.sheets:
-                    result.df["source_file"] = Path(file.filename or "").name
+                result.df["source_file"] = Path(file.filename or "").name
                 results.append(result)
             except Exception as exc:
                 filename = file.filename or "uploaded file"
@@ -375,16 +374,37 @@ async def preview_statements(request: Request):
                     },
                 )
 
+        review_required = any(result.review_required for result in results)
+        warnings = [
+            f"{Path(files[index].filename or result.source_file).name}: {warning}" if len(results) > 1 else warning
+            for index, result in enumerate(results) for warning in result.warnings
+        ]
+        files_preview = [
+            {
+                "name": Path(files[index].filename or result.source_file).name,
+                "detected_columns": result.detected_columns,
+                "transaction_count": result.row_count,
+                "candidate_count": result.candidate_count,
+                "issues": result.issues,
+                "review_required": result.review_required,
+                "reconciliation": result.reconciliation,
+                "warnings": result.warnings,
+                "sheets": result.sheets,
+            }
+            for index, result in enumerate(results)
+        ]
         df = results[0].df if len(results) == 1 else merge_statements(results)
         if start_date:
             df = df[df["date"] >= pd.Timestamp(start_date)]
         if end_date:
             df = df[df["date"] <= pd.Timestamp(end_date)]
-        if df.empty:
+        if df.empty and not review_required:
             return JSONResponse(
                 status_code=422,
                 content={
-                    "error": "No transactions remain after parsing and applying the selected date range. Change the dates or choose different files."
+                    "error": "No transactions remain after parsing and applying the selected date range. Change the dates or choose different files.",
+                    "warnings": warnings,
+                    "files": files_preview,
                 },
             )
 
@@ -398,21 +418,16 @@ async def preview_statements(request: Request):
                     "description": str(row["description"]),
                     "amount": float(transaction_amount),
                     "type": str(row["type"]),
-                    **({"sheet": str(row["source_sheet"]), "row": int(row["source_row"])}
-                       if pd.notna(row.get("source_sheet")) else {}),
+                    "row": int(row["source_row"]),
+                    "end_row": int(row["source_end_row"]),
+                    "source_file": str(row["source_file"]),
+                    **({"sheet": str(row["source_sheet"])} if pd.notna(row.get("source_sheet")) else {}),
                 }
             )
-        files_preview = [
-            {
-                "name": Path(files[index].filename or result.source_file).name,
-                "detected_columns": result.detected_columns,
-                "transaction_count": result.row_count,
-                "warnings": result.warnings,
-                "sheets": result.sheets,
-            }
-            for index, result in enumerate(results)
-        ]
-        warnings = [warning for result in results for warning in result.warnings]
+        credit_total = debit_total = None
+        if not review_required:
+            credit_total = sum(round(amount * 100) for amount in df.loc[df["amount"] > 0, "amount"]) / 100
+            debit_total = -sum(round(amount * 100) for amount in df.loc[df["amount"] < 0, "amount"]) / 100
         return JSONResponse(
             content={
                 "files": files_preview,
@@ -420,11 +435,12 @@ async def preview_statements(request: Request):
                 "date_range": [
                     df["date"].min().date().isoformat(),
                     df["date"].max().date().isoformat(),
-                ],
+                ] if not df.empty else [],
                 "warnings": warnings,
                 "sample": sample,
-                "credit_total": round(float(df.loc[df["amount"] > 0, "amount"].sum()), 2),
-                "debit_total": round(float(-df.loc[df["amount"] < 0, "amount"].sum()), 2),
+                "review_required": review_required,
+                "credit_total": credit_total,
+                "debit_total": debit_total,
             }
         )
     finally:
@@ -538,16 +554,27 @@ async def analyze_statements(request: Request):
             dest.write_bytes(await file.read())
             try:
                 result = parse_statement(str(dest), sheet_selection.get(index))
-                if result.sheets:
-                    result.df["source_file"] = Path(file.filename or "").name
+                result.df["source_file"] = Path(file.filename or "").name
             except Exception as e:
                 filename = file.filename or "uploaded file"
                 return JSONResponse(
                     status_code=422,
                     content={"error": f"Could not read {filename} as a valid statement: {e}"},
                 )
+            if result.review_required:
+                return JSONResponse(
+                    status_code=422,
+                    content={
+                        "error": f"Debit or credit direction requires review in {Path(file.filename or '').name}. Correct the source statement or deselect the affected worksheet and preview again.",
+                        "warnings": result.warnings,
+                        "issues": result.issues,
+                    },
+                )
             parse_results.append(result)
-            all_warnings.extend(result.warnings)
+            all_warnings.extend(
+                f"{Path(file.filename or result.source_file).name}: {warning}" if len(files) > 1 else warning
+                for warning in result.warnings
+            )
 
         df = parse_results[0].df if len(parse_results) == 1 else merge_statements(parse_results)
 
@@ -561,7 +588,8 @@ async def analyze_statements(request: Request):
             return JSONResponse(
                 status_code=422,
                 content={
-                    "error": "No transactions remain after parsing and applying the selected date range."
+                    "error": "No transactions remain after parsing and applying the selected date range.",
+                    "warnings": all_warnings,
                 },
             )
 

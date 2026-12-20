@@ -16,7 +16,7 @@ from jinja2 import Environment, select_autoescape
 
 from app.analyzer import AnalysisResult
 
-REPORT_VERSION = "6"
+REPORT_VERSION = "7"
 
 # ── Color palette ─────────────────────────────────────────────────────────────
 

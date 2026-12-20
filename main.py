@@ -50,6 +50,9 @@ if result.warnings:
     for w in result.warnings:
         print(f"   {w}")
 
+if result.review_required:
+    raise SystemExit("Debit or credit direction requires review before analysis.")
+
 df = categorize_dataframe(result.df)
 
 print("\n--- Sample (first 100 rows) ---")
