@@ -372,11 +372,34 @@
 				</p>
 			</div>
 			<div class="report-actions">
+				{% if session_id %}<a class="report-action" href="/report/{{ session_id }}/download" download>Download HTML</a>{% endif %}
 				<button class="report-action" type="button" onclick="downloadTransactionsCsv()">Download CSV</button>
 				<button class="report-action" type="button" onclick="downloadPdf()">Download PDF</button>
+				{% if private %}
+				<button class="report-action" type="button" id="end-private" onclick="endPrivateSession()">End private session</button>
+				{% else %}
 				<a class="report-action" href="/">Back to Home</a>
+				{% endif %}
 			</div>
 		</div>
+		{% if private %}
+		<div class="warning">Private analysis · expires after 15 minutes of inactivity or when the server stops. End the session when finished. Downloaded copies remain wherever you save them.</div>
+		<script>
+			window.addEventListener("pageshow", event => { if (event.persisted) window.location.reload(); });
+			async function endPrivateSession() {
+				const button = document.getElementById("end-private");
+				button.disabled = true;
+				try {
+					const response = await fetch({{ ('/api/sessions/' ~ session_id)|tojson }}, {method: "DELETE"});
+					if (!response.ok && response.status !== 404) throw new Error();
+					window.location.replace("/");
+				} catch {
+					button.disabled = false;
+					window.alert("Could not end the private session. Try again.");
+				}
+			}
+		</script>
+		{% endif %}
 
         {% if result.import_review %}
         <div class="warning">
@@ -753,8 +776,7 @@
 					}
 					await new Promise((resolve) => requestAnimationFrame(() => requestAnimationFrame(resolve)));
 					window.print();
-				} catch (error) {
-					console.error("Could not prepare report charts for PDF export", error);
+				} catch {
 					alert("The PDF could not be prepared. Please try again.");
 				} finally {
 					images.forEach((image) => image.remove());

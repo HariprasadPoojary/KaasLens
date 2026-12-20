@@ -15,11 +15,13 @@ Routes:
 
 import asyncio
 import json
+import os
 import pickle
 import re
 import time
 import uuid
 from contextlib import asynccontextmanager
+from dataclasses import dataclass, field
 from datetime import date, datetime
 from html import escape
 from pathlib import Path
@@ -27,19 +29,20 @@ from typing import AsyncIterator
 
 import pandas as pd
 from fastapi import FastAPI, Request
-from fastapi.responses import FileResponse, HTMLResponse, JSONResponse
-from starlette.datastructures import UploadFile
+from fastapi.responses import HTMLResponse, JSONResponse
+from python_multipart.exceptions import MultipartParseError
+from starlette.datastructures import FormData, UploadFile
 from starlette.exceptions import HTTPException
-from starlette.formparsers import MultiPartException
+from starlette.formparsers import MultiPartException, MultiPartParser
 from starlette.types import ASGIApp, Message, Receive, Scope, Send
 
 from app import const
 from app.analyzer import analyze
 from app.categorizer import categorize_dataframe
-from app.excel_importer import SUPPORTED_EXTENSIONS, parse_statement
+from app.excel_importer import SUPPORTED_EXTENSIONS, parse_statement_content
 from app.parser import merge_statements
-from app.import_review import Preview, expire_previews, get_preview, parse_range, previews, read_file, store_preview
-from app.report_builder import REPORT_VERSION, generate_report
+from app.import_review import MAX_SOURCE_ROWS, Preview, expire_previews, get_preview, parse_range, previews, read_file, store_preview
+from app.report_builder import REPORT_VERSION, generate_report, render_report
 from app.rules_store import (
     get_category_names,
     get_rules_as_dicts,
@@ -60,15 +63,40 @@ for d in (UPLOAD_DIR, REPORT_DIR, SESSION_DIR, DATA_DIR):
     d.mkdir(exist_ok=True)
 
 
+def _valid_retention(value: object) -> bool:
+    return type(value) is int and 1 <= value <= 36500
+
+
+def retention_days() -> int:
+    try:
+        days = json.loads((DATA_DIR / "settings.json").read_text(encoding="utf-8"))["retention_days"]
+        if _valid_retention(days):
+            return days
+    except (OSError, ValueError, KeyError, TypeError):
+        pass
+    return const.ARTIFACT_RETENTION_DAYS
+
+
+def cleanup_interrupted_uploads() -> None:
+    """Remove raw upload copies from older versions, before accepting requests."""
+    if UPLOAD_DIR.is_dir():
+        for path in UPLOAD_DIR.iterdir():
+            if re.fullmatch(r"[0-9a-f]{10}_[0-9]+\.(csv|xls|xlsx)", path.name) and path.is_file() and not path.is_symlink():
+                try:
+                    path.unlink(missing_ok=True)
+                except OSError:
+                    pass
+
+
 def cleanup_expired_artifacts(now: float | None = None) -> None:
     """Remove expired app-generated sessions and reports from their own folders."""
-    cutoff = (time.time() if now is None else now) - const.ARTIFACT_RETENTION_DAYS * 86400
+    cutoff = (time.time() if now is None else now) - retention_days() * 86400
     session_pattern = re.compile(r"(?:[0-9a-f]{10}|[0-9a-f]{32})\.pkl")
     report_pattern = re.compile(r"report_(?:[0-9a-f]{10}|[0-9a-f]{32})\.html")
 
     if SESSION_DIR.is_dir():
         for session_path in SESSION_DIR.iterdir():
-            if not session_pattern.fullmatch(session_path.name) or not session_path.is_file():
+            if not session_pattern.fullmatch(session_path.name) or not session_path.is_file() or session_path.is_symlink():
                 continue
             try:
                 expired = session_path.stat().st_mtime < cutoff
@@ -76,37 +104,68 @@ def cleanup_expired_artifacts(now: float | None = None) -> None:
                 continue
             if expired:
                 session_id = session_path.stem
+                matching_report = REPORT_DIR / f"report_{session_id}.html"
                 try:
+                    if not matching_report.is_symlink():
+                        matching_report.unlink(missing_ok=True)
                     session_path.unlink(missing_ok=True)
                 except OSError:
                     continue
-                matching_report = REPORT_DIR / f"report_{session_id}.html"
-                try:
-                    matching_report.unlink(missing_ok=True)
-                except OSError:
-                    pass
 
     if REPORT_DIR.is_dir():
         for report_path in REPORT_DIR.iterdir():
-            if not report_pattern.fullmatch(report_path.name) or not report_path.is_file():
+            if not report_pattern.fullmatch(report_path.name) or not report_path.is_file() or report_path.is_symlink():
                 continue
             try:
+                # The saved normalized session is authoritative when both files exist.
+                session_id = report_path.stem.removeprefix("report_")
+                if (SESSION_DIR / f"{session_id}.pkl").is_file():
+                    continue
                 if report_path.stat().st_mtime < cutoff:
                     report_path.unlink(missing_ok=True)
             except OSError:
                 continue
 
 
+@dataclass
+class PrivateSession:
+    data: dict
+    html: str
+    touched: float = field(default_factory=time.monotonic)
+
+
+private_sessions: dict[str, PrivateSession] = {}
+
+
+def expire_private_sessions(now: float | None = None) -> None:
+    current = time.monotonic() if now is None else now
+    for identifier, session in list(private_sessions.items()):
+        if current - session.touched >= const.PRIVATE_IDLE_SECONDS:
+            del private_sessions[identifier]
+
+
+def _private_session(session_id: str) -> PrivateSession | None:
+    expire_private_sessions()
+    session = private_sessions.get(session_id)
+    if session is not None:
+        session.touched = time.monotonic()
+    return session
+
+
 @asynccontextmanager
 async def lifespan(_: FastAPI) -> AsyncIterator[None]:
     """Run retention cleanup at startup, outside active request handling."""
     cleanup_expired_artifacts()
+    cleanup_interrupted_uploads()
     previews.clear()
+    private_sessions.clear()
 
     async def cleanup_reviews():
         while True:
             await asyncio.sleep(30)
             expire_previews()
+            expire_private_sessions()
+            cleanup_expired_artifacts()
 
     task = asyncio.create_task(cleanup_reviews())
     try:
@@ -115,6 +174,7 @@ async def lifespan(_: FastAPI) -> AsyncIterator[None]:
         task.cancel()
         await asyncio.gather(task, return_exceptions=True)
         previews.clear()
+        private_sessions.clear()
 
 
 app = FastAPI(title="Ledger Lens", lifespan=lifespan)
@@ -185,14 +245,75 @@ class RequestSizeLimitMiddleware:
 app.add_middleware(RequestSizeLimitMiddleware)
 
 
+@app.middleware("http")
+async def protect_responses(request: Request, call_next):
+    try:
+        response = await call_next(request)
+    except Exception:
+        # Unhandled parser or rendering exceptions may contain financial data.
+        # Return a generic error without forwarding an exception to ASGI logging.
+        if request.url.path.startswith(("/preview", "/analyze", "/report/", "/review/")):
+            response = JSONResponse(status_code=500, content={"error": "Could not process this statement or report. Please try again."})
+        else:
+            raise
+    # Standard reports retain their existing revalidation policy. Other pages,
+    # including private reports, previews, reviews and errors, are never cached.
+    if "cache-control" not in response.headers:
+        response.headers["Cache-Control"] = "no-store"
+    response.headers["Referrer-Policy"] = "no-referrer"
+    return response
+
+
+class MemoryMultipartParser(MultiPartParser):
+    async def parse(self) -> FormData:
+        # RequestSizeLimitMiddleware bounds the entire multipart body before parsing.
+        self.spool_max_size = const.MAX_REQUEST_SIZE_BYTES + 1
+        try:
+            form = await super().parse()
+            # An incomplete part is not included in FormData and must be closed too.
+            returned_files = {value.file for _, value in form.multi_items() if isinstance(value, UploadFile)}
+            if any(file not in returned_files for file in self._files_to_close_on_error):
+                raise MultiPartException("Incomplete multipart upload.")
+            return form
+        except BaseException:
+            for file in self._files_to_close_on_error:
+                file.close()
+            raise
+
+
+async def _upload_form(request: Request, max_files: int) -> FormData:
+    if request.headers.get("content-type", "").split(";", 1)[0].strip().lower() != "multipart/form-data":
+        return await request.form(max_files=max_files)
+    try:
+        return await MemoryMultipartParser(request.headers, request.stream(), max_files=max_files).parse()
+    except MultiPartException as exc:
+        raise HTTPException(status_code=400, detail=exc.message) from None
+    except MultipartParseError:
+        raise HTTPException(status_code=400, detail="Invalid multipart upload.") from None
+
+
+def _mode(value: object) -> str:
+    if value is None:
+        return "standard"
+    if value not in ("standard", "private"):
+        raise ValueError("Choose standard or private analysis mode.")
+    return str(value)
+
+
 # ── Session helpers ───────────────────────────────────────────────────────────
 
 
 def _load_session(session_id: str) -> dict | None:
     if not re.fullmatch(r"[0-9a-f]{10}|[0-9a-f]{32}", session_id):
         return None
+    private = _private_session(session_id)
+    if private is not None:
+        return private.data
+    cleanup_expired_artifacts()
     pkl = SESSION_DIR / f"{session_id}.pkl"
-    if not pkl.exists():
+    if not pkl.is_file() or pkl.is_symlink():
+        return None
+    if pkl.stat().st_mtime < time.time() - retention_days() * 86400:
         return None
     with open(pkl, "rb") as f:
         return pickle.load(f)
@@ -205,6 +326,7 @@ def _save_session(session_id: str, data: dict) -> None:
 
 def _recent_sessions_html(limit: int = 10) -> str:
     """Render links for reports whose session data is still available."""
+    cleanup_expired_artifacts()
     reports: list[tuple[float, str]] = []
     for report_path in REPORT_DIR.glob("report_*.html"):
         session_id = report_path.stem.removeprefix("report_")
@@ -282,7 +404,7 @@ def _sheet_selection(raw: object, file_count: int) -> dict[int, list[str]]:
 async def preview_statements(request: Request):
     """Parse uploads for a preview, removing every temporary file before returning."""
     try:
-        form = await request.form(max_files=const.MAX_UPLOAD_FILES)
+        form = await _upload_form(request, const.MAX_UPLOAD_FILES)
     except MultiPartException:
         return JSONResponse(
             status_code=413,
@@ -341,14 +463,14 @@ async def preview_statements(request: Request):
     try:
         start, end = parse_range(form.get("date_from"), form.get("date_to"))
         selection = _sheet_selection(form.get("sheet_selection"), len(files))
-        preview = Preview([], start, end)
+        preview = Preview([], start, end, mode=_mode(form.get("mode")))
         for index, file in enumerate(files):
             name = (file.filename or "").replace("\\", "/").rsplit("/", 1)[-1]
             parsed = read_file(name, await file.read(), selection.get(index))
             preview.check_size(parsed)
             preview.files.append(parsed)
-        store_preview(preview)
         data, _ = preview.snapshot()
+        store_preview(preview)
         if all(file.error for file in preview.files):
             data["error"] = " ".join(file.error for file in preview.files)
             return JSONResponse(status_code=422, content=data, headers={"Cache-Control": "no-store"})
@@ -403,7 +525,7 @@ async def cancel_preview(identifier: str):
 @app.post("/preview/{identifier}/files/{index}")
 async def replace_preview_file(identifier: str, index: int, request: Request):
     try:
-        form = await request.form(max_files=1)
+        form = await _upload_form(request, 1)
     except (HTTPException, MultiPartException):
         return JSONResponse(status_code=400, content={"error": "Choose one replacement statement."})
     try:
@@ -438,22 +560,34 @@ async def replace_preview_file(identifier: str, index: int, request: Request):
         await form.close()
 
 
-def _generate_analysis(df: pd.DataFrame, warnings: list[str], source_files: list[str], import_review: dict | None = None):
-    session_id = uuid.uuid4().hex[:10]
+def _generate_analysis(df: pd.DataFrame, warnings: list[str], source_files: list[str], import_review: dict | None = None, mode: str = "standard"):
+    session_id = uuid.uuid4().hex if mode == "private" else uuid.uuid4().hex[:10]
     df = categorize_dataframe(df)
     if import_review is not None:
         df.attrs["import_review"] = import_review
-    report_path = REPORT_DIR / f"report_{session_id}.html"
-    try:
-        _save_session(session_id, {"df": df, "warnings": warnings, "source_files": source_files, "import_review": import_review})
-        analysis = analyze(df, warnings)
-        generate_report(analysis, str(report_path), session_id=session_id)
-    except Exception:
-        (SESSION_DIR / f"{session_id}.pkl").unlink(missing_ok=True)
-        report_path.unlink(missing_ok=True)
-        raise
+    data = {"df": df, "warnings": warnings, "source_files": source_files, "import_review": import_review}
+    analysis = analyze(df, warnings)
+    if mode == "private":
+        html = render_report(analysis, session_id=session_id, private=True)
+        private_sessions[session_id] = PrivateSession(data, html)
+    else:
+        report_path = REPORT_DIR / f"report_{session_id}.html"
+        try:
+            _save_session(session_id, data)
+            generate_report(analysis, str(report_path), session_id=session_id)
+        except Exception:
+            (SESSION_DIR / f"{session_id}.pkl").unlink(missing_ok=True)
+            report_path.unlink(missing_ok=True)
+            raise
     other_count = int((df["category"].isin(["Other", "Other Income"])).sum())
-    return {"report_url": f"/report/{session_id}", "other_count": other_count}
+    return {"report_url": f"/report/{session_id}", "other_count": other_count, "mode": mode}
+
+
+def _private_capacity_error(mode: str) -> JSONResponse | None:
+    expire_private_sessions()
+    if mode == "private" and len(private_sessions) >= const.MAX_PRIVATE_SESSIONS:
+        return JSONResponse(status_code=409, content={"error": "Too many active private reports. End one or wait for it to expire."})
+    return None
 
 
 def _confirm_review(identifier: str, revision: object):
@@ -468,12 +602,15 @@ def _confirm_review(identifier: str, revision: object):
     data, df = preview.snapshot()
     if not data["can_confirm"]:
         return JSONResponse(status_code=422, content={"error": "Resolve all review items and include at least one transaction before confirming."})
+    capacity_error = _private_capacity_error(preview.mode)
+    if capacity_error is not None:
+        return capacity_error
     counts = data["counts"]
     warnings = data["warnings"]
     # The confirmation retains the reviewed normalized records and audit summary only.
     df = df.drop(columns=["account_key", "reference", "row_id", "import_source"], errors="ignore")
     try:
-        result = _generate_analysis(df, warnings, [file.name for file in preview.files if not file.removed], {"counts": counts, "skipped": data["skipped"], "footers": data["footers"]})
+        result = _generate_analysis(df, warnings, [file.name for file in preview.files if not file.removed], {"counts": counts, "skipped": data["skipped"], "footers": data["footers"]}, mode=preview.mode)
     except Exception:
         return JSONResponse(status_code=500, content={"error": "Could not generate the report. Your reviewed transactions are still available. Try confirming again."})
     del previews[identifier]
@@ -491,7 +628,7 @@ async def analyze_statements(request: Request):
             return JSONResponse(status_code=400, content={"error": "Send a preview ID and reviewed revision."})
         return _confirm_review(body["preview_id"], body["revision"])
     try:
-        form = await request.form(max_files=const.MAX_UPLOAD_FILES)
+        form = await _upload_form(request, const.MAX_UPLOAD_FILES)
     except MultiPartException:
         return JSONResponse(
             status_code=413,
@@ -518,8 +655,8 @@ async def analyze_statements(request: Request):
     identifier = form.get("preview_id")
     if isinstance(identifier, str):
         try:
-            if form.getlist("files") or any(form.get(key) is not None for key in ("date_from", "date_to", "sheet_selection")):
-                return JSONResponse(status_code=400, content={"error": "Confirm the reviewed revision without additional uploads or filters."})
+            if form.getlist("files") or any(form.get(key) is not None for key in ("date_from", "date_to", "sheet_selection", "mode")):
+                return JSONResponse(status_code=400, content={"error": "Confirm the reviewed revision without additional uploads, filters or mode changes."})
             return _confirm_review(identifier, form.get("revision"))
         finally:
             await form.close()
@@ -578,6 +715,7 @@ async def analyze_statements(request: Request):
         start_date = parse_date_filter(date_from, "Start date")
         end_date = parse_date_filter(date_to, "End date")
         sheet_selection = _sheet_selection(form.get("sheet_selection"), len(files))
+        mode = _mode(form.get("mode"))
     except ValueError as e:
         await form.close()
         return JSONResponse(status_code=400, content={"error": str(e)})
@@ -589,25 +727,23 @@ async def analyze_statements(request: Request):
             content={"error": "Start date must be on or before end date."},
         )
 
-    session_id = uuid.uuid4().hex[:10]
-    saved_paths: list[Path] = []
     parse_results = []
     all_warnings: list[str] = []
 
     try:
         for index, file in enumerate(files):
-            extension = Path(file.filename or "").suffix.lower()
-            dest = UPLOAD_DIR / f"{session_id}_{index}{extension}"
-            saved_paths.append(dest)
-            dest.write_bytes(await file.read())
+            filename = (file.filename or "uploaded file").replace("\\", "/").rsplit("/", 1)[-1]
             try:
-                result = parse_statement(str(dest), sheet_selection.get(index))
-                result.df["source_file"] = Path(file.filename or "").name
-            except Exception as e:
-                filename = file.filename or "uploaded file"
+                result = parse_statement_content(filename, await file.read(), sheet_selection.get(index), MAX_SOURCE_ROWS)
+            except ValueError as exc:
                 return JSONResponse(
                     status_code=422,
-                    content={"error": f"Could not read {filename} as a valid statement: {e}"},
+                    content={"error": f"Could not read {filename} as a valid statement: {exc}"},
+                )
+            except Exception:
+                return JSONResponse(
+                    status_code=422,
+                    content={"error": f"Could not read {filename} as a valid statement. Check the file or use the import preview."},
                 )
             if result.review_required:
                 return JSONResponse(
@@ -653,10 +789,13 @@ async def analyze_statements(request: Request):
             (file.filename or "").replace("\\", "/").rsplit("/", 1)[-1] for file in files
         ]
         df = df.drop(columns=["account_key", "reference", "import_source"], errors="ignore")
-        return JSONResponse(content=_generate_analysis(df, all_warnings, source_files))
+        capacity_error = _private_capacity_error(mode)
+        if capacity_error is not None:
+            return capacity_error
+        return JSONResponse(content=_generate_analysis(df, all_warnings, source_files, mode=mode))
+    except Exception:
+        return JSONResponse(status_code=500, content={"error": "Could not generate the report. Try uploading the statements again."})
     finally:
-        for path in saved_paths:
-            path.unlink(missing_ok=True)
         await form.close()
 
 
@@ -664,35 +803,63 @@ async def analyze_statements(request: Request):
 
 
 @app.get("/report/{session_id}")
-def get_report(session_id: str):
+async def get_report(session_id: str):
+    private = _private_session(session_id)
+    if private is not None:
+        return HTMLResponse(private.html, headers={"Cache-Control": "no-store"})
+    cleanup_expired_artifacts()
     path = REPORT_DIR / f"report_{session_id}.html"
-    if not path.exists():
+    if not re.fullmatch(r"[0-9a-f]{10}|[0-9a-f]{32}", session_id) or not path.is_file() or path.is_symlink():
         return HTMLResponse(
             "<h2 style='font-family:sans-serif;padding:40px'>Report not found.</h2>",
             status_code=404,
         )
 
+    session_path = SESSION_DIR / f"{session_id}.pkl"
+    expiry_path = session_path if session_path.is_file() and not session_path.is_symlink() else path
+    if expiry_path.stat().st_mtime < time.time() - retention_days() * 86400:
+        return HTMLResponse("Report not found.", status_code=404)
+
     report_version_marker = (
         f'<meta name="financial-analyzer-report-version" content="{REPORT_VERSION}"'
     )
-    if report_version_marker not in path.read_text(encoding="utf-8"):
-        data = _load_session(session_id)
-        if isinstance(data, dict) and "df" in data and "warnings" in data:
-            analysis = analyze(data["df"], data["warnings"])
-            generate_report(analysis, str(path), session_id=session_id)
+    try:
+        html = path.read_text(encoding="utf-8")
+        if report_version_marker not in html:
+            data = _load_session(session_id)
+            if isinstance(data, dict) and "df" in data and "warnings" in data:
+                # Updating the template should not extend the retention period.
+                modified = path.stat()
+                generate_report(analyze(data["df"], data["warnings"]), str(path), session_id=session_id)
+                os.utime(path, ns=(modified.st_atime_ns, modified.st_mtime_ns))
+                html = path.read_text(encoding="utf-8")
+        return HTMLResponse(html, headers={"Cache-Control": "no-cache"})
+    except Exception:
+        return HTMLResponse("Could not open this report.", status_code=500)
 
-    return FileResponse(
-        path,
-        media_type="text/html",
-        headers={"Cache-Control": "no-cache"},
-    )
+
+@app.get("/report/{session_id}/download")
+async def download_report(session_id: str):
+    try:
+        data = _load_session(session_id)
+        if data is None:
+            return HTMLResponse("Report not found.", status_code=404)
+        # Export without session-specific controls so the file works independently.
+        html = render_report(analyze(data["df"], data["warnings"]))
+        return HTMLResponse(html, headers={"Content-Disposition": 'attachment; filename="ledgerlens-report.html"', "Cache-Control": "no-store"})
+    except Exception:
+        return HTMLResponse("Could not download this report.", status_code=500)
 
 
 @app.delete("/api/sessions/{session_id}")
-def delete_session(session_id: str):
+async def delete_session(session_id: str):
     if not re.fullmatch(r"[0-9a-f]{10}|[0-9a-f]{32}", session_id):
         return JSONResponse(status_code=400, content={"error": "Invalid session ID."})
 
+    expire_private_sessions()
+    if private_sessions.pop(session_id, None) is not None:
+        return JSONResponse(content={"ok": True})
+    cleanup_expired_artifacts()
     session_path = SESSION_DIR / f"{session_id}.pkl"
     report_path = REPORT_DIR / f"report_{session_id}.html"
     if not session_path.is_file() and not report_path.is_file():
@@ -713,7 +880,7 @@ def delete_session(session_id: str):
 
 
 @app.get("/review/{session_id}", response_class=HTMLResponse)
-def review_page(session_id: str):
+async def review_page(session_id: str):
     data = _load_session(session_id)
     if data is None:
         return HTMLResponse(
@@ -722,6 +889,7 @@ def review_page(session_id: str):
         )
 
     df = data["df"]
+    private = session_id in private_sessions
     other_df = df[df["category"].isin(["Other", "Other Income"])].copy()
 
     if other_df.empty:
@@ -748,7 +916,7 @@ def review_page(session_id: str):
         <tr>
           <td class="mono muted">{date_str}</td>
           <td class="desc" title="{desc}">{desc}</td>
-          <td class="{escape(amt_class, quote=True)} mono">{escape(amt_sign)}₹{abs(row['amount']):,.0f}</td>
+          <td class="{escape(amt_class, quote=True)} mono">{escape(amt_sign)}₹{abs(row['amount']):,.2f}</td>
           <td><span class="cur-cat">{current_category}</span></td>
           <td><select class="cat-select" data-idx="{row_index}">
             <option value="">— keep as {current_category} —</option>
@@ -761,6 +929,8 @@ def review_page(session_id: str):
         .read_text(encoding="utf-8")
         .replace("__SESSION_ID__", json.dumps(session_id))
         .replace("__OTHER_COUNT__", str(len(other_df)))
+        .replace("__REVIEW_MODE__", "private" if private else "standard")
+        .replace("__REMEMBER_CONTROL__", "" if private else '<label><input type="checkbox" id="remember-rules"> Remember changed descriptions as exact, direction-specific rules for future imports</label>')
         .replace("__ROWS__", rows_html)
         .replace("__REPORT_URL__", f"/report/{session_id}")
     )
@@ -768,16 +938,21 @@ def review_page(session_id: str):
 
 @app.post("/review/{session_id}")
 async def apply_review(session_id: str, request: Request):
-    data = _load_session(session_id)
-    if data is None:
-        return JSONResponse(status_code=404, content={"error": "Session not found."})
-
     try:
         body = await request.json()
     except ValueError, UnicodeDecodeError:
         return JSONResponse(status_code=400, content={"error": "Invalid review submission."})
     if not isinstance(body, dict) or not isinstance(body.get("overrides"), dict):
         return JSONResponse(status_code=400, content={"error": "Invalid review submission."})
+    data = _load_session(session_id)
+    if data is None:
+        return JSONResponse(status_code=404, content={"error": "Session not found."})
+    private = private_sessions.get(session_id)
+    remember = body.get("remember", False)
+    if type(remember) is not bool:
+        return JSONResponse(status_code=400, content={"error": "Remember must be true or false."})
+    if private is not None and remember:
+        return JSONResponse(status_code=400, content={"error": "Private reviews cannot save categorization rules. Choose current-analysis corrections only."})
 
     submitted = body["overrides"]
     overrides: dict[int, str] = {}
@@ -798,9 +973,31 @@ async def apply_review(session_id: str, request: Request):
     for idx, cat in overrides.items():
         df.at[idx, "category"] = cat
 
-    _save_session(session_id, {**data, "df": df})
-    analysis = analyze(df, data["warnings"])
-    generate_report(analysis, str(REPORT_DIR / f"report_{session_id}.html"), session_id=session_id)
+    new_rules: dict[tuple[str, str], str] = {}
+    if remember:
+        for idx, category in overrides.items():
+            row = df.loc[idx]
+            pattern = r"re:case:\A" + re.escape(str(row["description"])) + r"\Z"
+            key = (pattern, str(row["type"]))
+            if key in new_rules and new_rules[key] != category:
+                return JSONResponse(status_code=400, content={"error": "Identical descriptions with the same direction have conflicting categories. Save these corrections without remembering rules."})
+            new_rules[key] = category
+
+    try:
+        analysis = analyze(df, data["warnings"])
+        if private is not None:
+            html = render_report(analysis, session_id=session_id, private=True)
+            private_sessions[session_id] = PrivateSession({**data, "df": df}, html)
+        else:
+            generate_report(analysis, str(REPORT_DIR / f"report_{session_id}.html"), session_id=session_id)
+            _save_session(session_id, {**data, "df": df})
+            if new_rules:
+                rules = [{"category": category, "patterns": [pattern], "txn_type": direction}
+                         for (pattern, direction), category in new_rules.items()]
+                # Repeating a submission should not accumulate identical rules.
+                save_rules(rules + [rule for rule in get_rules_as_dicts() if rule not in rules])
+    except Exception:
+        return JSONResponse(status_code=500, content={"error": "Could not save the review. Please try again."})
 
     return JSONResponse(content={"report_url": f"/report/{session_id}"})
 
@@ -811,6 +1008,28 @@ async def apply_review(session_id: str, request: Request):
 @app.get("/settings", response_class=HTMLResponse)
 def settings_page():
     return (TEMPLATES_DIR / "settings.html").read_text(encoding="utf-8")
+
+
+@app.get("/api/settings")
+async def get_settings():
+    return JSONResponse(content={"retention_days": retention_days()})
+
+
+@app.post("/api/settings")
+async def save_settings(request: Request):
+    try:
+        body = await request.json()
+        if not isinstance(body, dict) or set(body) != {"retention_days"} or not _valid_retention(body["retention_days"]):
+            raise ValueError
+    except ValueError:
+        return JSONResponse(status_code=400, content={"error": "Enter a whole number of retention days from 1 to 36500."})
+    try:
+        DATA_DIR.mkdir(exist_ok=True)
+        (DATA_DIR / "settings.json").write_text(json.dumps(body), encoding="utf-8")
+        cleanup_expired_artifacts()
+    except OSError:
+        return JSONResponse(status_code=500, content={"error": "Could not save retention settings."})
+    return JSONResponse(content=body)
 
 
 @app.get("/api/rules")
@@ -838,7 +1057,7 @@ def reset_rules_api():
 
 
 @app.get("/", response_class=HTMLResponse)
-def index():
+async def index():
     """Serve the main HTML page with the file upload form."""
     template = (TEMPLATES_DIR / "index.html").read_text(encoding="utf-8")
     mib = 1024 * 1024

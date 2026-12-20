@@ -29,6 +29,7 @@ def client(tmp_path, monkeypatch):
     monkeypatch.setattr(fast_api, "UPLOAD_DIR", upload_dir)
     monkeypatch.setattr(fast_api, "REPORT_DIR", report_dir)
     monkeypatch.setattr(fast_api, "SESSION_DIR", session_dir)
+    monkeypatch.setattr(fast_api, "DATA_DIR", data_dir)
     monkeypatch.setattr(rules_store, "DATA_DIR", data_dir)
     monkeypatch.setattr(rules_store, "RULES_FILE", data_dir / "rules.json")
 
@@ -628,7 +629,7 @@ def test_import_review_250_candidates_and_rendered_skips(client, tmp_path, monke
     assert preview["debit_total"] == 316.75
     monkeypatch.setattr(fast_api, "generate_report", generate_report)
     # The original upload is unnecessary at confirmation and must never be parsed again.
-    monkeypatch.setattr(fast_api, "parse_statement", lambda *args: pytest.fail("reparsed upload"))
+    monkeypatch.setattr(fast_api, "parse_statement_content", lambda *args: pytest.fail("reparsed upload"))
     monkeypatch.setattr(fast_api, "read_file", lambda *args: pytest.fail("reread upload"))
     result = confirm_import(client, preview)
     assert result.status_code == 200
@@ -875,4 +876,209 @@ def test_excel_invalid_only_sheet_is_not_silently_deselected(client, tmp_path, e
                             date="2024-02-02", description="Cafe", amount="-250")
     assert preview["counts"]["corrected"] == 1
     assert preview["debit_total"] == 250
+    assert confirm_import(client, preview).status_code == 200
+
+
+PRIVACY_CSV = """Date,Description,Debit,Credit,Balance
+01/02/2024,Salary,,60000.25,60000.25
+02/02/2024,XYZ unmatched test (shop).,1250.15,,58750.10
+"""
+
+
+def test_private_and_standard_reports_have_equal_totals_and_explicit_downloads(client, tmp_path, monkeypatch):
+    monkeypatch.setattr(fast_api, "generate_report", generate_report)
+    standard = client.post("/analyze", files={"files": ("standard.csv", PRIVACY_CSV)}).json()
+    private = client.post("/preview", files={"files": ("private.csv", PRIVACY_CSV)}, data={"mode": "private"}).json()
+    assert private["mode"] == "private"
+    assert private["credit_total"] == 60000.25 and private["debit_total"] == 1250.15
+    result = confirm_import(client, private).json()
+    assert result["mode"] == "private"
+    report_id = result["report_url"].rsplit("/", 1)[-1]
+    standard_report = client.get(standard["report_url"])
+    private_report = client.get(result["report_url"])
+    assert private_report.status_code == 200
+    for amount in ("₹60,000.25", "₹1,250.15", "₹58,750.10"):
+        assert amount in standard_report.text and amount in private_report.text
+    assert private_report.headers["cache-control"] == "no-store"
+    assert "End private session" in private_report.text
+    assert report_id not in client.get("/").text
+    assert "standard.csv" in client.get("/").text
+    for url in (standard["report_url"], result["report_url"]):
+        download = client.get(url + "/download")
+        assert download.status_code == 200
+        assert "attachment" in download.headers["content-disposition"]
+        assert download.headers["cache-control"] == "no-store"
+        assert "₹58,750.10" in download.text
+        assert "Download CSV" in download.text and "Download PDF" in download.text
+        assert "End private session" not in download.text
+        assert report_id not in download.text
+    assert len(list((tmp_path / "sessions").iterdir())) == 1
+    assert len(list((tmp_path / "reports").iterdir())) == 1
+    assert list((tmp_path / "uploads").iterdir()) == []
+    assert list((tmp_path / "data").iterdir()) == []
+
+
+def test_private_review_edit_exit_and_expiry_leave_rules_and_standard_intact(client, tmp_path):
+    rules_store.save_rules([{"category": "Dining", "patterns": ["cafe"], "txn_type": "debit"}])
+    rules_path = tmp_path / "data" / "rules.json"
+    existing_rules = rules_path.read_bytes()
+    standard = client.post("/analyze", files={"files": ("saved.csv", PRIVACY_CSV)}).json()
+    saved_id = standard["report_url"].rsplit("/", 1)[-1]
+    response = client.post("/analyze", files={"files": ("private.csv", PRIVACY_CSV)}, data={"mode": "private"})
+    assert response.status_code == 200
+    session_id = response.json()["report_url"].rsplit("/", 1)[-1]
+    url = f"/review/{session_id}"
+    page = client.get(url)
+    assert page.headers["cache-control"] == "no-store"
+    assert 'id="remember-rules"' not in page.text
+    assert client.post(url, json={"overrides": {"1": "Dining"}, "remember": True}).status_code == 400
+    edited = client.post(url, json={"overrides": {"1": "Dining"}})
+    assert edited.status_code == 200 and edited.headers["cache-control"] == "no-store"
+    assert fast_api.private_sessions[session_id].data["df"].at[1, "category"] == "Dining"
+    assert rules_path.read_bytes() == existing_rules
+    assert client.delete(f"/api/sessions/{session_id}").status_code == 200
+    for path in (f"/report/{session_id}", f"/report/{session_id}/download", url):
+        response = client.get(path)
+        assert response.status_code == 404 and response.headers["cache-control"] == "no-store"
+    assert client.post(url, json={"overrides": {"1": "Dining"}}).status_code == 404
+    next_private = client.post("/analyze", files={"files": ("temporary.csv", PRIVACY_CSV)}, data={"mode": "private"}).json()
+    next_id = next_private["report_url"].rsplit("/", 1)[-1]
+    fast_api.private_sessions[next_id].touched -= const.PRIVATE_IDLE_SECONDS + 1
+    assert client.get(next_private["report_url"]).status_code == 404
+    assert client.get(f"/report/{saved_id}").status_code == 200
+    assert rules_path.read_bytes() == existing_rules
+    assert not fast_api.private_sessions
+
+
+def test_standard_remember_rules_matches_exact_description_and_direction(client, tmp_path):
+    rules_store.save_rules([{"category": "Dining", "patterns": ["cafe"], "txn_type": "debit"}])
+    result = client.post("/analyze", files={"files": ("saved.csv", PRIVACY_CSV)}).json()
+    session_id = result["report_url"].rsplit("/", 1)[-1]
+    page = client.get(f"/review/{session_id}")
+    assert 'id="remember-rules"' in page.text
+    assert client.post(f"/review/{session_id}", json={"overrides": {"1": "Dining"}, "remember": True}).status_code == 200
+    from app.categorizer import categorize_transaction
+    description = "XYZ unmatched test (shop)."
+    assert categorize_transaction(description, -1, "debit") == "Dining"
+    assert categorize_transaction(description + " suffix", -1, "debit") == "Other"
+    assert categorize_transaction(description, 1, "credit") == "Other Income"
+    assert categorize_transaction("Cafe", -1, "debit") == "Dining"
+    assert client.delete(f"/api/sessions/{session_id}").status_code == 200
+    assert client.get(result["report_url"]).status_code == 404
+    assert rules_store.RULES_FILE.exists()
+
+
+def test_retention_settings_apply_to_live_reports_and_startup(client, tmp_path):
+    assert client.get("/api/settings").json() == {"retention_days": const.ARTIFACT_RETENTION_DAYS}
+    assert client.post("/api/settings", json={"retention_days": True}).status_code == 400
+    assert client.post("/api/settings", json={"retention_days": 0}).status_code == 400
+    result = client.post("/analyze", files={"files": ("old.csv", VALID_CSV)}).json()
+    identifier = result["report_url"].rsplit("/", 1)[-1]
+    session = tmp_path / "sessions" / f"{identifier}.pkl"
+    report = tmp_path / "reports" / f"report_{identifier}.html"
+    old = fast_api.time.time() - 2 * 86400
+    os.utime(session, (old, old))
+    os.utime(report, (old, old))
+    assert client.get(result["report_url"]).status_code == 200
+    assert client.post("/api/settings", json={"retention_days": 1}).status_code == 200
+    assert not session.exists() and not report.exists()
+    recent = client.post("/analyze", files={"files": ("recent.csv", VALID_CSV)}).json()
+    private = client.post("/analyze", files={"files": ("private.csv", VALID_CSV)}, data={"mode": "private"}).json()
+    preview = client.post("/preview", files={"files": ("draft.csv", VALID_CSV)}, data={"mode": "private"}).json()
+    upload = tmp_path / "uploads" / "1234567890_0.csv"
+    upload.write_text("interrupted upload")
+    unrelated = tmp_path / "uploads" / "my-statement.csv"
+    unrelated.write_text("user file")
+    with TestClient(fast_api.app) as restarted:
+        assert restarted.get("/api/settings").json() == {"retention_days": 1}
+        assert restarted.get(recent["report_url"]).status_code == 200
+        assert restarted.get(private["report_url"]).status_code == 404
+        assert restarted.get(f"/preview/{preview['preview_id']}").status_code == 410
+        assert not upload.exists() and unrelated.exists()
+        recent_id = recent["report_url"].rsplit("/", 1)[-1]
+        recent_session = tmp_path / "sessions" / f"{recent_id}.pkl"
+        os.utime(recent_session, (old, old))
+        assert restarted.get(recent["report_url"]).status_code == 404
+
+
+def test_private_mode_cannot_be_changed_during_confirmation_and_cancel_clears_preview(client, tmp_path):
+    assert client.post("/preview", files={"files": ("test.csv", VALID_CSV)}, data={"mode": "invalid"}).status_code == 400
+    assert client.post("/analyze", files={"files": ("test.csv", VALID_CSV)}, data={"mode": "invalid"}).status_code == 400
+    preview = client.post("/preview", files={"files": ("test.csv", VALID_CSV)}, data={"mode": "private"}).json()
+    assert client.post("/analyze", data={"preview_id": preview["preview_id"], "revision": preview["revision"], "mode": "standard"}).status_code == 400
+    assert client.delete(f"/preview/{preview['preview_id']}").status_code == 200
+    assert client.get(f"/preview/{preview['preview_id']}").status_code == 410
+    assert list((tmp_path / "uploads").iterdir()) == []
+    assert not fast_api.private_sessions
+
+
+@pytest.mark.parametrize("route", ["/preview", "/analyze"])
+@pytest.mark.parametrize("valid", [True, False])
+def test_large_upload_never_rolls_to_disk_even_when_rejected(client, tmp_path, monkeypatch, route, valid):
+    import tempfile
+
+    def fail_rollover(self):
+        pytest.fail("Multipart upload rolled to a disk file")
+
+    monkeypatch.setattr(tempfile.SpooledTemporaryFile, "rollover", fail_rollover)
+    content = VALID_CSV + ((" " * 100_000 + "\n") * 11 if valid else "\n" * 1_100_000)
+    response = client.post(route, files={"files": ("large.csv", content)}, data={"mode": "private"})
+    assert response.status_code == (200 if valid else 422)
+    if valid and route == "/preview":
+        assert client.delete(f"/preview/{response.json()['preview_id']}").status_code == 200
+    if valid and route == "/analyze":
+        identifier = response.json()["report_url"].rsplit("/", 1)[-1]
+        assert client.delete(f"/api/sessions/{identifier}").status_code == 200
+    assert list((tmp_path / "uploads").iterdir()) == []
+    assert list((tmp_path / "sessions").iterdir()) == []
+    assert list((tmp_path / "reports").iterdir()) == []
+
+
+def test_private_capacity_and_idle_access(client, monkeypatch):
+    monkeypatch.setattr(const, "MAX_PRIVATE_SESSIONS", 1)
+    first = client.post("/analyze", files={"files": ("one.csv", VALID_CSV)}, data={"mode": "private"}).json()
+    identifier = first["report_url"].rsplit("/", 1)[-1]
+    session = fast_api.private_sessions[identifier]
+    session.touched -= const.PRIVATE_IDLE_SECONDS / 2
+    before = session.touched
+    assert client.get(first["report_url"]).status_code == 200
+    assert session.touched > before
+    preview = client.post("/preview", files={"files": ("two.csv", VALID_CSV)}, data={"mode": "private"}).json()
+    assert confirm_import(client, preview).status_code == 409
+    assert client.delete(f"/api/sessions/{identifier}").status_code == 200
+    assert confirm_import(client, preview).status_code == 200
+
+
+def test_incomplete_multipart_closes_memory_upload(client, tmp_path, monkeypatch):
+    import starlette.formparsers as formparsers
+    original = formparsers.SpooledTemporaryFile
+    opened = []
+
+    def track_file(*args, **kwargs):
+        file = original(*args, **kwargs)
+        opened.append(file)
+        return file
+
+    monkeypatch.setattr(formparsers, "SpooledTemporaryFile", track_file)
+    body = b'--test\r\nContent-Disposition: form-data; name="files"; filename="test.csv"\r\n\r\n' + b"a" * 1_100_000
+    response = client.post("/preview", content=body, headers={"Content-Type": "multipart/form-data; boundary=test"})
+    assert response.status_code == 400
+    assert opened and all(file.closed and not file._rolled for file in opened)
+    assert list((tmp_path / "uploads").iterdir()) == []
+
+
+def test_failed_private_confirmation_does_not_persist_and_can_retry(client, tmp_path, monkeypatch):
+    preview = client.post("/preview", files={"files": ("private.csv", VALID_CSV)}, data={"mode": "private"}).json()
+    renderer = fast_api.render_report
+
+    def fail_render(*args, **kwargs):
+        raise RuntimeError("synthetic private detail")
+
+    monkeypatch.setattr(fast_api, "render_report", fail_render)
+    response = confirm_import(client, preview)
+    assert response.status_code == 500 and "synthetic private detail" not in response.text
+    assert not fast_api.private_sessions
+    assert list((tmp_path / "reports").iterdir()) == []
+    assert list((tmp_path / "sessions").iterdir()) == []
+    monkeypatch.setattr(fast_api, "render_report", renderer)
     assert confirm_import(client, preview).status_code == 200

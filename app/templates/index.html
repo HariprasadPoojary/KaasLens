@@ -4,10 +4,6 @@
 		<meta charset="UTF-8" />
 		<meta name="viewport" content="width=device-width, initial-scale=1.0" />
 		<title>LedgerLens — Financial Statement Analyzer</title>
-		<link
-			href="https://fonts.googleapis.com/css2?family=Syne:wght@400;600;700;800&family=DM+Mono:wght@400;500&display=swap"
-			rel="stylesheet"
-		/>
 		<style>
 			*,
 			*::before,
@@ -490,7 +486,7 @@
 		<div class="orb orb-1"></div>
 		<div class="orb orb-2"></div>
 		<div class="container">
-			<a href="/settings" class="nav-link">⚙ Categories</a>
+			<a href="/settings" class="nav-link">⚙ Settings</a>
 			<div class="header">
 				<div class="logo-mark">₹</div>
 				<h1>LedgerLens</h1>
@@ -499,6 +495,12 @@
 				</p>
 			</div>
 			<div id="selection-panel">
+			<fieldset class="preview-card" style="margin-bottom: 16px">
+				<legend>Analysis mode</legend>
+				<label style="display: block; margin: 8px 0"><input type="radio" name="mode" value="standard" checked /> <strong>Standard</strong> — save the report and session locally for reopening. Review corrections can optionally become rules for future imports.</label>
+				<label style="display: block; margin: 8px 0"><input type="radio" name="mode" value="private" /> <strong>Private</strong> — keep the analysis and corrections in memory until you end it, after 15 minutes of inactivity, or when the server stops. No recent report or new rules are saved.</label>
+				<p class="upload-limit">Unfinished reviews are temporary in both modes. Downloads are saved wherever you choose. An original PDF password does not protect analysis data or downloaded copies.</p>
+			</fieldset>
 			<div
 				class="dropzone"
 				id="dropzone"
@@ -764,6 +766,7 @@
                 document.getElementById("refresh-preview").hidden = true;
                 const content = document.getElementById("preview-content");
                 content.replaceChildren();
+                content.append(node("p", data.mode === "private" ? "Private analysis · temporary" : "Standard analysis · saved locally", "preview-file"));
                 const period = data.date_range.length ? ` · ${data.date_range[0]} to ${data.date_range[1]}` : "";
                 content.append(node("h2", "Review transactions"), node("p", data.review_required ?
                     `${data.transaction_count} valid transactions${period} · Resolve the review items to confirm totals.` :
@@ -881,6 +884,7 @@
                 btn.disabled = true; progress.style.display = "block"; reportError("");
                 try {
                     const form = new FormData(); selectedFiles.forEach(file => form.append("files", file)); appendDateFilters(form);
+                    form.append("mode", document.querySelector('input[name="mode"]:checked').value);
                     const response = await fetch("/preview", {method: "POST", body: form});
                     const data = await response.json();
                     if (!data.preview_id) throw new Error(data.error || "Could not preview statements.");

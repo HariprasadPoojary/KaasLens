@@ -16,7 +16,7 @@ from jinja2 import Environment, select_autoescape
 
 from app.analyzer import AnalysisResult
 
-REPORT_VERSION = "9"
+REPORT_VERSION = "10"
 
 # ── Color palette ─────────────────────────────────────────────────────────────
 
@@ -225,12 +225,12 @@ def _chart_category_bar(result: AnalysisResult) -> str:
 # ── Main entry point ──────────────────────────────────────────────────────────
 
 
-def generate_report(
+def render_report(
     result: AnalysisResult,
-    output_path: str,
     session_id: str | None = None,
+    private: bool = False,
 ) -> str:
-    """Render the HTML report and write to output_path."""
+    """Render a self-contained report without writing to disk."""
     review_url = f"/review/{session_id}" if session_id else None
     uncategorized_count = sum(
         1
@@ -248,7 +248,7 @@ def generate_report(
         (Path(__file__).parent / "templates" / "report.html").read_text(encoding="utf-8")
     )
 
-    html = template.render(
+    return template.render(
         result=result,
         report_version=REPORT_VERSION,
         plotly_js=get_plotlyjs(),
@@ -260,7 +260,16 @@ def generate_report(
         cat_bar_chart=_chart_category_bar(result),
         review_url=review_url if uncategorized_count > 0 else None,
         uncategorized_count=uncategorized_count,
+        session_id=session_id,
+        private=private,
     )
 
-    Path(output_path).write_text(html, encoding="utf-8")
+
+def generate_report(
+    result: AnalysisResult,
+    output_path: str,
+    session_id: str | None = None,
+) -> str:
+    """Render and save a standard report, including standalone CLI reports."""
+    Path(output_path).write_text(render_report(result, session_id), encoding="utf-8")
     return output_path

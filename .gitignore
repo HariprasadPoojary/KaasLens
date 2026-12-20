@@ -13,3 +13,4 @@ wheels/
 uploads/
 reports/
 sessions/
+data/*.json
