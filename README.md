@@ -9,7 +9,7 @@ An intelligent financial statement analyzer that automatically categorizes bank 
 
 ## ✨ Features
 
-- **Statement Import**: Parse CSV and native Excel (`.xlsx`, `.xls`) bank statements using recognized column headers.
+- **Statement Import**: Parse CSV, native Excel (`.xlsx`, `.xls`) and selectable-text PDF bank statements using recognized column headers.
 - **Smart Categorization**: Automatically categorize transactions using regex-based patterns and rules
 - **Interactive Web Interface**: Upload statements and view categorized reports through a clean web UI
 - **Transaction Review**: Review and reclassify uncategorized transactions in real-time
@@ -88,7 +88,8 @@ uv sync
 
 3. **Upload statements**:
     - Choose Standard (the default) to save the report locally, or Private for a temporary analysis
-    - Upload one or more CSV, XLSX or XLS bank statements, including a mixture of formats
+    - Upload one or more CSV, XLSX, XLS or selectable-text PDF bank statements, including a mixture of formats
+    - Enter a password when a PDF is locked, or retry, replace or remove that file during preview
     - Optionally filter by date range
     - Click "Preview selected statements" to inspect imported rows, totals and any warnings
     - Select the transaction sheets you want, confirm or change column mappings, and correct or explicitly skip flagged rows
@@ -105,7 +106,7 @@ uv sync
 
 Upload limits are configured together in `app/const.py`: up to 10 statement files per request, 10 MiB per file, and 50 MiB for the complete request including multipart form data. Change those values in that file to adjust the limits. The upload page displays the current limits. Requests above the total limit and files above the per-file limit are rejected with an error before they are saved for analysis.
 
-CSV and Excel imports share the same case-insensitive column aliases. They recognize transaction dates, descriptions, separated debit/credit columns, signed amounts, Dr/Cr indicators and optional running balances. CSV supports comma, semicolon, tab and pipe delimiters and UTF-8 (with or without BOM), UTF-16 with BOM, Windows-1252 and Latin-1. Text dates use day-first ordering for ambiguous numeric dates (for example, 01/02/2024 means 1 February 2024) unless unambiguous statement dates establish a consistent month-first convention. Mixed conventions are flagged for review, explicit year-first dates and common date-time exports also work. Currency strings can include rupees, Indian digit grouping, and accounting parentheses. Monetary values are rounded to paise, cash totals are independent of category names, and the downloaded CSV uses ISO dates and two decimal places.
+CSV, Excel and text PDF imports share the same case-insensitive column aliases. They recognize transaction dates, descriptions, separated debit/credit columns, signed amounts, Dr/Cr indicators and optional running balances. CSV supports comma, semicolon, tab and pipe delimiters and UTF-8 (with or without BOM), UTF-16 with BOM, Windows-1252 and Latin-1. Text dates use day-first ordering for ambiguous numeric dates (for example, 01/02/2024 means 1 February 2024) unless unambiguous statement dates establish a consistent month-first convention. Mixed conventions are flagged for review, explicit year-first dates and common date-time exports also work. Currency strings can include rupees, Indian digit grouping, and accounting parentheses. Monetary values are rounded to paise, cash totals are independent of category names, and the downloaded CSV uses ISO dates and two decimal places.
 
 The importer skips metadata, repeated headers and recognizable opening/closing balance and totals rows. The preview lists candidate and imported counts, flagged rows with their file, sheet and physical row positions, and full-statement balance reconciliation before any date filter. It also shows the complete excluded non-transaction footer range for CSV and Excel. A malformed CSV quote warning identifies the affected record and the physical lines it consumed; earlier correctly formatted notes are included in the footer range. Explicit opening/closing balances are used when present; otherwise the first transaction can establish an inferred opening balance. Discrepancies are shown in the preview and report warnings. Correct invalid dates, descriptions, signed amounts or running balances in the review, or explicitly skip the affected rows. The original files are never modified. Unresolved transaction rows, uncertain column mappings and undecided overlaps block confirmation.
 
@@ -115,7 +116,11 @@ Automatic overlap removal requires an explicit bank and full account number, mat
 
 Excel workbooks must be unencrypted and within 50 sheets, 100,000 rows per sheet, 128 columns, two million cells overall, and 100 MiB expanded ZIP content for XLSX. Open the workbook locally and save an unencrypted standard XLS or XLSX copy if necessary. Formula cells require stored calculated results.
 
-The native Axis Bank CSV and XLS, and SBI XLSX layouts have been checked against local samples. Synthetic examples also exercise common layouts associated with other Indian banks. See the [roadmap verification records](roadmap.md#phase-1b-reliable-csv-imports-and-totals) for the exact evidence and gaps.
+PDF statements must contain selectable text in a recognizable transaction table. The importer uses ruled table cells when present, or text coordinates and the shared column aliases for unruled layouts. It preserves multi-line descriptions and page continuations, and displays PDF page and line positions for flagged transactions. PDFs have additional limits of 200 pages, 500,000 extracted characters, 50,000 physical text lines, 128 columns and a 25-second extraction timeout. Scanned pages and unsupported table layouts require another bank export in selectable-text PDF, CSV or Excel format.
+
+Locked PDFs prompt for a password during import review. Encrypted bytes remain in local memory while awaiting retry, then are discarded after extraction or when the review is cleared. The original PDF and a decrypted copy are never saved by the app. Analysis data and downloaded reports are accessible without the original PDF password.
+
+Native Axis Bank CSV, XLS and PDF layouts, and the SBI XLSX layout have been checked against local samples. Synthetic examples also exercise common layouts associated with other Indian banks. See the [roadmap verification records](roadmap.md#phase-1b-reliable-csv-imports-and-totals) and [text PDF verification](roadmap.md#phase-4-text-pdf-imports) for the evidence and gaps.
 
 ### Command Line Interface
 
@@ -132,7 +137,7 @@ from app.excel_importer import parse_statement
 from app.categorizer import categorize_dataframe
 from app.analyzer import analyze
 
-# Parse a CSV, XLSX or XLS statement
+# Parse a CSV, XLSX, XLS or text PDF statement
 result = parse_statement("path/to/statement.xlsx")
 
 # Check parser warnings and review requirements before calculating totals.
@@ -155,6 +160,7 @@ LedgerLens/
 │   ├── categorizer.py                # Transaction categorization
 │   ├── const.py                      # Category rules and configuration
 │   ├── excel_importer.py              # Statement dispatch and Excel parsing
+│   ├── pdf_importer.py                # Local text PDF extraction
 │   ├── fast_api.py                   # FastAPI web server
 │   ├── parser.py                     # CSV dialect detection and parsing
 │   ├── statement_rows.py             # Shared transaction normalization and balances
@@ -216,7 +222,7 @@ DEBIT_ALIASES = ["Debit", "DR", "Debit Amount", "Your Bank Debit Column"]
 CREDIT_ALIASES = ["Credit", "CR", "Credit Amount", "Your Bank Credit Column"]
 ```
 
-These aliases apply to both CSV and Excel. The additional `AMOUNT_ALIASES`, `DIRECTION_ALIASES`, and `BALANCE_ALIASES` lists define the other supported fields. Debit/credit labels use their ordinary meaning unless running-balance evidence consistently establishes that both columns are reversed.
+These aliases apply to CSV, Excel and text PDF imports. The additional `AMOUNT_ALIASES`, `DIRECTION_ALIASES`, and `BALANCE_ALIASES` lists define the other supported fields. Debit/credit labels use their ordinary meaning unless running-balance evidence consistently establishes that both columns are reversed.
 
 ## 📊 API Endpoints
 
@@ -245,6 +251,7 @@ These aliases apply to both CSV and Excel. The additional `AMOUNT_ALIASES`, `DIR
 - **openpyxl** (3.1.5+) - Native XLSX reader
 - **xlrd** (2.0.2+) - Native XLS reader
 - **defusedxml** (0.7.1+) - Excel XML parser protection
+- **pdfplumber** (0.11.11+) - Local text PDF reader with password support
 - **jinja2** (3.1.6+) - Template engine
 - **plotly** (6.5.2+) - Interactive visualizations
 - **aiofiles** (25.1.0+) - Async file I/O
@@ -252,7 +259,7 @@ These aliases apply to both CSV and Excel. The additional `AMOUNT_ALIASES`, `DIR
 
 ## 📝 Example Bank Statements
 
-Invented CSV fixtures are available in `tests/fixtures/`. The workbook tests in `tests/test_excel_importer.py` generate synthetic XLS/XLSX statements in temporary directories. Personal statements can be placed in the locally ignored `uploads/` directory.
+Invented CSV fixtures are available in `tests/fixtures/`. The workbook and PDF tests generate synthetic XLS, XLSX and PDF statements in temporary directories. Personal statements can be placed in the locally ignored `uploads/` directory.
 
 ## 🐛 Troubleshooting
 
@@ -271,7 +278,7 @@ uvicorn app.fast_api:app --reload --host 127.0.0.1 --port 8000
 
 ### Memory Issues with Large Files
 
-If a statement exceeds the configured upload limits, split it into smaller files before uploading or adjust the upload limits in `app/const.py`. Excel workbook structure limits are defined in `app/excel_importer.py`.
+If a statement exceeds the configured upload limits, split it into smaller files before uploading or adjust the upload limits in `app/const.py`. Excel workbook and PDF structure limits are defined in `app/excel_importer.py` and `app/pdf_importer.py`.
 
 ## 📄 License
 

@@ -507,15 +507,15 @@
 				onclick="document.getElementById('file-input').click()"
 			>
 				<span class="drop-icon">📂</span>
-				<div class="drop-title">Drop CSV or Excel statements here</div>
+				<div class="drop-title">Drop CSV, Excel or text PDF statements here</div>
 				<div class="drop-sub">
 					or click to browse &nbsp;·&nbsp;
 					<span>multiple files supported</span>
 				</div>
-				<input type="file" id="file-input" accept=".csv,.xlsx,.xls" multiple />
+				<input type="file" id="file-input" accept=".csv,.xlsx,.xls,.pdf" multiple />
 			</div>
 			<p class="upload-limit">
-				Limits: up to __MAX_UPLOAD_FILES__ CSV or Excel files, __MAX_FILE_SIZE__ per file,
+				Limits: up to __MAX_UPLOAD_FILES__ CSV, Excel or PDF files, __MAX_FILE_SIZE__ per file,
 				and __MAX_REQUEST_SIZE__ total per upload (including form data).
 			</p>
 			<div class="date-range">
@@ -622,11 +622,11 @@
 					addFiles([...e.target.files]),
 				);
 			function addFiles(f) {
-				const supported = (file) => /\.(csv|xlsx|xls)$/i.test(file.name);
+				const supported = (file) => /\.(csv|xlsx|xls|pdf)$/i.test(file.name);
 				const invalid = f.filter((file) => !supported(file));
 				const errorBox = document.getElementById("error-box");
 				errorBox.style.display = invalid.length ? "block" : "none";
-				errorBox.textContent = invalid.length ? "Choose CSV, XLSX or XLS files. Unsupported: " + invalid.map((file) => file.name).join(", ") : "";
+				errorBox.textContent = invalid.length ? "Choose CSV, XLSX, XLS or PDF files. Unsupported: " + invalid.map((file) => file.name).join(", ") : "";
 				selectedFiles.push(...f.filter(supported));
 				renderFileList();
 			}
@@ -710,7 +710,7 @@
                 const options = [...table.header_options];
                 if (!options.some(option => option.row === table.header_row)) options.push({row: table.header_row, values: table.headers});
                 for (const option of options) {
-                    const item = node("option", `Row ${option.row}: ${option.values.join(" | ")}`);
+                    const item = node("option", `${option.location || `Row ${option.row}`}: ${option.values.join(" | ")}`);
                     item.value = option.row;
                     header.append(item);
                 }
@@ -746,7 +746,7 @@
             }
             function renderFlagged(parent, file, table, row) {
                 const item = node("div", undefined, "review-item");
-                const position = `File ${file.index + 1} · ${file.name}${table.name ? ` / ${table.name}` : ""} · row ${row.row}${row.end_row !== row.row ? `–${row.end_row}` : ""}`;
+                const position = `File ${file.index + 1} · ${file.name}${table.name ? ` / ${table.name}` : ""} · ${row.location || `row ${row.row}${row.end_row !== row.row ? `–${row.end_row}` : ""}`}`;
                 item.append(node("strong", position), node("p", row.skipped ? "Skipped" : row.corrected ? "Corrected" : row.issues.join(", "), "preview-warning"));
                 if (row.raw.length) item.append(node("p", row.raw.join(" | "), "preview-file"));
                 const fields = node("div", undefined, "review-grid");
@@ -785,7 +785,22 @@
                     card.append(control("Remove file", () => updateReview({action: "remove", file: file.index})));
                     if (file.error) {
                         card.append(node("p", file.error, "preview-warning"));
-                        const replacement = node("input"); replacement.type = "file"; replacement.accept = ".csv,.xls,.xlsx";
+                        if (file.password_required) {
+                            const passwordBox = node("div", undefined, "review-grid");
+                            const password = inputField(passwordBox, "PDF password", "password", "");
+                            password.autocomplete = "off";
+                            const unlock = () => {
+                                const value = password.value;
+                                password.value = "";
+                                updateReview({action: "unlock", file: file.index, password: value});
+                            };
+                            password.addEventListener("keydown", event => {
+                                if (event.key === "Enter") { event.preventDefault(); unlock(); }
+                            });
+                            passwordBox.append(control("Unlock PDF", unlock));
+                            card.append(passwordBox);
+                        }
+                        const replacement = node("input"); replacement.type = "file"; replacement.accept = ".csv,.xls,.xlsx,.pdf";
                         card.append(replacement, control("Replace file", () => {
                             if (replacement.files.length) replaceFile(file.index, replacement.files[0]);
                         }));
@@ -806,7 +821,7 @@
                             renderMapping(block, file, table);
                             const check = table.reconciliation;
                             if (check?.status && check.status !== "unavailable") block.append(node("p", `Full statement balance: ${check.status} · ${check.matching_transitions} of ${check.checked_transitions} matched · Opening ${money(check.opening_balance)} · Movement ${money(check.movement)} · Closing ${money(check.closing_balance)} · Difference ${money(check.difference)}`, "preview-file"));
-                            if (table.footer?.start_row) block.append(node("p", `Non-transaction footer excluded · ${table.name === null ? "lines" : "rows"} ${table.footer.start_row}–${table.footer.end_row} (notes and summaries)`, "preview-file"));
+                            if (table.footer?.start_row) block.append(node("p", `Non-transaction footer excluded · ${table.footer.location || `${table.name === null ? "lines" : "rows"} ${table.footer.start_row}–${table.footer.end_row}`} (notes and summaries)`, "preview-file"));
                             for (const row of table.flagged) renderFlagged(block, file, table, row);
                         }
                         card.append(block);
@@ -820,7 +835,7 @@
                     for (const row of group.rows) {
                         const label = node("label", undefined, "preview-file"); label.style.display = "block";
                         const option = node("input"); option.type = "checkbox"; option.checked = group.decision?.includes(row.id) ?? false;
-                        label.append(option, document.createTextNode(` File ${row.file_index + 1} · ${row.source_file}${row.sheet ? ` / ${row.sheet}` : ""} · row ${row.row} · ${row.date} · ${row.description} · ${money(row.amount)}${row.reference ? ` · ref ${row.reference}` : ""}`));
+                        label.append(option, document.createTextNode(` File ${row.file_index + 1} · ${row.source_file}${row.sheet ? ` / ${row.sheet}` : ""} · ${row.location || `row ${row.row}`} · ${row.date} · ${row.description} · ${money(row.amount)}${row.reference ? ` · ref ${row.reference}` : ""}`));
                         choices.push([row.id, option]); block.append(label);
                     }
                     block.append(control("Save overlap decision", () => updateReview({action: "overlap", group: group.id, remove: choices.filter(([, option]) => option.checked).map(([id]) => id)})));
@@ -829,7 +844,7 @@
                 if (data.duplicate_rows.length) {
                     const block = node("details", undefined, "review-item");
                     block.append(node("summary", `Excluded copies (${data.duplicate_rows.length})`));
-                    for (const row of data.duplicate_rows) block.append(node("p", `File ${row.file_index + 1} · ${row.source_file}${row.sheet ? ` / ${row.sheet}` : ""} · row ${row.row} · ${row.description} · ${money(row.amount)}`, "preview-file"));
+                    for (const row of data.duplicate_rows) block.append(node("p", `File ${row.file_index + 1} · ${row.source_file}${row.sheet ? ` / ${row.sheet}` : ""} · ${row.location || `row ${row.row}`} · ${row.description} · ${money(row.amount)}`, "preview-file"));
                     content.append(block);
                 }
                 if (data.warnings.length) {
@@ -846,7 +861,7 @@
                 const body = table.createTBody();
                 for (const row of data.sample) {
                     const tr = body.insertRow();
-                    for (const value of [row.date, row.description, money(row.amount), row.type, `File ${row.file_index + 1} · ${row.source_file}${row.sheet ? ` / ${row.sheet}` : ""} · row ${row.row}`]) tr.insertCell().textContent = value;
+                    for (const value of [row.date, row.description, money(row.amount), row.type, `File ${row.file_index + 1} · ${row.source_file}${row.sheet ? ` / ${row.sheet}` : ""} · ${row.location || `row ${row.row}`}`]) tr.insertCell().textContent = value;
                 }
                 wrap.append(table); content.append(wrap);
             }

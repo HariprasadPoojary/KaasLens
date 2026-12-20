@@ -9,8 +9,10 @@ import uuid
 
 import pandas as pd
 
+from app.const import MAX_REQUEST_SIZE_BYTES
 from app.excel_importer import OLE_SIGNATURE, ZIP_SIGNATURE, read_excel_rows
 from app.parser import find_overlaps, read_csv_rows
+from app.pdf_importer import PDFPasswordRequired, read_pdf_rows
 from app.statement_rows import (
     HEADERS,
     NormalizedRows,
@@ -179,6 +181,7 @@ class Table:
                 {
                     "row": row.number,
                     "values": [source_value(value) for value in row.values],
+                    **({"location": row.display_location} if row.location else {}),
                 }
                 for row in self.rows[:30]
                 if len(row.values) >= 2
@@ -211,10 +214,12 @@ class PreviewFile:
     cells: int = 0
     chars: int = 0
     rows: int = 0
+    locked_content: bytes | None = field(default=None, repr=False)
 
 
 def read_file(
-    name: str, content: bytes, selection: list[str] | None = None
+    name: str, content: bytes, selection: list[str] | None = None,
+    password: str | None = None,
 ) -> PreviewFile:
     file = PreviewFile(name)
     extension = Path(name).suffix.lower()
@@ -230,6 +235,10 @@ def read_file(
                     ),
                 )
             ]
+        elif extension == ".pdf":
+            if selection is not None:
+                raise ValueError("PDF statements do not have selectable worksheets.")
+            sources = [(None, read_pdf_rows(content, password))]
         else:
             signature = ZIP_SIGNATURE if extension == ".xlsx" else OLE_SIGNATURE
             if not content.startswith(signature):
@@ -273,8 +282,11 @@ def read_file(
                 )
             for table in file.tables:
                 table.selected = table.name in selection
+    except PDFPasswordRequired as exc:
+        file.error = str(exc)
+        file.locked_content = content
     except ValueError as exc:
-        file.error = f"Could not preview {name}: {exc} Check that it is a supported bank statement CSV or Excel workbook."
+        file.error = f"Could not preview {name}: {exc} Check that it is a supported bank statement CSV, Excel workbook or text PDF."
         file.tables.clear()
         file.cells = file.chars = file.rows = 0
     return file
@@ -297,6 +309,7 @@ def sample_row(row: pd.Series) -> dict:
             else {}
         ),
         **({"reference": str(row["reference"])} if row["reference"] else {}),
+        **({"location": str(row["source_location"])} if pd.notna(row.get("source_location")) else {}),
     }
 
 
@@ -325,6 +338,7 @@ class Preview:
             sum(file.cells for file in files) > MAX_SOURCE_CELLS
             or sum(file.chars for file in files) > MAX_SOURCE_CHARS
             or sum(file.rows for file in files) > MAX_SOURCE_ROWS
+            or sum(len(file.locked_content or b"") for file in files) > MAX_REQUEST_SIZE_BYTES
         ):
             raise ValueError(
                 "The combined statements exceed the in-memory review size limit. Review fewer files at a time."
@@ -367,7 +381,10 @@ class Preview:
                     if table.name is not None:
                         location += f" / {table.name}"
                     unit = "rows" if table.name is not None else "lines"
-                    footers.append(f"{location} · {unit} {parsed.footer['start_row']}–{parsed.footer['end_row']}")
+                    footer_position = parsed.footer.get("location") or (
+                        f"{unit} {parsed.footer['start_row']}–{parsed.footer['end_row']}"
+                    )
+                    footers.append(f"{location} · {footer_position}")
                 counts["candidates"] += parsed.candidate_count
                 for candidate in parsed.candidates:
                     if candidate["skipped"]:
@@ -378,8 +395,12 @@ class Preview:
                         position = str(candidate["row"])
                         if candidate["end_row"] != candidate["row"]:
                             position += f"-{candidate['end_row']}"
+                        position = (
+                            f" · {candidate['location']}" if candidate.get("location")
+                            else f" row {position}"
+                        )
                         skipped.append(
-                            f"{location} row {position}: {candidate['description'] or '(no description)'}"
+                            f"{location}{position}: {candidate['description'] or '(no description)'}"
                         )
                     elif candidate["excluded"]:
                         counts["unresolved"] += 1
@@ -432,6 +453,7 @@ class Preview:
                     "index": index,
                     "name": file.name,
                     "error": file.error,
+                    "password_required": file.locked_content is not None,
                     "detected_columns": detected,
                     "transaction_count": sum(
                         detail["transaction_count"] for detail in selected
@@ -453,13 +475,13 @@ class Preview:
                         )
                     ),
                     "reconciliation": first.get("reconciliation", {})
-                    if file.name.lower().endswith(".csv")
+                    if Path(file.name).suffix.lower() in {".csv", ".pdf"}
                     else {},
                     "footer": first.get("footer", {})
-                    if file.name.lower().endswith(".csv")
+                    if Path(file.name).suffix.lower() in {".csv", ".pdf"}
                     else {},
                     "tables": details,
-                    "sheets": details if not file.name.lower().endswith(".csv") else [],
+                    "sheets": details if Path(file.name).suffix.lower() in {".xlsx", ".xls"} else [],
                 }
             )
         df = pd.concat(frames, ignore_index=True) if frames else records_frame([])
@@ -569,6 +591,18 @@ class Preview:
                 file.removed = True
                 file.tables.clear()
                 file.cells = file.chars = file.rows = 0
+                file.locked_content = None
+            elif action == "unlock":
+                password = body.get("password")
+                if file.locked_content is None:
+                    raise ValueError("This statement does not require a PDF password.")
+                if not isinstance(password, str) or not password or len(password) > 256:
+                    raise ValueError("Enter the PDF password (up to 256 characters).")
+                replacement = read_file(file.name, file.locked_content, password=password)
+                if replacement.locked_content is not None:
+                    raise ValueError(replacement.error)
+                self.check_size(replacement, index)
+                self.files[index] = replacement
             else:
                 table_index = body.get("table")
                 if type(table_index) is not int or not 0 <= table_index < len(
