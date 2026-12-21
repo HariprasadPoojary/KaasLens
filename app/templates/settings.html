@@ -10,6 +10,9 @@ __STYLES__
 .cat-card { scroll-margin-top: 100px; margin-block: 10px; background: white; padding: 12px; border: 1px solid var(--line); border-radius: 10px }
 .cat-name-wrap, .pattern-input, .new-cat-input, .cat-name-input { flex: 1 1 170px; min-width: 0 }
 .cat-name-input { font-weight: 600 }
+.cat-toggle, .cat-pattern-count { flex: none; white-space: nowrap }
+.cat-toggle { width: 7rem }
+.cat-pattern-count { width: 7.5rem }
 .cat-body { display: none; margin-top: 12px }
 .cat-body.open { display: block }
 .pattern-row { margin: 6px 0 }
@@ -169,7 +172,7 @@ __NAV__
               <option value="credit" ${r.txn_type === "credit" ? "selected" : ""}>credit only</option>
               <option value="debit" ${r.txn_type === "debit" ? "selected" : ""}>debit only</option>
             </select>
-            <button onclick="toggleCard(${ri})">${r.patterns.length} pattern${r.patterns.length !== 1 ? "s" : ""}</button>
+            <button class="cat-pattern-count" onclick="toggleCard(${ri})">${r.patterns.length} pattern${r.patterns.length !== 1 ? "s" : ""}</button>
           </div>
           <button aria-label="Raise priority" onclick="moveRule(${ri},-1)" ${!ri?'disabled':''}>↑</button>
           <button aria-label="Lower priority" onclick="moveRule(${ri},1)" ${ri===rules.length-1?'disabled':''}>↓</button>
