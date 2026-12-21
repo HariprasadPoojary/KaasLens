@@ -9,7 +9,7 @@ The application is aimed at personal bank statements, including Indian bank form
 ## Roadmap and architectural decisions
 
 - Maintain [roadmap.md](roadmap.md) as the record of planned work, priorities, stable task IDs, acceptance criteria, implementation status and verification results. Keep automated test results, browser verification and regression history with the affected tasks.
-- Maintain [adr.md](adr.md) as the architecture decision record. Consult relevant accepted ADRs before planning or implementing changes. Record significant decisions about architecture, dependencies, data handling, privacy, security, financial semantics and compatibility when they are made.
+- Maintain [docs/adr.md](docs/adr.md) as the architecture decision record. Consult relevant accepted ADRs before planning or implementing changes. Record significant decisions about architecture, dependencies, data handling, privacy, security, financial semantics and compatibility when they are made.
 - Assign each new decision the next stable ADR number. Record its status, related roadmap tasks, context, decision, rationale, alternatives considered when known, and consequences. Include supporting sources where applicable. Link the ADR from the relevant roadmap task or phase.
 - When changing an accepted decision, add a replacement ADR, mark the previous entry Superseded and link the two records. Keep the decision history and existing roadmap task IDs intact.
 - Keep private financial records and sensitive identifying information out of both documents.

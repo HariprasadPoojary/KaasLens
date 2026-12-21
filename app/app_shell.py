@@ -1,5 +1,6 @@
 """Shared local navigation and styles for the plain pages and standalone report."""
 
+from base64 import b64encode
 from pathlib import Path
 
 TEMPLATES = Path(__file__).parent / "templates"
@@ -7,6 +8,11 @@ TEMPLATES = Path(__file__).parent / "templates"
 
 def asset(name: str) -> str:
     return (TEMPLATES / name).read_text(encoding="utf-8")
+
+
+def favicon() -> str:
+    encoded = b64encode(asset("favicon.svg").encode("utf-8")).decode("ascii")
+    return f"data:image/svg+xml;base64,{encoded}"
 
 
 def navigation(current: str = "") -> str:
@@ -22,4 +28,5 @@ def page(name: str, current: str = "") -> str:
         asset(name)
         .replace("__STYLES__", asset("base.css"))
         .replace("__NAV__", navigation(current))
+        .replace("__FAVICON__", favicon())
     )

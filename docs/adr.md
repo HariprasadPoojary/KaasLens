@@ -1,13 +1,13 @@
 # LedgerLens architecture decision records
 
-These records capture the architectural decisions previously documented in the implementation roadmap. All entries were migrated from completed work. The [roadmap](roadmap.md) retains task status, acceptance criteria, implementation history, and verification evidence.
+These records capture the architectural decisions previously documented in the implementation roadmap. All entries were migrated from completed work. The [roadmap](../roadmap.md) retains task status, acceptance criteria, implementation history, and verification evidence.
 
 Use stable ADR identifiers. Add a record for a significant new decision or change to an existing one. Record its status (Proposed, Accepted, or Superseded), related roadmap tasks, context, decision, rationale, alternatives considered when known, and consequences. When a decision changes, link the replacement and mark the original Superseded. Historical decisions use the phase in which they were recorded instead of an invented decision date.
 
 ## ADR-001 — Local, deterministic application architecture
 
 - Status: Accepted
-- Related work: [Roadmap overview](roadmap.md), [Phase 6](roadmap.md#phase-6-dashboard-and-application-redesign)
+- Related work: [Roadmap overview](../roadmap.md), [Phase 6](../roadmap.md#phase-6-dashboard-and-application-redesign)
 
 **Context and decision.** LedgerLens analyzes personal financial data on the user's computer. Keep processing local and categorization deterministic and rule based. Retain static HTML application pages with browser-side FastAPI calls, Jinja2 report rendering, and inline Plotly charts.
 
@@ -18,7 +18,7 @@ Use stable ADR identifiers. Add a record for a significant new decision or chang
 ## ADR-002 — Bounded Excel readers
 
 - Status: Accepted
-- Related tasks: [P4.1–P4.3](roadmap.md#phase-1a-excel-imports-for-indian-banks)
+- Related tasks: [P4.1–P4.3](../roadmap.md#phase-1a-excel-imports-for-indian-banks)
 
 **Context and decision.** Support native `.xlsx` and legacy `.xls` statements, including those from previously unlisted banks. Select [openpyxl 3.1.5](https://pypi.org/project/openpyxl/) (MIT, 2024 release) and [xlrd 2.0.2](https://pypi.org/project/xlrd/) (BSD, 2025 release). Both are established pure-Python packages with infrequent releases and were tested on Python 3.14.2. Manage and lock dependencies with `uv`.
 
@@ -29,7 +29,7 @@ Use stable ADR identifiers. Add a record for a significant new decision or chang
 ## ADR-003 — Shared statement normalization and layout detection
 
 - Status: Accepted
-- Related tasks: [P4.3](roadmap.md#phase-1a-excel-imports-for-indian-banks), [P1.2–P1.5](roadmap.md#phase-1b-reliable-csv-imports-and-totals), [P2.2–P2.3](roadmap.md#phase-2-review-and-confirm-transactions), [P4.4](roadmap.md#phase-4-text-pdf-imports)
+- Related tasks: [P4.3](../roadmap.md#phase-1a-excel-imports-for-indian-banks), [P1.2–P1.5](../roadmap.md#phase-1b-reliable-csv-imports-and-totals), [P2.2–P2.3](../roadmap.md#phase-2-review-and-confirm-transactions), [P4.4](../roadmap.md#phase-4-text-pdf-imports)
 
 **Context and decision.** Different banks and file formats need consistent transaction semantics. Detect layouts using shared column aliases in `app/const.py` and normalize through `app/statement_rows.py`. Preserve date, description, signed amount and type, plus source provenance. Apply one detected encoding and delimiter per CSV. Recognize metadata, repeated headers, opening balances and footer rows. Account for every candidate and collect its issues and physical source position.
 
@@ -40,7 +40,7 @@ Use stable ADR identifiers. Add a record for a significant new decision or chang
 ## ADR-004 — Signed money, paise precision and full-statement reconciliation
 
 - Status: Accepted
-- Related tasks: [P1.3–P1.7](roadmap.md#phase-1b-reliable-csv-imports-and-totals)
+- Related tasks: [P1.3–P1.7](../roadmap.md#phase-1b-reliable-csv-imports-and-totals)
 
 **Context and decision.** Statement labels and category names can be misleading. Signed amounts determine cash direction independently of categorization. Use decimal normalization and integer paise arithmetic, render monetary values to two decimal places, and sort actual dates before formatting. Reconcile complete statements before filtering by date.
 
@@ -51,7 +51,7 @@ Use stable ADR identifiers. Add a record for a significant new decision or chang
 ## ADR-005 — Revisioned, memory-backed import review
 
 - Status: Accepted
-- Related tasks: [P2.1–P2.3, P2.5–P2.6](roadmap.md#phase-2-review-and-confirm-transactions)
+- Related tasks: [P2.1–P2.3, P2.5–P2.6](../roadmap.md#phase-2-review-and-confirm-transactions)
 
 **Context and decision.** Imports may contain uncertain mappings, invalid rows or overlaps. Keep immutable source rows, normalized candidates and pending changes in bounded process memory through `app/import_review.py`. Use a preview ID and exact revision for every edit and confirmation. Keep direct upload analysis available for existing callers, with the same review gates.
 
@@ -62,7 +62,7 @@ Use stable ADR identifiers. Add a record for a significant new decision or chang
 ## ADR-006 — Evidence-based overlap removal
 
 - Status: Accepted
-- Related tasks: [P2.4](roadmap.md#phase-2-review-and-confirm-transactions)
+- Related tasks: [P2.4](../roadmap.md#phase-2-review-and-confirm-transactions)
 
 **Context and decision.** Overlapping statements may contain copies as well as genuine repeated payments. Automatically remove copies only with explicit institution and full account evidence, matching reference, date and signed amount, compatible known running balances, and at most one matching entry per source.
 
@@ -73,7 +73,7 @@ Use stable ADR identifiers. Add a record for a significant new decision or chang
 ## ADR-007 — Standard and Private analysis lifecycles
 
 - Status: Accepted
-- Related tasks: [P3.1–P3.5](roadmap.md#phase-3-standard-and-private-modes), [P6.5](roadmap.md#phase-6-dashboard-and-application-redesign)
+- Related tasks: [P3.1–P3.5](../roadmap.md#phase-3-standard-and-private-modes), [P6.5](../roadmap.md#phase-6-dashboard-and-application-redesign)
 
 **Context and decision.** Give users a choice between saved and temporary analysis before upload. Standard is the default and retains local reports, sessions and recent history. Private holds confirmed data and rendered HTML in process memory. Separate report rendering from disk writing. Both modes parse bounded uploads in memory and permit explicit HTML, CSV and printable PDF downloads.
 
@@ -84,7 +84,7 @@ Use stable ADR identifiers. Add a record for a significant new decision or chang
 ## ADR-008 — Local text PDF extraction and password handling
 
 - Status: Accepted
-- Related tasks: [P4.4–P4.6](roadmap.md#phase-4-text-pdf-imports)
+- Related tasks: [P4.4–P4.6](../roadmap.md#phase-4-text-pdf-imports)
 
 **Context and decision.** Select [pdfplumber 0.11.11](https://pypi.org/project/pdfplumber/) (MIT, November 2026, tested on Python 3.14), using [pdfminer.six 20260107](https://github.com/pdfminer/pdfminer.six/releases/tag/20260107). Extract selectable text and coordinates locally in a disposable child process with a 25-second timeout and suppressed reader diagnostics. Use shared normalization. Prefer recognized ruled-table physical cell boundaries and match continuation tables by column borders, including tables without repeated headers; coordinate-based detection covers unruled layouts.
 
@@ -95,7 +95,7 @@ Use stable ADR identifiers. Add a record for a significant new decision or chang
 ## ADR-009 — Explicit ownership and internal transfers
 
 - Status: Accepted
-- Related tasks: [P5.1–P5.3](roadmap.md#phase-5-accounts-transfers-and-refunds)
+- Related tasks: [P5.1–P5.3](../roadmap.md#phase-5-accounts-transfers-and-refunds)
 
 **Context and decision.** Users can register owned accounts optionally in local `data/accounts.json`, using stable IDs, nicknames, banks and masked numbers. Require explicit statement or worksheet assignment. Recognize a transfer before date filtering when unique references and equal opposite amounts match across explicitly assigned distinct owned accounts within three days.
 
@@ -106,7 +106,7 @@ Use stable ADR identifiers. Add a record for a significant new decision or chang
 ## ADR-010 — Separate cash flow and financial treatment
 
 - Status: Accepted
-- Related tasks: [P5.3–P5.6](roadmap.md#phase-5-accounts-transfers-and-refunds)
+- Related tasks: [P5.3–P5.6](../roadmap.md#phase-5-accounts-transfers-and-refunds)
 
 **Context and decision.** Use one confirmed transaction set for cash flow and financial summaries. Cash flow includes all selected signed entries, grouped by account and in total. Financial treatment is independent of cash direction and ordinary category. Exclude internal transfers from income and expense. Apply refunds and reversals in their receipt month and retain original purchase rows.
 
@@ -117,7 +117,7 @@ Use stable ADR identifiers. Add a record for a significant new decision or chang
 ## ADR-011 — Ordered, direction-scoped merchant rules and individual corrections
 
 - Status: Accepted
-- Related tasks: [P3.2–P3.3](roadmap.md#phase-3-standard-and-private-modes), [P6.4–P6.6](roadmap.md#phase-6-dashboard-and-application-redesign)
+- Related tasks: [P3.2–P3.3](../roadmap.md#phase-3-standard-and-private-modes), [P6.4–P6.6](../roadmap.md#phase-6-dashboard-and-application-redesign)
 
 **Context and decision.** Allow correction of any individual category and retain the current row identity, filters and position. In Standard mode, remember a specific merchant and payment direction with rule edit, undo and delete support. Private corrections remain temporary. Preserve first-match priority and all four pattern syntaxes (literal, case-sensitive literal, regex, case-sensitive regex) with credit, debit and both scopes.
 
@@ -128,10 +128,23 @@ Use stable ADR identifiers. Add a record for a significant new decision or chang
 ## ADR-012 — Offline and filtered report exports
 
 - Status: Accepted
-- Related tasks: [P5.6](roadmap.md#phase-5-accounts-transfers-and-refunds), [P6.7](roadmap.md#phase-6-dashboard-and-application-redesign)
+- Related tasks: [P5.6](../roadmap.md#phase-5-accounts-transfers-and-refunds), [P6.7](../roadmap.md#phase-6-dashboard-and-application-redesign)
 
 **Context and decision.** Support filtered CSV, standalone interactive HTML with inline Plotly, and full-report print-to-PDF. CSV retains signed two-decimal amounts and escapes spreadsheet formulas. Standalone reports retain charts and drill-downs. Printing covers the full report even when the on-screen transaction table is filtered.
 
 **Rationale.** CSV supports selected transaction analysis, and HTML and printed reports support review away from the running server.
 
 **Consequences.** Clearly label the selection covered by each export. Editing controls require the running app. Prepare chart images for printing and use separate monthly cash flow and financial tables to fit printed pages.
+
+## ADR-013 — Local application launcher
+
+- Status: Accepted
+- Related tasks: [P7.7](../roadmap.md#phase-7-compatibility-and-release-checks)
+
+**Context.** Starting the application previously required a long Uvicorn command. Users already need Python and uv, and reports and settings are local files.
+
+**Decision.** Provide `uv run python -m app` as the standard launcher, listening on `127.0.0.1:8000` without development reload.
+
+**Rationale and alternatives.** The existing dependency manager prepares the environment without activation or a container. Docker would add installation and volume management for a single-user local application.
+
+**Consequences.** Startup remains local and uses existing data directories. Development reload remains available through Uvicorn. The launcher does not add network authentication.
