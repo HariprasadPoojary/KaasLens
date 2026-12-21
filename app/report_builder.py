@@ -10,7 +10,7 @@ from jinja2 import Environment, select_autoescape
 from plotly.offline import get_plotlyjs
 
 from app.analyzer import AnalysisResult
-from app.app_shell import asset, navigation
+from app.app_shell import asset, favicon, navigation
 
 REPORT_VERSION = "13"
 COLORS = ["#007c71", "#4268c1", "#d67634", "#8654a2", "#b94863", "#529bb7", "#b79631", "#647483"]
@@ -122,7 +122,7 @@ def render_report(
         result=result, report_version=REPORT_VERSION, plotly_js=get_plotlyjs(),
         styles=asset("base.css") + asset("report.css"), script=asset("report.js"),
         editor=asset("rule_actions.js") + asset("editor.js") if session_id else "",
-        navigation=navigation(), table_transactions=rows,
+        navigation=navigation(), favicon=favicon(), table_transactions=rows,
         table_categories=sorted(rows["category"].dropna().unique()),
         charts=_charts(result, slices), slices=slices, colors=COLORS,
         review_url=f"/review/{session_id}" if session_id and uncategorized else None,
