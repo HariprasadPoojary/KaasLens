@@ -6,6 +6,25 @@
 		<title>LedgerLens — Financial Statement Analyzer</title>
 		<style>
 __STYLES__
+.summary-stats { display: flex; flex-wrap: wrap; gap: 12px 28px; margin: 14px 0; padding: 14px 16px; background: #edf7f5; border-left: 3px solid #00745f; border-radius: 4px }
+.summary-stat { display: flex; flex-direction: column; gap: 2px }
+.summary-stat span { color: #476574; font-size: 13px }
+.summary-stat strong { color: #123849; font-size: 16px; font-variant-numeric: tabular-nums }
+.summary-counts { color: #476574; line-height: 1.6; margin: 10px 0 18px }
+.summary-counts span { display: block }
+.summary-counts summary { color: #00745f; cursor: pointer; font-weight: 600 }
+.summary-counts p { margin: 6px 0 }
+.review-facts { display: flex; flex-wrap: wrap; gap: 10px 24px; margin: 10px 0 16px }
+.review-fact { min-width: 110px; overflow-wrap: anywhere }
+.review-fact dt { color: #476574; font-size: 13px }
+.review-fact dd { color: #123849; font-weight: 600; margin: 2px 0 0 }
+.balance-heading { margin: 16px 0 0; font-weight: 600 }
+.preview-table { border-collapse: collapse; min-width: 760px }
+.preview-table th, .preview-table td { padding: 12px; vertical-align: top; border: 1px solid #cfdee3 }
+.preview-table tbody tr:nth-child(even) { background: #f3f8f8 }
+.preview-table td:nth-child(3), .preview-table th:nth-child(3) { text-align: right; white-space: nowrap; font-variant-numeric: tabular-nums }
+.preview-table td:first-child, .preview-table td:nth-child(4) { white-space: nowrap }
+.preview-table td:last-child { color: #476574; overflow-wrap: anywhere }
 .import-layout { display: grid; grid-template-columns: 1.1fr 1fr; gap: var(--pad); padding: 0; overflow: hidden }
 .source { padding: var(--pad); background: #f8fbfc; display: flex; flex-direction: column; gap: 14px }
 .dropzone {
@@ -309,13 +328,20 @@ __NAV__
                 const content = document.getElementById("preview-content");
                 content.replaceChildren();
                 content.append(node("p", data.mode === "private" ? "Private analysis · temporary" : "Standard analysis · saved locally", "preview-file"));
-                const period = data.date_range.length ? ` · ${data.date_range[0]} to ${data.date_range[1]}` : "";
-                content.append(node("h2", "Review transactions"), node("p", data.review_required ?
-                    `${data.transaction_count} valid transactions${period} · Resolve the review items to confirm totals.` :
-                    data.can_confirm ? `${data.transaction_count} transactions${period} · Credits ${money(data.credit_total)} · Debits ${money(data.debit_total)}` :
-                    "No transactions are included. Change the date filter, sheet selection or files.", "preview-summary"));
+                content.append(node("h2", "Review transactions"));
+                const stats = node("div", undefined, "summary-stats");
+                const addStat = (label, value) => { const item = node("div", undefined, "summary-stat"); item.append(node("span", label), node("strong", value)); stats.append(item); };
+                addStat(data.review_required ? "Valid transactions" : "Transactions", String(data.transaction_count));
+                const readableDate = value => { const parts = value.split("-").map(Number); return parts.length === 3 ? new Intl.DateTimeFormat("en-IN", {day: "numeric", month: "short", year: "numeric", timeZone: "UTC"}).format(new Date(Date.UTC(parts[0], parts[1] - 1, parts[2]))) : value; };
+                if (data.date_range.length) addStat("Statement period", `${readableDate(data.date_range[0])} – ${readableDate(data.date_range[1])}`);
+                if (!data.review_required && data.can_confirm) { addStat("Credits", money(data.credit_total)); addStat("Debits", money(data.debit_total)); }
+                content.append(stats);
+                if (data.review_required) content.append(node("p", "Resolve the review items to confirm totals.", "preview-summary"));
+                else if (!data.can_confirm) content.append(node("p", "No transactions are included. Change the date filter, sheet selection or files.", "preview-summary"));
                 const counts = data.counts;
-                content.append(node("p", `${counts.candidates} candidates = ${counts.imported} imported + ${counts.corrected} corrected + ${counts.skipped} skipped + ${counts.unresolved} unresolved. ${counts.imported + counts.corrected} valid − ${counts.duplicates} duplicate rows − ${counts.filtered} date-filtered = ${counts.final} included.`, "preview-file"));
+                const breakdown = node("details", undefined, "summary-counts");
+                breakdown.append(node("summary", `${counts.final} included from ${counts.candidates} candidate rows · View row breakdown`), node("p", `Imported: ${counts.imported} · Corrected: ${counts.corrected} · Skipped: ${counts.skipped} · Unresolved: ${counts.unresolved}`), node("p", `Valid: ${counts.imported + counts.corrected} · Duplicate rows excluded: ${counts.duplicates} · Outside date filter: ${counts.filtered} · Included: ${counts.final}`));
+                content.append(breakdown);
                 const dates = node("div", undefined, "review-grid");
                 const from = inputField(dates, "From date", "date", data.date_from);
                 const to = inputField(dates, "To date", "date", data.date_to);
@@ -370,11 +396,12 @@ __NAV__
                                 select.addEventListener("change", () => updateReview({action: "account", file: file.index, table: table.table, account_id: select.value}));
                                 label.append(select); block.append(label);
                             }
-                            const fields = Object.entries(table.detected_columns).filter(([, value]) => value).map(([key, value]) => `${key}: ${value}`).join(" · ");
-                            if (fields) block.append(node("p", fields, "preview-file"));
+                            const fields = Object.entries(table.detected_columns).filter(([, value]) => value);
+                            const factList = entries => { const list = node("dl", undefined, "review-facts"); for (const [label, value] of entries) { const fact = node("div", undefined, "review-fact"); fact.append(node("dt", label), node("dd", String(value))); list.append(fact); } return list; };
+                            if (fields.length) { block.append(node("p", "Detected columns", "balance-heading"), factList(fields.map(([key, value]) => [key.charAt(0).toUpperCase() + key.slice(1), value]))); }
                             renderMapping(block, file, table);
                             const check = table.reconciliation;
-                            if (check?.status && check.status !== "unavailable") block.append(node("p", `Full statement balance: ${check.status} · ${check.matching_transitions} of ${check.checked_transitions} matched · Opening ${money(check.opening_balance)} · Movement ${money(check.movement)} · Closing ${money(check.closing_balance)} · Difference ${money(check.difference)}`, "preview-file"));
+                            if (check?.status && check.status !== "unavailable") block.append(node("p", `Full statement balance: ${check.status}`, "balance-heading"), node("p", `${check.matching_transitions} of ${check.checked_transitions} balance changes matched`, "preview-file"), factList([["Opening", money(check.opening_balance)], ["Movement", money(check.movement)], ["Closing", money(check.closing_balance)], ["Difference", money(check.difference)]]));
                             if (table.footer?.start_row) block.append(node("p", `Non-transaction footer excluded · ${table.footer.location || `${table.name === null ? "lines" : "rows"} ${table.footer.start_row}–${table.footer.end_row}`} (notes and summaries)`, "preview-file"));
                             for (const row of table.flagged) renderFlagged(block, file, table, row);
                         }

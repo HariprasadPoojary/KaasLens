@@ -287,6 +287,12 @@ These items retain their original IDs. They can be scheduled separately after th
 - [ ] **5.3 Open-source readiness.** Publish contribution, setup, testing, pull request and private vulnerability reporting guidance. Reconcile the README's MIT declaration with the repository license file.
 - [ ] **5.4 OFX evaluation.** Document use cases, sample availability, maintenance, privacy and dependency risks. Record a decision and require fixtures and regression tests before claiming support. Excel is the first priority in Phase 1A.
 
+## Development maintenance
+
+- [ ] **M2 Import and settings readability.** Present preview totals, detected columns and balance reconciliation as labeled figures; simplify row accounting and improve sample table separation. Separate rule conflicts into readable list items. Acceptance: verify import review, filtering and settings conflict checks in a browser, including narrow layouts and console errors. Verification: 324 pytest tests passed; `uv lock --check --offline` passed. Synthetic private CSV preview, expanded row breakdown and mapping controls, successful date filtering, invalid date feedback and cancellation checked in browser; no console errors. Narrow layouts, settings conflict checks and generated report remain to be verified.
+
+- [x] **M1 Version bump enforcement.** The local pre-commit hook compares staged changes under `app/` and `main.py` with `HEAD`, requires a higher project version, and checks that staged `uv.lock` matches. Documentation and test-only changes do not trigger a bump. The hook requires installation per clone and can be bypassed. Verification: **324 pytest tests passed**, including temporary-Git-index regressions for missing and unstaged bumps, mismatched lockfiles, decreases and deletions; pre-commit `--all-files`, Ruff and mypy passed. No application browser workflow changed.
+
 ## Completed baseline
 
 These checks preserve the previous roadmap's recorded progress. Commit references identify the original changes.

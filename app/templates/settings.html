@@ -6,6 +6,9 @@
 		<title>LedgerLens — Settings</title>
 		<style>
 __STYLES__
+#matches ul { margin: 8px 0 0; padding-left: 22px }
+#matches li { margin: 6px 0; line-height: 1.5 }
+#matches p { margin: 0; line-height: 1.5 }
 .toolbar, .add-cat-row, .pattern-row, .cat-header, .cat-name-wrap, .syntax-legend { display: flex; align-items: center; gap: 8px; flex-wrap: wrap }
 .cat-card { scroll-margin-top: 100px; margin-block: 10px; background: white; padding: 12px; border: 1px solid var(--line); border-radius: 10px }
 .cat-name-wrap, .pattern-input, .new-cat-input, .cat-name-input { flex: 1 1 170px; min-width: 0 }
@@ -225,8 +228,15 @@ __NAV__
                     if (!response.ok) throw new Error(result.error);
                     const matches = description ? (result.matches.length ?
                         "First match wins. " + result.matches.join(" then ") : "No matching rule.") : "";
-                    target.textContent = [matches,...result.conflicts].join(" ") ||
-                        "No obvious conflicts. Try an example to check overlapping patterns.";
+                    target.replaceChildren();
+                    if (matches) { const p = document.createElement("p"); p.textContent = matches; target.append(p); }
+                    if (result.conflicts.length) {
+                        const heading = document.createElement("p");
+                        heading.textContent = `Rule conflicts (${result.conflicts.length})`;
+                        const list = document.createElement("ul");
+                        for (const conflict of result.conflicts) { const item = document.createElement("li"); item.textContent = conflict; list.append(item); }
+                        target.append(heading, list);
+                    } else if (!matches) target.textContent = "No obvious conflicts. Try an example to check overlapping patterns.";
                     target.className = result.conflicts.length ? "notice" : "notice ok";
                 } catch (error) {
                     target.className = "notice";
