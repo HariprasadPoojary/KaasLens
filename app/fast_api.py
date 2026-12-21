@@ -1068,7 +1068,7 @@ async def review_page(session_id: str):
 
     return HTMLResponse(
         page("review.html")
-        .replace("__RULE_ACTIONS__", asset("rule_actions.js"))
+        .replace("__RULE_ACTIONS__", asset("js/rule_actions.js"))
         .replace("__SESSION_ID__", json.dumps(session_id))
         .replace("__OTHER_COUNT__", str(len(other_df)))
         .replace("__REVIEW_MODE__", "private" if private else "standard")

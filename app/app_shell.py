@@ -24,9 +24,15 @@ def navigation(current: str = "") -> str:
 
 
 def page(name: str, current: str = "") -> str:
-    return (
+    html = (
         asset(name)
-        .replace("__STYLES__", asset("base.css"))
+        .replace("__STYLES__", asset("css/base.css"))
         .replace("__NAV__", navigation(current))
         .replace("__FAVICON__", favicon())
     )
+    page_assets = {"index.html": "preview", "settings.html": "settings"}
+    if name in page_assets:
+        stem = page_assets[name]
+        html = html.replace("__PAGE_STYLES__", asset(f"css/{stem}.css"))
+        html = html.replace("__PAGE_SCRIPT__", asset(f"js/{stem}.js"))
+    return html

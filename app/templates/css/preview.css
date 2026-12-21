@@ -1,0 +1,50 @@
+.summary-stats { display: flex; flex-wrap: wrap; gap: 12px 28px; margin: 14px 0; padding: 14px 16px; background: #edf7f5; border-left: 3px solid #00745f; border-radius: 4px }
+.summary-stat { display: flex; flex-direction: column; gap: 2px }
+.summary-stat span { color: #476574; font-size: 13px }
+.summary-stat strong { color: #123849; font-size: 16px; font-variant-numeric: tabular-nums }
+.summary-counts { color: #476574; line-height: 1.6; margin: 10px 0 18px }
+.summary-counts span { display: block }
+.summary-counts summary { color: #00745f; cursor: pointer; font-weight: 600 }
+.summary-counts p { margin: 6px 0 }
+.review-facts { display: flex; flex-wrap: wrap; gap: 10px 24px; margin: 10px 0 16px }
+.review-fact { min-width: 110px; overflow-wrap: anywhere }
+.review-fact dt { color: #476574; font-size: 13px }
+.review-fact dd { color: #123849; font-weight: 600; margin: 2px 0 0 }
+.balance-heading { margin: 16px 0 0; font-weight: 600 }
+.preview-table { border-collapse: collapse; min-width: 760px }
+.preview-table th, .preview-table td { padding: 12px; vertical-align: top; border: 1px solid #cfdee3 }
+.preview-table tbody tr:nth-child(even) { background: #f3f8f8 }
+.preview-table td:nth-child(3), .preview-table th:nth-child(3) { text-align: right; white-space: nowrap; font-variant-numeric: tabular-nums }
+.preview-table td:first-child, .preview-table td:nth-child(4) { white-space: nowrap }
+.preview-table td:last-child { color: #476574; overflow-wrap: anywhere }
+.import-layout { display: grid; grid-template-columns: 1.1fr 1fr; gap: var(--pad); padding: 0; overflow: hidden }
+.source { padding: var(--pad); background: #f8fbfc; display: flex; flex-direction: column; gap: 14px }
+.dropzone {
+    display: flex; flex-direction: column; align-items: center; justify-content: center;
+    gap: 10px; flex: 1; min-height: 300px; cursor: pointer; text-align: center;
+    padding: 24px; border: 2px dashed #80b8ae; border-radius: 12px; background: #edf9f5;
+}
+.dropzone:hover, .dropzone.drag-over, .dropzone:focus-within { background: #daf4eb; border-color: var(--jade) }
+.dropzone:focus-within { outline: 3px solid #dd8419 }
+.dropzone strong { font-size: 20px; letter-spacing: -.02em }
+#file-input { position: absolute; width: 1px; height: 1px; padding: 0; opacity: 0 }
+#file-list:empty { display: none }
+.file-name { flex: 1 }
+.file-remove, .session-delete { border: none; background: transparent }
+.session-item { flex: 1; text-decoration: none; min-width: 160px }
+.session-item:hover strong { text-decoration: underline }
+.session-info small { display: block; font-weight: normal }
+.session-item time { color: var(--muted); font-weight: normal }
+.options { padding: var(--pad) var(--pad) var(--pad) 0 }
+fieldset { margin: 0; padding: 0; border: none; min-width: 0 }
+legend { font-weight: 650; font-size: 18px; padding: 0 }
+.choice { display: flex; margin-top: 12px; align-items: baseline; cursor: pointer; gap: 4px }
+.choice small { display: block; margin-top: 3px; font-size: 14px }
+#analyze-btn { width: 100%; margin-top: 22px; padding: 13px }
+.options .review-grid { margin-top: 18px; border-top: 1px solid var(--line); padding-top: 18px }
+@media (max-width: 830px) {
+    .import-layout { grid-template-columns: 1fr; gap: 0 }
+    .options { padding: var(--pad) }
+    .dropzone { min-height: 215px; padding: 16px }
+    .dropzone svg { height: 82px }
+}

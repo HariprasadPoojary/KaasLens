@@ -1,0 +1,40 @@
+#matches ul { margin: 8px 0 0; padding-left: 22px }
+#matches li { margin: 6px 0; line-height: 1.5 }
+#matches p { margin: 0; line-height: 1.5 }
+.toolbar, .add-cat-row, .pattern-row, .cat-header, .cat-name-wrap, .syntax-legend { display: flex; align-items: center; gap: 8px; flex-wrap: wrap }
+.cat-card { scroll-margin-top: 100px; margin-block: 10px; background: white; padding: 12px; border: 1px solid var(--line); border-radius: 10px }
+.cat-name-wrap, .pattern-input, .new-cat-input, .cat-name-input { flex: 1 1 170px; min-width: 0 }
+.cat-name-input { font-weight: 600 }
+.cat-toggle, .cat-pattern-count { flex: none; white-space: nowrap }
+.cat-toggle { width: 7rem }
+.cat-pattern-count { width: 7.5rem }
+.cat-body { display: none; margin-top: 12px }
+.cat-body.open { display: block }
+.pattern-row { margin: 6px 0 }
+.syntax-legend { margin: 12px 0; color: var(--muted) }
+.retention { margin: 16px 0 }
+.retention h2 { font-size: 1rem; margin: 0 }
+.retention label { display: block; font-weight: 600; margin-bottom: 6px }
+.retention-controls { display: flex; align-items: center; gap: 10px; flex-wrap: wrap }
+#retention-days { width: 8rem }
+.cat-toggle::before {
+    content: "";
+    display: inline-block;
+    width: 7px;
+    height: 7px;
+    margin: 0 10px 2px 0;
+    border: solid currentColor;
+    border-width: 0 2px 2px 0;
+    transform: rotate(-45deg);
+}
+.cat-toggle[aria-expanded="true"]::before { transform: translateY(-2px) rotate(45deg) }
+@media (max-width: 650px) {
+    .cat-name-wrap { order: 1; flex-basis: 100% }
+    .cat-name-input { flex-basis: 100% }
+    .type-select { flex: 1 }
+    .cat-toggle { margin-right: auto }
+}
+code { color: var(--ink); font-weight: 600 }
+.toolbar { position: sticky; top: 0; background: var(--fog); padding: 8px 0; z-index: 1 }
+.toolbar #status { margin: 0 }
+.cat-del, .del-pat, .btn-danger { color: var(--orange) }

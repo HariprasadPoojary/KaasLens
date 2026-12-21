@@ -1,0 +1,403 @@
+			async function deleteSession(sessionId) {
+				if (
+					!window.confirm(
+						"Delete this report and its saved session? This cannot be undone.",
+					)
+				)
+					return;
+				let response;
+				try {
+					response = await fetch(
+						`/api/sessions/${encodeURIComponent(sessionId)}`,
+						{ method: "DELETE" },
+					);
+				} catch {
+					window.alert("Could not reach the app to delete the session.");
+					return;
+				}
+				if (!response.ok) {
+					const error = await response.json();
+					window.alert(error.error || "Could not delete the session.");
+					return;
+				}
+				document
+					.querySelector(`[data-session-id="${sessionId}"]`)
+					?.remove();
+				if (!document.querySelector(".session-entry")) {
+					document.getElementById("recent-sessions").innerHTML =
+						'<p class="recent-empty">No reports yet. Upload a statement to create one.</p>';
+				}
+			}
+
+			let selectedFiles = [];
+			let activePreview = null;
+			let reviewBusy = false;
+
+			const zone = document.getElementById("dropzone");
+			zone.addEventListener("dragover", (e) => {
+				e.preventDefault();
+				zone.classList.add("drag-over");
+			});
+			zone.addEventListener("dragleave", () =>
+				zone.classList.remove("drag-over"),
+			);
+			zone.addEventListener("drop", (e) => {
+				e.preventDefault();
+				zone.classList.remove("drag-over");
+				addFiles([...e.dataTransfer.files]);
+			});
+			document
+				.getElementById("file-input")
+				.addEventListener("change", (e) =>
+					{ addFiles([...e.target.files]); e.target.value = ''; },
+				);
+			function addFiles(f) {
+				const supported = (file) => /\.(csv|xlsx|xls|pdf)$/i.test(file.name);
+				const invalid = f.filter((file) => !supported(file));
+				const errorBox = document.getElementById("error-box");
+				errorBox.style.display = invalid.length ? "block" : "none";
+				errorBox.textContent = invalid.length ? "Choose CSV, XLSX, XLS or PDF files. Unsupported: " + invalid.map((file) => file.name).join(", ") : "";
+				selectedFiles.push(...f.filter(supported));
+				renderFileList();
+			}
+			function removeFile(i) {
+				selectedFiles.splice(i, 1);
+				renderFileList();
+			}
+			function renderFileList() {
+				const fileList = document.getElementById("file-list");
+				fileList.replaceChildren();
+				selectedFiles.forEach((file, index) => {
+					const item = document.createElement("div");
+					item.className = "file-item";
+					const name = document.createElement("span");
+					name.className = "file-name";
+					name.textContent = file.name;
+					const size = document.createElement("span");
+					size.className = "file-size";
+					size.textContent = `${(file.size / 1024).toFixed(1)} KB`;
+					const remove = document.createElement("button");
+					remove.className = "file-remove";
+					remove.textContent = "✕";
+					remove.addEventListener("click", () => removeFile(index));
+					remove.setAttribute("aria-label", "Remove " + file.name);
+                    item.append(name, size, remove);
+					fileList.append(item);
+				});
+				document
+					.getElementById("analyze-btn")
+					.disabled = !selectedFiles.length;
+			}
+			function appendDateFilters(form) {
+				const from = document.getElementById("date-from").value;
+				const to = document.getElementById("date-to").value;
+				if (from) form.append("date_from", from);
+				if (to) form.append("date_to", to);
+			}
+            function node(tag, text, className) {
+                const element = document.createElement(tag);
+                if (text !== undefined) element.textContent = text;
+                if (className) element.className = className;
+                return element;
+            }
+            const money = (value) => value == null ? "—" : value.toLocaleString("en-IN", {style: "currency", currency: "INR"});
+            function control(label, handler) {
+                const button = node("button", label, "review-control");
+                button.type = "button";
+                button.addEventListener("click", handler);
+                return button;
+            }
+            function inputField(parent, label, type, value) {
+                const field = node("label", label, "review-field");
+                const input = node("input");
+                input.type = type;
+                input.value = value ?? "";
+                field.append(input);
+                parent.append(field);
+                return input;
+            }
+            function reportError(message) {
+                const box = document.getElementById("error-box");
+                box.textContent = message;
+                box.style.display = message ? "block" : "none";
+                if (message) box.scrollIntoView({block:'nearest'});
+            }
+            async function backToFiles() {
+                if (reviewBusy) return;
+                if (activePreview) {
+                    try { await fetch(`/preview/${activePreview.preview_id}`, {method: "DELETE"}); }
+                    catch { reportError("Could not cancel the preview. Try again."); return; }
+                    activePreview = null;
+                }
+                document.getElementById("preview-panel").hidden = true;
+                document.getElementById("selection-panel").hidden = false;
+                reportError("");
+            }
+            function renderMapping(parent, file, table) {
+                const group = node("details", undefined, "review-item");
+                group.open = table.mapping_required;
+                group.append(node("summary", table.mapping_required ? "Confirm column mapping" : "Change column mapping"));
+                const headerLabel = node("label", "Header row ", "review-field");
+                const header = node("select");
+                const options = [...table.header_options];
+                if (!options.some(option => option.row === table.header_row)) options.push({row: table.header_row, values: table.headers});
+                for (const option of options) {
+                    const item = node("option", `${option.location || `Row ${option.row}`}: ${option.values.join(" | ")}`);
+                    item.value = option.row;
+                    header.append(item);
+                }
+                header.value = table.header_row;
+                headerLabel.append(header);
+                group.append(headerLabel);
+                const fields = node("div", undefined, "review-grid");
+                const selects = {};
+                const labels = {date: "Date", description: "Description", amount: "Signed amount", debit: "Debit", credit: "Credit", direction: "Direction", balance: "Balance", reference: "Reference", account: "Account number", bank: "Bank"};
+                const rebuild = () => {
+                    fields.replaceChildren();
+                    const values = options.find(option => option.row === Number(header.value)).values;
+                    for (const [key, label] of Object.entries(labels)) {
+                        const field = node("label", label, "review-field");
+                        const select = node("select");
+                        const none = node("option", "None"); none.value = ""; select.append(none);
+                        values.forEach((value, index) => {
+                            const option = node("option", `${index + 1}. ${value || "(blank)"}`);
+                            option.value = index;
+                            select.append(option);
+                        });
+                        select.value = Number(header.value) === table.header_row ? (table.mapping[key] ?? "") : "";
+                        selects[key] = select;
+                        field.append(select); fields.append(field);
+                    }
+                };
+                header.addEventListener("change", rebuild); rebuild();
+                group.append(fields, control("Apply mapping", () => {
+                    const mapping = Object.fromEntries(Object.entries(selects).filter(([, select]) => select.value !== "").map(([key, select]) => [key, Number(select.value)]));
+                    updateReview({action: "mapping", file: file.index, table: table.table, header_row: Number(header.value), mapping});
+                }));
+                parent.append(group);
+            }
+            function renderFlagged(parent, file, table, row) {
+                const item = node("div", undefined, "review-item");
+                const position = `File ${file.index + 1} · ${file.name}${table.name ? ` / ${table.name}` : ""} · ${row.location || `row ${row.row}${row.end_row !== row.row ? `–${row.end_row}` : ""}`}`;
+                item.append(node("strong", position), node("p", row.skipped ? "Skipped" : row.corrected ? "Corrected" : row.issues.join(", "), "preview-warning"));
+                if (row.raw.length) item.append(node("p", row.raw.join(" | "), "preview-file"));
+                const fields = node("div", undefined, "review-grid");
+                const date = inputField(fields, "Date", "date", row.date);
+                const description = inputField(fields, "Description", "text", row.description);
+                const amount = inputField(fields, "Signed amount (negative = debit)", "text", row.amount);
+                const balance = "balance" in table.mapping ? inputField(fields, "Running balance (optional)", "text", row.balance) : null;
+                const base = {file: file.index, table: table.table, row: row.row};
+                item.append(fields, control("Save correction", () => updateReview({...base, action: "correct", date: date.value, description: description.value, amount: amount.value, ...(balance ? {balance: balance.value} : {})})));
+                if (!row.skipped) item.append(control("Skip row", () => updateReview({...base, action: "skip"})));
+                if (row.corrected || row.skipped) item.append(control("Restore original", () => updateReview({...base, action: "restore"})));
+                parent.append(item);
+            }
+            function renderPreview(data) {
+                activePreview = data;
+                document.getElementById("confirm-btn").disabled = !data.can_confirm;
+                document.getElementById("refresh-preview").hidden = true;
+                const content = document.getElementById("preview-content");
+                content.replaceChildren();
+                content.append(node("p", data.mode === "private" ? "Private analysis · temporary" : "Standard analysis · saved locally", "preview-file"));
+                content.append(node("h2", "Review transactions"));
+                const stats = node("div", undefined, "summary-stats");
+                const addStat = (label, value) => { const item = node("div", undefined, "summary-stat"); item.append(node("span", label), node("strong", value)); stats.append(item); };
+                addStat(data.review_required ? "Valid transactions" : "Transactions", String(data.transaction_count));
+                const readableDate = value => { const parts = value.split("-").map(Number); return parts.length === 3 ? new Intl.DateTimeFormat("en-IN", {day: "numeric", month: "short", year: "numeric", timeZone: "UTC"}).format(new Date(Date.UTC(parts[0], parts[1] - 1, parts[2]))) : value; };
+                if (data.date_range.length) addStat("Statement period", `${readableDate(data.date_range[0])} – ${readableDate(data.date_range[1])}`);
+                if (!data.review_required && data.can_confirm) { addStat("Credits", money(data.credit_total)); addStat("Debits", money(data.debit_total)); }
+                content.append(stats);
+                if (data.review_required) content.append(node("p", "Resolve the review items to confirm totals.", "preview-summary"));
+                else if (!data.can_confirm) content.append(node("p", "No transactions are included. Change the date filter, sheet selection or files.", "preview-summary"));
+                const counts = data.counts;
+                const breakdown = node("details", undefined, "summary-counts");
+                breakdown.append(node("summary", `${counts.final} included from ${counts.candidates} candidate rows · View row breakdown`), node("p", `Imported: ${counts.imported} · Corrected: ${counts.corrected} · Skipped: ${counts.skipped} · Unresolved: ${counts.unresolved}`), node("p", `Valid: ${counts.imported + counts.corrected} · Duplicate rows excluded: ${counts.duplicates} · Outside date filter: ${counts.filtered} · Included: ${counts.final}`));
+                content.append(breakdown);
+                const dates = node("div", undefined, "review-grid");
+                const from = inputField(dates, "From date", "date", data.date_from);
+                const to = inputField(dates, "To date", "date", data.date_to);
+                dates.append(control("Apply date filter", () => updateReview({action: "dates", date_from: from.value, date_to: to.value})));
+                content.append(dates);
+                for (const file of data.files) {
+                    const card = node("div", undefined, "review-item");
+                    card.append(node("h3", `File ${file.index + 1} · ${file.name} · ${file.transaction_count} of ${file.candidate_count} candidate rows`));
+                    card.append(control("Remove file", () => updateReview({action: "remove", file: file.index})));
+                    if (file.error) {
+                        card.append(node("p", file.error, "preview-warning"));
+                        if (file.password_required) {
+                            const passwordBox = node("div", undefined, "review-grid");
+                            const password = inputField(passwordBox, "PDF password", "password", "");
+                            password.autocomplete = "off";
+                            const unlock = () => {
+                                const value = password.value;
+                                password.value = "";
+                                updateReview({action: "unlock", file: file.index, password: value});
+                            };
+                            password.addEventListener("keydown", event => {
+                                if (event.key === "Enter") { event.preventDefault(); unlock(); }
+                            });
+                            passwordBox.append(control("Unlock PDF", unlock));
+                            card.append(passwordBox);
+                        }
+                        const replacement = node("input"); replacement.type = "file"; replacement.accept = ".csv,.xls,.xlsx,.pdf";
+                        card.append(replacement, control("Replace file", () => {
+                            if (replacement.files.length) replaceFile(file.index, replacement.files[0]);
+                        }));
+                    }
+                    for (const table of file.tables) {
+                        const block = node("div", undefined, "review-item");
+                        if (table.name !== null) {
+                            const label = node("label", undefined, "preview-file");
+                            const checkbox = node("input"); checkbox.type = "checkbox"; checkbox.checked = table.selected;
+                            checkbox.disabled = table.header_row === null;
+                            checkbox.addEventListener("change", () => updateReview({action: "select", file: file.index, table: table.table, selected: checkbox.checked}));
+                            label.append(checkbox, document.createTextNode(` ${table.name} · ${table.status} · ${table.transaction_count} rows`));
+                            block.append(label);
+                        }
+                        if (table.selected && table.header_row !== null) {
+                            if (data.accounts.length) {
+                                const label = node("label", "Owned account for this statement ");
+                                const select = node("select");
+                                const none = node("option", "Unassigned"); none.value = ""; select.append(none);
+                                for (const account of data.accounts) {
+                                    const option = node("option", `${account.nickname} · ${account.bank} · ${account.masked_number}`);
+                                    option.value = account.id; select.append(option);
+                                }
+                                select.value = table.account_id;
+                                select.addEventListener("change", () => updateReview({action: "account", file: file.index, table: table.table, account_id: select.value}));
+                                label.append(select); block.append(label);
+                            }
+                            const fields = Object.entries(table.detected_columns).filter(([, value]) => value);
+                            const factList = entries => { const list = node("dl", undefined, "review-facts"); for (const [label, value] of entries) { const fact = node("div", undefined, "review-fact"); fact.append(node("dt", label), node("dd", String(value))); list.append(fact); } return list; };
+                            if (fields.length) { block.append(node("p", "Detected columns", "balance-heading"), factList(fields.map(([key, value]) => [key.charAt(0).toUpperCase() + key.slice(1), value]))); }
+                            renderMapping(block, file, table);
+                            const check = table.reconciliation;
+                            if (check?.status && check.status !== "unavailable") block.append(node("p", `Full statement balance: ${check.status}`, "balance-heading"), node("p", `${check.matching_transitions} of ${check.checked_transitions} balance changes matched`, "preview-file"), factList([["Opening", money(check.opening_balance)], ["Movement", money(check.movement)], ["Closing", money(check.closing_balance)], ["Difference", money(check.difference)]]));
+                            if (table.footer?.start_row) block.append(node("p", `Non-transaction footer excluded · ${table.footer.location || `${table.name === null ? "lines" : "rows"} ${table.footer.start_row}–${table.footer.end_row}`} (notes and summaries)`, "preview-file"));
+                            for (const row of table.flagged) renderFlagged(block, file, table, row);
+                        }
+                        card.append(block);
+                    }
+                    content.append(card);
+                }
+                for (const group of data.transfers) {
+                    const block = node("div", undefined, "review-item");
+                    block.append(node("h3", group.certain ? "Matched internal transfer" : "Possible internal transfer"),
+                        node("p", group.decision === null ? "Review equal opposite movements. Select only confirmed transfer entries, or leave all unchecked to keep their ordinary treatment." : "Transfer treatment recorded. Uncheck any entry to undo its transfer treatment."));
+                    const choices = [];
+                    for (const row of group.rows) {
+                        const label = node("label", undefined, "preview-file"); label.style.display = "block";
+                        const checkbox = node("input"); checkbox.type = "checkbox";
+                        checkbox.checked = group.decision?.includes(row.id) || false;
+                        choices.push([row.id, checkbox]);
+                        label.append(checkbox, document.createTextNode(` ${row.date} · ${row.account} · ${row.description} · ₹${row.amount.toFixed(2)}${row.reference ? " · Ref " + row.reference : ""}`));
+                        block.append(label);
+                    }
+                    block.append(control("Save transfer decision", () => updateReview({action: "transfer", group: group.id, marked: choices.filter(([, box]) => box.checked).map(([id]) => id)})));
+                    content.append(block);
+                }
+                for (const group of data.overlaps) {
+                    const block = node("div", undefined, "review-item");
+                    block.append(node("h3", group.decision === null ? "Possible overlapping transactions" : "Overlap decision saved"), node("p", "Mark only the copies you want to exclude. Leave all unchecked to keep genuine repeats.", "preview-file"));
+                    const choices = [];
+                    for (const row of group.rows) {
+                        const label = node("label", undefined, "preview-file"); label.style.display = "block";
+                        const option = node("input"); option.type = "checkbox"; option.checked = group.decision?.includes(row.id) ?? false;
+                        label.append(option, document.createTextNode(` File ${row.file_index + 1} · ${row.source_file}${row.sheet ? ` / ${row.sheet}` : ""} · ${row.location || `row ${row.row}`} · ${row.date} · ${row.description} · ${money(row.amount)}${row.reference ? ` · ref ${row.reference}` : ""}`));
+                        choices.push([row.id, option]); block.append(label);
+                    }
+                    block.append(control("Save overlap decision", () => updateReview({action: "overlap", group: group.id, remove: choices.filter(([, option]) => option.checked).map(([id]) => id)})));
+                    content.append(block);
+                }
+                if (data.duplicate_rows.length) {
+                    const block = node("details", undefined, "review-item");
+                    block.append(node("summary", `Excluded copies (${data.duplicate_rows.length})`));
+                    for (const row of data.duplicate_rows) block.append(node("p", `File ${row.file_index + 1} · ${row.source_file}${row.sheet ? ` / ${row.sheet}` : ""} · ${row.location || `row ${row.row}`} · ${row.description} · ${money(row.amount)}`, "preview-file"));
+                    content.append(block);
+                }
+                if (data.warnings.length) {
+                    const block = node("details", undefined, "review-item");
+                    block.append(node("summary", `Parser warnings (${data.warnings.length})`));
+                    for (const warning of data.warnings) block.append(node("p", warning, "preview-warning"));
+                    content.append(block);
+                }
+                content.append(node("h3", "Transaction sample"));
+                const wrap = node("div", undefined, "preview-table-wrap");
+                const table = node("table", undefined, "preview-table");
+                const head = table.createTHead().insertRow();
+                for (const label of ["Date", "Description", "Amount", "Type", "Source"]) head.append(node("th", label));
+                const body = table.createTBody();
+                for (const row of data.sample) {
+                    const tr = body.insertRow();
+                    for (const value of [row.date, row.description, money(row.amount), row.type, `File ${row.file_index + 1} · ${row.source_file}${row.sheet ? ` / ${row.sheet}` : ""} · ${row.location || `row ${row.row}`}`]) tr.insertCell().textContent = value;
+                }
+                wrap.append(table); content.append(wrap);
+            }
+            async function reviewRequest(url, options) {
+                if (reviewBusy) return;
+                reviewBusy = true;
+                const panel = document.getElementById("preview-panel");
+                panel.inert = true;
+                reportError("");
+                try {
+                    const response = await fetch(url, options);
+                    const data = await response.json();
+                    if (!response.ok) {
+                        if (response.status === 409) document.getElementById("refresh-preview").hidden = false;
+                        if (response.status === 410) document.getElementById("confirm-btn").disabled = true;
+                        throw new Error(data.error);
+                    }
+                    renderPreview(data);
+                } catch (error) { reportError(error.message); }
+                finally { reviewBusy = false; panel.inert = false; }
+            }
+            function updateReview(action) {
+                return reviewRequest(`/preview/${activePreview.preview_id}`, {method: "POST", headers: {"Content-Type": "application/json"}, body: JSON.stringify({...action, revision: activePreview.revision})});
+            }
+            function replaceFile(index, file) {
+                const form = new FormData(); form.append("file", file); form.append("revision", activePreview.revision);
+                return reviewRequest(`/preview/${activePreview.preview_id}/files/${index}`, {method: "POST", body: form});
+            }
+            function reloadPreview() { return reviewRequest(`/preview/${activePreview.preview_id}`, {method: "GET"}); }
+            async function previewFiles() {
+                if (!selectedFiles.length || reviewBusy) return;
+                reviewBusy = true;
+                const btn = document.getElementById("analyze-btn");
+                const progress = document.getElementById("progress");
+                btn.disabled = true; progress.style.display = "block"; reportError("");
+                try {
+                    const form = new FormData(); selectedFiles.forEach(file => form.append("files", file)); appendDateFilters(form);
+                    form.append("mode", document.querySelector('input[name="mode"]:checked').value);
+                    const response = await fetch("/preview", {method: "POST", body: form});
+                    const data = await response.json();
+                    if (!data.preview_id) throw new Error(data.error || "Could not preview statements.");
+                    renderPreview(data);
+                    document.getElementById("selection-panel").hidden = true;
+                    document.getElementById("preview-panel").hidden = false;
+                    document.getElementById("preview-panel").focus({preventScroll:true});
+                    window.scrollTo(0,0);
+                } catch (error) { reportError(error.message); }
+                finally { btn.disabled = false; progress.style.display = "none"; reviewBusy = false; }
+            }
+            async function submitFiles() {
+                if (!activePreview?.can_confirm || reviewBusy) return;
+                reviewBusy = true;
+                const panel = document.getElementById("preview-panel"); panel.inert = true;
+                const progress = document.getElementById("progress"); progress.style.display = "block";
+                reportError("");
+                try {
+                    const form = new FormData(); form.append("preview_id", activePreview.preview_id); form.append("revision", activePreview.revision);
+                    const response = await fetch("/analyze", {method: "POST", body: form});
+                    const data = await response.json();
+                    if (!response.ok) {
+                        if (response.status === 409) document.getElementById("refresh-preview").hidden = false;
+                        if (response.status === 410) document.getElementById("confirm-btn").disabled = true;
+                        throw new Error(data.error);
+                    }
+                    activePreview = null;
+                    window.location.href = data.report_url;
+                } catch (error) { reportError(error.message); }
+                finally { reviewBusy = false; panel.inert = false; progress.style.display = "none"; }
+            }
+			window.addEventListener("pageshow", event => { if (event.persisted) location.reload(); });
+        
