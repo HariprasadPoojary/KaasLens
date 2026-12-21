@@ -91,6 +91,7 @@ class AnalysisResult:
     cash_out: float = 0.0
     net_cash_flow: float = 0.0
     accounts: list[AccountCashFlow] = field(default_factory=list)
+    account_groups: dict = field(default_factory=dict)
 
 
 def _fmt_month(period: pd.Period) -> str:
@@ -132,8 +133,10 @@ def analyze(df: pd.DataFrame, warnings: list[str] | None = None) -> AnalysisResu
     net_savings = (income_paise - expense_paise) / 100
     savings_rate = round((income_paise - expense_paise) / income_paise * 100, 1) if income_paise > 0 else None
 
-    account_flows = []
+    account_flows: list[AccountCashFlow] = []
+    account_groups = {}
     for _, group in df.groupby(["account_id", "account"], sort=False, dropna=False):
+        account_groups.update(dict.fromkeys(group.index, len(account_flows)))
         incoming = sum(group.loc[group["paise"] > 0, "paise"])
         outgoing = -sum(group.loc[group["paise"] < 0, "paise"])
         account_flows.append(AccountCashFlow(str(group["account"].iloc[0]), incoming / 100,
@@ -225,7 +228,7 @@ def analyze(df: pd.DataFrame, warnings: list[str] | None = None) -> AnalysisResu
 
     # ── Prepare transactions table ────────────────────────────────────────────
     transactions = df[["date", "description", "amount", "type", "category", "account", "treatment"]].copy()
-    transactions = transactions.sort_values("date", ascending=False).reset_index(drop=True)
+    transactions = transactions.sort_values("date", ascending=False, kind="stable")
     transactions["date"] = transactions["date"].dt.strftime("%d %b %Y")
 
     return AnalysisResult(
@@ -250,4 +253,5 @@ def analyze(df: pd.DataFrame, warnings: list[str] | None = None) -> AnalysisResu
         cash_out=cash_out_paise / 100,
         net_cash_flow=(cash_in_paise - cash_out_paise) / 100,
         accounts=account_flows,
+        account_groups=account_groups,
     )

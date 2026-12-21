@@ -12,7 +12,7 @@ An intelligent financial statement analyzer that automatically categorizes bank 
 - **Statement Import**: Parse CSV, native Excel (`.xlsx`, `.xls`) and selectable-text PDF bank statements using recognized column headers.
 - **Smart Categorization**: Automatically categorize transactions using ordered literal and regex rules
 - **Interactive Web Interface**: Upload statements and view categorized reports through a clean web UI
-- **Transaction Review**: Review and reclassify uncategorized transactions in real-time
+- **Transaction Review**: Correct any transaction category from the dashboard
 - **Customizable Rules**: Edit and manage transaction categorization rules through the settings interface
 - **HTML Reports**: Generate beautiful, interactive HTML reports with transaction summaries and visualizations
 - **Multi-Statement Support**: Process multiple bank statements in a single analysis
@@ -92,19 +92,20 @@ uv sync
     - Upload one or more CSV, XLSX, XLS or selectable-text PDF bank statements, including a mixture of formats
     - Enter a password when a PDF is locked, or retry, replace or remove that file during preview
     - Optionally filter by date range
-    - Click "Preview selected statements" to inspect imported rows, totals and any warnings
+    - Click "Preview statements" to inspect imported rows, totals and any warnings
     - Select the transaction sheets you want, confirm or change column mappings, and correct or explicitly skip flagged rows
     - Review possible overlapping transactions and choose which copies to remove or keep
     - Optionally assign each statement or worksheet to a registered owned account and resolve possible internal transfers
-    - Review the imported, corrected, skipped, duplicate and date-filtered counts, then click "Confirm & Generate Report"
+    - Review the imported, corrected, skipped, duplicate and date-filtered counts, then click "Confirm and open dashboard"
 
 4. **Review results**:
-    - View the generated HTML report with categorized transactions
-    - Click "Review" to edit categorizations for problematic transactions
+    - Select a dashboard amount, chart mark or category share to inspect its transactions. Net expenses include purchases and refunds. Cash flow includes transfers.
+    - Search or filter the table by date, category, direction and financial treatment. Select a column heading to sort. Clear filters restores all rows.
+    - Select a transaction category to change that row, including a matched payment or refund. The dashboard keeps your filters and updates category totals. You can also review uncategorized transactions in bulk.
     - Open "Review financial treatment" to mark or undo internal transfers, change income to refunds, or assign refund categories
     - Access the "Settings" page to manage categorization rules
-    - In Standard mode, optionally remember reviewed descriptions as exact, direction-specific categorization rules for future imports
-    - Download a standalone HTML report, transaction CSV or printable PDF in either mode
+    - In Standard mode, individual edits suggest known merchants and default to remembering the merchant and payment direction. Uncheck this option to change only the current row. For an unfamiliar business, enter one distinctive word from the description (3–40 English letters). Avoid personal names. A generic entry such as UPI alone saves only the correction. Undo or delete removes the new rule and keeps the correction.
+    - CSV exports cover the filtered rows in their current order. HTML and PDF cover the complete report. Choose Save as PDF in the print dialog. Offline HTML includes interactive charts, filters and exports. Category and treatment edits require the local app.
     - Use "End private session" to discard a private analysis when finished
 
 Upload limits are configured together in `app/const.py`: up to 10 statement files per request, 10 MiB per file, and 50 MiB for the complete request including multipart form data. Change those values in that file to adjust the limits. The upload page displays the current limits. Requests above the total limit and files above the per-file limit are rejected with an error before they are saved for analysis.
@@ -209,6 +210,8 @@ CATEGORY_RULES: list[tuple[str, list[str], str]] = [
 - **Category Name**: The transaction category (e.g., "Income", "Groceries")
 - **Patterns**: List of patterns matched against transaction descriptions. Plain text is a case-insensitive literal; use `case:` for a case-sensitive literal, `re:` for a case-insensitive regular expression, or `re:case:` for a case-sensitive regular expression.
 - **Type**: "credit", "debit", or "both"
+
+Rules run in order and the first match wins. New merchant rules go first. A debit-only merchant correction also stays out of the fallback lookup for refund credits. In Settings, move rules with the priority buttons and check an example payment against your draft. Warnings cover overlapping literal examples and identical regex patterns. The checker does not attempt to prove whether arbitrary regular expressions overlap.
 
 Rules are validated before saving. Invalid regular expressions and malformed rule entries are rejected with an error that identifies the rule and pattern; the settings editor keeps the current edits visible so they can be corrected.
 

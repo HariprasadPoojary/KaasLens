@@ -60,6 +60,8 @@ def categorize_transaction(
 def categorize_dataframe(
     df: pd.DataFrame,
     overrides: dict | None = None,
+    *,
+    refund_fallback: bool = False,
 ) -> pd.DataFrame:
     """
     Add a 'category' column to the normalized transaction dataframe.
@@ -69,7 +71,7 @@ def categorize_dataframe(
 
     overrides: optional {row_index: category} applied after rule matching.
     """
-    compiled = _compile_rules(get_rules())
+    compiled = _compile_rules(get_rules(refund_fallback=refund_fallback))
 
     df = df.copy()
     df["category"] = df.apply(

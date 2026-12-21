@@ -1,365 +1,85 @@
+<!doctype html>
 <html lang="en">
 	<head>
 		<meta charset="UTF-8" />
 		<meta name="viewport" content="width=device-width,initial-scale=1" />
 		<title>LedgerLens — Settings</title>
 		<style>
-			*,
-			*::before,
-			*::after {
-				box-sizing: border-box;
-				margin: 0;
-				padding: 0;
-			}
-			:root {
-				--bg: #080c12;
-				--surface: #0e1520;
-				--surface2: #162030;
-				--surface3: #1c2a3a;
-				--border: rgba(99, 202, 183, 0.12);
-				--accent: #63cab7;
-				--text: #e8f0ee;
-				--muted: #5a7a72;
-				--danger: #e05555;
-			}
-			body {
-				background: var(--bg);
-				color: var(--text);
-				font-family: "DM Mono", monospace;
-				padding: 32px 24px;
-				min-height: 100vh;
-			}
-			.header {
-				display: flex;
-				align-items: center;
-				justify-content: space-between;
-				margin-bottom: 24px;
-				flex-wrap: wrap;
-				gap: 12px;
-			}
-			h1 {
-				font-family: "Syne", sans-serif;
-				font-size: 1.5rem;
-				font-weight: 800;
-				letter-spacing: -0.02em;
-			}
-			.subtitle {
-				color: var(--muted);
-				font-size: 0.78rem;
-				margin-top: 3px;
-			}
-			.back {
-				color: var(--muted);
-				text-decoration: none;
-				font-size: 0.8rem;
-				padding: 7px 14px;
-				border: 1px solid var(--border);
-				border-radius: 7px;
-				transition: all 0.2s;
-			}
-			.back:hover {
-				color: var(--accent);
-				border-color: var(--accent);
-			}
-			.toolbar {
-				display: flex;
-				gap: 10px;
-				margin-bottom: 20px;
-				flex-wrap: wrap;
-				align-items: center;
-			}
-			.btn {
-				padding: 9px 18px;
-				border-radius: 8px;
-				font-family: "DM Mono", monospace;
-				font-size: 0.82rem;
-				cursor: pointer;
-				border: 1px solid var(--border);
-				background: var(--surface2);
-				color: var(--text);
-				transition: all 0.2s;
-			}
-			.btn:hover {
-				border-color: var(--accent);
-				color: var(--accent);
-			}
-			.btn-primary {
-				background: linear-gradient(135deg, #0d5c4e, #1a7a67);
-				border-color: rgba(99, 202, 183, 0.3);
-				color: #e8f0ee;
-				font-family: "Syne", sans-serif;
-				font-weight: 700;
-			}
-			.btn-primary:hover {
-				box-shadow: 0 4px 20px rgba(99, 202, 183, 0.2);
-				color: #e8f0ee;
-			}
-			.btn-danger {
-				border-color: rgba(224, 85, 85, 0.3);
-				color: var(--danger);
-			}
-			.btn-danger:hover {
-				background: rgba(224, 85, 85, 0.1);
-			}
-			#status {
-				font-size: 0.8rem;
-				padding: 6px 12px;
-				border-radius: 6px;
-				display: none;
-			}
-			#status.ok {
-				background: rgba(16, 185, 129, 0.1);
-				color: #6ee7b7;
-				border: 1px solid rgba(16, 185, 129, 0.2);
-				display: block;
-			}
-			#status.err {
-				background: rgba(224, 85, 85, 0.1);
-				color: #fca5a5;
-				border: 1px solid rgba(224, 85, 85, 0.2);
-				display: block;
-			}
-			.categories {
-				display: flex;
-				flex-direction: column;
-				gap: 10px;
-			}
-			.cat-card {
-				background: var(--surface);
-				border: 1px solid var(--border);
-				border-radius: 12px;
-				overflow: hidden;
-				transition: border-color 0.2s;
-			}
-			.cat-card:hover {
-				border-color: rgba(99, 202, 183, 0.22);
-			}
-			.cat-header {
-				display: flex;
-				align-items: center;
-				gap: 10px;
-				padding: 12px 16px;
-				background: var(--surface2);
-				cursor: pointer;
-				user-select: none;
-			}
-			.cat-toggle {
-				color: var(--muted);
-				font-size: 0.7rem;
-				transition: transform 0.2s;
-				flex-shrink: 0;
-			}
-			.cat-toggle.open {
-				transform: rotate(90deg);
-			}
-			.cat-name-wrap {
-				flex: 1;
-				display: flex;
-				align-items: center;
-				gap: 10px;
-			}
-			.cat-name-input {
-				background: transparent;
-				border: none;
-				border-bottom: 1px solid transparent;
-				color: var(--text);
-				font-family: "Syne", sans-serif;
-				font-weight: 700;
-				font-size: 0.9rem;
-				outline: none;
-				padding: 2px 0;
-				flex: 1;
-				transition: border-color 0.2s;
-			}
-			.cat-name-input:focus {
-				border-color: var(--accent);
-			}
-			.type-select {
-				background: var(--surface3);
-				border: 1px solid var(--border);
-				color: var(--muted);
-				padding: 3px 8px;
-				border-radius: 4px;
-				font-size: 0.7rem;
-				font-family: "DM Mono", monospace;
-				outline: none;
-			}
-			.pat-count {
-				font-size: 0.7rem;
-				padding: 2px 8px;
-				border-radius: 4px;
-				background: var(--surface3);
-				color: var(--muted);
-			}
-			.cat-del {
-				color: var(--muted);
-				background: none;
-				border: none;
-				cursor: pointer;
-				font-size: 0.9rem;
-				padding: 4px;
-				border-radius: 4px;
-				transition: color 0.2s;
-				flex-shrink: 0;
-			}
-			.cat-del:hover {
-				color: var(--danger);
-			}
-			.cat-body {
-				padding: 14px 16px;
-				display: none;
-			}
-			.cat-body.open {
-				display: block;
-			}
-			.patterns {
-				display: flex;
-				flex-direction: column;
-				gap: 6px;
-				margin-bottom: 10px;
-			}
-			.pattern-row {
-				display: flex;
-				align-items: center;
-				gap: 8px;
-			}
-			.pattern-input {
-				flex: 1;
-				background: var(--surface3);
-				border: 1px solid var(--border);
-				color: var(--text);
-				padding: 7px 10px;
-				border-radius: 6px;
-				font-family: "DM Mono", monospace;
-				font-size: 0.78rem;
-				outline: none;
-				transition: border-color 0.2s;
-			}
-			.pattern-input:focus {
-				border-color: var(--accent);
-			}
-			.del-pat {
-				background: none;
-				border: none;
-				cursor: pointer;
-				color: var(--muted);
-				font-size: 0.85rem;
-				padding: 4px;
-				border-radius: 3px;
-				transition: color 0.2s;
-				flex-shrink: 0;
-			}
-			.del-pat:hover {
-				color: var(--danger);
-			}
-			.add-pat {
-				font-size: 0.75rem;
-				color: var(--accent);
-				background: none;
-				border: 1px dashed rgba(99, 202, 183, 0.3);
-				border-radius: 6px;
-				padding: 5px 12px;
-				cursor: pointer;
-				transition: all 0.2s;
-				font-family: "DM Mono", monospace;
-			}
-			.add-pat:hover {
-				background: rgba(99, 202, 183, 0.06);
-			}
-			.empty-pat {
-				color: var(--muted);
-				font-size: 0.78rem;
-				font-style: italic;
-				padding: 4px 0;
-			}
-			.add-cat-row {
-				background: var(--surface);
-				border: 1px dashed var(--border);
-				border-radius: 12px;
-				padding: 14px 16px;
-				display: flex;
-				gap: 10px;
-				align-items: center;
-				margin-top: 4px;
-			}
-			.new-cat-input {
-				flex: 1;
-				background: var(--surface2);
-				border: 1px solid var(--border);
-				color: var(--text);
-				padding: 9px 12px;
-				border-radius: 7px;
-				font-family: "Syne", sans-serif;
-				font-weight: 600;
-				font-size: 0.88rem;
-				outline: none;
-				transition: border-color 0.2s;
-			}
-			.new-cat-input:focus {
-				border-color: var(--accent);
-			}
-			.syntax-legend {
-				display: flex;
-				flex-wrap: wrap;
-				align-items: center;
-				gap: 6px;
-				background: var(--surface);
-				border: 1px solid var(--border);
-				border-radius: 9px;
-				padding: 10px 16px;
-				margin-bottom: 16px;
-				font-size: 0.75rem;
-				color: var(--muted);
-			}
-			.legend-title {
-				color: var(--accent);
-				font-weight: 600;
-				margin-right: 4px;
-			}
-			.legend-item code {
-				background: var(--surface3);
-				padding: 1px 6px;
-				border-radius: 4px;
-				color: var(--text);
-				font-family: "DM Mono", monospace;
-				font-size: 0.73rem;
-			}
-			.legend-sep {
-				color: var(--border);
-			}
-		</style>
-	</head>
-	<body>
-		<div class="header">
-			<div>
-				<h1>⚙ LedgerLens — Settings</h1>
-				<div class="subtitle">
-					Report retention and transaction categorization
-				</div>
-			</div>
-			<div><a href="/accounts" class="back">Accounts</a> · <a href="/" class="back">← Back to upload</a></div>
-		</div>
-		<section class="syntax-legend" style="margin: 16px 0">
-			<h2 style="font-size: 1rem; margin: 0; width: 100%">Saved report retention</h2>
-			<p style="width: 100%">Standard reports and sessions expire after the configured number of days since they were last saved. Reducing the period can immediately delete expired reports.</p>
+__STYLES__
+.toolbar, .add-cat-row, .pattern-row, .cat-header, .cat-name-wrap, .syntax-legend { display: flex; align-items: center; gap: 8px; flex-wrap: wrap }
+.cat-card { scroll-margin-top: 100px; margin-block: 10px; background: white; padding: 12px; border: 1px solid var(--line); border-radius: 10px }
+.cat-name-wrap, .pattern-input, .new-cat-input, .cat-name-input { flex: 1 1 170px; min-width: 0 }
+.cat-name-input { font-weight: 600 }
+.cat-toggle, .cat-pattern-count { flex: none; white-space: nowrap }
+.cat-toggle { width: 7rem }
+.cat-pattern-count { width: 7.5rem }
+.cat-body { display: none; margin-top: 12px }
+.cat-body.open { display: block }
+.pattern-row { margin: 6px 0 }
+.syntax-legend { margin: 12px 0; color: var(--muted) }
+.retention { margin: 16px 0 }
+.retention h2 { font-size: 1rem; margin: 0 }
+.retention label { display: block; font-weight: 600; margin-bottom: 6px }
+.retention-controls { display: flex; align-items: center; gap: 10px; flex-wrap: wrap }
+#retention-days { width: 8rem }
+.cat-toggle::before {
+    content: "";
+    display: inline-block;
+    width: 7px;
+    height: 7px;
+    margin: 0 10px 2px 0;
+    border: solid currentColor;
+    border-width: 0 2px 2px 0;
+    transform: rotate(-45deg);
+}
+.cat-toggle[aria-expanded="true"]::before { transform: translateY(-2px) rotate(45deg) }
+@media (max-width: 650px) {
+    .cat-name-wrap { order: 1; flex-basis: 100% }
+    .cat-name-input { flex-basis: 100% }
+    .type-select { flex: 1 }
+    .cat-toggle { margin-right: auto }
+}
+code { color: var(--ink); font-weight: 600 }
+.toolbar { position: sticky; top: 0; background: var(--fog); padding: 8px 0; z-index: 1 }
+.toolbar #status { margin: 0 }
+.cat-del, .del-pat, .btn-danger { color: var(--orange) }
+</style>
+<link rel="icon" href="data:,">
+</head>
+<body>
+__NAV__
+<main class="narrow">
+<h1>Settings</h1>
+        <section class="retention panel">
+			<h2>Saved report retention</h2>
+			<p>Standard reports and sessions expire after the configured number of days since they were last saved. Reducing the period can immediately delete expired reports.</p>
 			<label for="retention-days">Days to keep saved reports</label>
-			<input class="new-cat-input" id="retention-days" type="number" min="1" max="36500" step="1" value="180" />
-			<button class="btn" id="save-retention" onclick="saveRetention()" disabled>Save retention</button>
-			<span id="retention-status" role="status"></span>
+			<div class="retention-controls">
+				<input id="retention-days" type="number" min="1" max="36500" step="1" value="180" />
+				<button class="btn" id="save-retention" onclick="saveRetention()" disabled>Save retention</button>
+				<span id="retention-status" role="status"></span>
+			</div>
 		</section>
-		<h2 style="font-size: 1rem">Category rules</h2>
+		<h2>Category rules</h2>
+        <p>The first matching rule for the payment direction wins. Move a rule up to give it priority. Changes apply to future imports.</p>
+        <div class="line">
+            <input id="example" aria-label="Example payment" placeholder="Example payment, e.g. Swiggy">
+            <select id="example-direction" aria-label="Payment direction"><option value="debit">Debit</option><option value="credit">Credit</option></select>
+            <button onclick="checkRules()">Check matches and conflicts</button>
+        </div>
+        <div id="matches" role="status"></div>
 		<div class="toolbar">
-			<button class="btn btn-primary" onclick="saveRules()">
-				💾 Save Changes
+			<button class="primary" onclick="saveRules()">
+				Save changes
 			</button>
-			<button class="btn" onclick="loadRules()">↺ Reload</button>
+			<button class="btn" onclick="loadRules().catch(showError)">Reload</button>
 			<button class="btn btn-danger" onclick="resetRules()">
 				Reset to defaults
 			</button>
-			<span id="status"></span>
+			<span id="status" role="status"></span>
 		</div>
 		<div class="syntax-legend">
-			<span class="legend-title">Pattern syntax:</span>
+			<span class="legend-title">Patterns</span>
 			<span class="legend-item"
 				><code>zomato</code> substring, case-insensitive</span
 			>
@@ -388,7 +108,8 @@
 			/>
 			<button class="btn" onclick="addCategory()">+ Add Category</button>
 		</div>
-		<script>
+		</main>
+<script>
 			let rules = [];
 			let savedRetention;
 			async function loadRetention() {
@@ -419,8 +140,15 @@
 
 			async function loadRules() {
 				const res = await fetch("/api/rules");
-				rules = await res.json();
-				render();
+				if (!res.ok) throw new Error("Could not load rules. Try Reload.");
+                rules = await res.json();
+                render();
+                await checkRules();
+                const rule = location.hash.match(/^#rule-(\d+)$/);
+                if (rule && rules[rule[1]]) {
+                    openCard(Number(rule[1]));
+                    document.querySelector(`#body-${rule[1]} input`)?.focus();
+                }
 			}
 
 			function render() {
@@ -434,18 +162,20 @@
 					.map(
 						(r, ri) => `
       <div class="cat-card">
-        <div class="cat-header" onclick="toggleCard(${ri})">
-          <span class="cat-toggle" id="tog-${ri}">▶</span>
+        <div class="cat-header">
+          <button class="cat-toggle" aria-expanded="false" aria-controls="body-${ri}" id="tog-${ri}" onclick="toggleCard(${ri})">Rule ${ri+1}</button>
           <div class="cat-name-wrap">
-            <input class="cat-name-input" value="${esc(r.category)}" onclick="event.stopPropagation()"
+            <input aria-label="Category name" class="cat-name-input" value="${esc(r.category)}" onclick="event.stopPropagation()"
                    oninput="rules[${ri}].category=this.value" placeholder="Category name"/>
-            <select class="type-select" onchange="rules[${ri}].txn_type=this.value" onclick="event.stopPropagation()">
+            <select aria-label="Rule direction" class="type-select" onchange="rules[${ri}].txn_type=this.value" onclick="event.stopPropagation()">
               <option value="both" ${r.txn_type === "both" ? "selected" : ""}>both</option>
               <option value="credit" ${r.txn_type === "credit" ? "selected" : ""}>credit only</option>
               <option value="debit" ${r.txn_type === "debit" ? "selected" : ""}>debit only</option>
             </select>
-            <span class="pat-count">${r.patterns.length} pattern${r.patterns.length !== 1 ? "s" : ""}</span>
+            <button class="cat-pattern-count" onclick="toggleCard(${ri})">${r.patterns.length} pattern${r.patterns.length !== 1 ? "s" : ""}</button>
           </div>
+          <button aria-label="Raise priority" onclick="moveRule(${ri},-1)" ${!ri?'disabled':''}>↑</button>
+          <button aria-label="Lower priority" onclick="moveRule(${ri},1)" ${ri===rules.length-1?'disabled':''}>↓</button>
           <button class="cat-del" onclick="event.stopPropagation();delCat(${ri})" title="Delete">✕</button>
         </div>
         <div class="cat-body" id="body-${ri}">
@@ -456,9 +186,9 @@
 							.map(
 								(p, pi) => `
                 <div class="pattern-row">
-                  <input class="pattern-input" value="${esc(p)}"  placeholder="e.g. Zomato  or  case:NEFT  or  re:\bUPI/\w+"
+                  <input aria-label="Pattern ${pi+1}" class="pattern-input" value="${esc(p)}"  placeholder="e.g. Zomato"
                          oninput="rules[${ri}].patterns[${pi}]=this.value"/>
-                  <button class="del-pat" onclick="delPat(${ri},${pi})">✕</button>
+                  <button aria-label="Remove pattern" class="del-pat" onclick="delPat(${ri},${pi})">✕</button>
                 </div>`,
 							)
 							.join("")
@@ -472,13 +202,44 @@
 					.join("");
 			}
 
-			function toggleCard(ri) {
+			function moveRule(i, delta) {
+                const target = i + delta;
+                [rules[i],rules[target]] = [rules[target],rules[i]];
+                render();
+                document.getElementById("tog-"+target).focus();
+                checkRules();
+            }
+            function draft() {
+                return rules.map(r => ({ ...r, patterns:r.patterns.filter(p => p.trim()) }));
+            }
+            async function checkRules() {
+                const target = document.getElementById("matches");
+                const description = document.getElementById("example").value;
+                const direction = document.getElementById("example-direction").value;
+                try {
+                    const response = await fetch("/api/rules/check", {
+                        method:"POST", headers:{"Content-Type":"application/json"},
+                        body: JSON.stringify({rules:draft(),description,direction})
+                    });
+                    const result = await response.json();
+                    if (!response.ok) throw new Error(result.error);
+                    const matches = description ? (result.matches.length ?
+                        "First match wins. " + result.matches.join(" then ") : "No matching rule.") : "";
+                    target.textContent = [matches,...result.conflicts].join(" ") ||
+                        "No obvious conflicts. Try an example to check overlapping patterns.";
+                    target.className = result.conflicts.length ? "notice" : "notice ok";
+                } catch (error) {
+                    target.className = "notice";
+                    target.textContent = error.message;
+                }
+            }
+            function toggleCard(ri) {
 				document.getElementById(`body-${ri}`).classList.toggle("open");
-				document.getElementById(`tog-${ri}`).classList.toggle("open");
+				document.getElementById(`tog-${ri}`).setAttribute("aria-expanded",document.getElementById(`body-${ri}`).classList.contains("open"));
 			}
 			function openCard(ri) {
 				document.getElementById(`body-${ri}`)?.classList.add("open");
-				document.getElementById(`tog-${ri}`)?.classList.add("open");
+				document.getElementById(`tog-${ri}`)?.setAttribute("aria-expanded","true");
 			}
 			function addPat(ri) {
 				rules[ri].patterns.push("");
@@ -512,10 +273,7 @@
 				setTimeout(() => openCard(rules.length - 1), 50);
 			}
 			async function saveRules() {
-				const cleaned = rules.map((r) => ({
-					...r,
-					patterns: r.patterns.filter((p) => p.trim()),
-				}));
+				const cleaned = draft();
 				const s = document.getElementById("status");
 				try {
 					const res = await fetch("/api/rules", {
@@ -529,13 +287,10 @@
 					}
 					const data = await res.json();
 					s.className = "ok";
-					s.textContent = `✓ Saved ${data.count} categories`;
+					s.textContent = `Saved ${data.count} rules`;
 					rules = cleaned;
 					render();
-					setTimeout(() => {
-						s.className = "";
-						s.style.display = "none";
-					}, 3000);
+					await checkRules();
 				} catch (err) {
 					s.className = "err";
 					s.textContent = "⚠ " + err.message;
@@ -553,10 +308,7 @@
 				const s = document.getElementById("status");
 				s.className = "ok";
 				s.textContent = "↺ Reset to defaults";
-				setTimeout(() => {
-					s.className = "";
-					s.style.display = "none";
-				}, 3000);
+				await checkRules();
 			}
 			function esc(s) {
 				return String(s)
@@ -565,7 +317,8 @@
 					.replace(/>/g, "&gt;")
 					.replace(/"/g, "&quot;");
 			}
-			loadRules();
+            function showError(e) { document.getElementById("status").textContent = e.message; }
+            loadRules().catch(showError);
 		</script>
 	</body>
 </html>

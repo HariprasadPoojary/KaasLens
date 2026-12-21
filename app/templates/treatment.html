@@ -4,20 +4,22 @@
 <meta charset="utf-8"><meta name="viewport" content="width=device-width, initial-scale=1">
 <title>LedgerLens — Financial treatment</title>
 <style>
-body { background:#0f172a; color:#e2e8f0; font:15px system-ui,sans-serif; margin:32px auto; max-width:1150px; padding:0 20px }
-a { color:#63cab7 } table { width:100%; border-collapse:collapse; background:#1e293b } th,td { padding:10px; border-bottom:1px solid #475569; text-align:left; overflow-wrap:anywhere }
-select,input,button { font:inherit; padding:8px; border:1px solid #64748b; border-radius:6px; background:#0f172a; color:inherit } button { cursor:pointer; background:#16695d } .scroll { overflow:auto; margin:16px 0 } #status { color:#fbbf24 } [hidden] { display:none }
+__STYLES__
+
 </style>
+<link rel="icon" href="data:,">
 </head>
 <body>
+__NAV__
+<main>
 <a href="/report/{{ session_id }}">Back to report</a>
 <h1>Review financial treatment</h1>
 <p>Mark money moving between your own accounts as an internal transfer, even when only one side is imported. Mark incoming refunds and reversals as refunds. Restore income or purchase to undo a classification. All cash movements remain in the report.</p>
 <label>Find transactions <input id="search" type="search"></label>
-<div class="scroll">
+<div class="scroll panel" tabindex="0">
 <table><thead><tr><th>Date</th><th>Description</th><th>Account</th><th>Category</th><th>Amount</th><th>Treatment</th><th>Refund category</th></tr></thead>
 <tbody>{% for row in rows %}
-<tr><td>{{ row.date }}</td><td>{{ row.description }}</td><td>{{ row.account }}</td><td>{{ row.category }}</td><td>{{ "%+.2f"|format(row.amount) }}</td>
+<tr><td>{{ row.date }}</td><td>{{ row.description }}</td><td>{{ row.account }}</td><td>{{ row.refund_category if row.treatment == "refund" else row.category }}</td><td>{{ "%+.2f"|format(row.amount) }}</td>
 <td><select aria-label="Treatment for {{ row.description }}" data-index="{{ row.index }}" data-original="{{ row.treatment }}">
 {% for option in row.options %}<option value="{{ option }}" {% if option == row.treatment %}selected{% endif %}>{{ "Internal transfer" if option == "transfer" else option|capitalize }}</option>{% endfor %}
 </select></td><td>{% if row.amount > 0 %}
@@ -26,11 +28,12 @@ select,input,button { font:inherit; padding:8px; border:1px solid #64748b; borde
 {% for category in categories %}<option value="{{ category }}" {% if category == row.refund_category %}selected{% endif %}>{{ category }}</option>{% endfor %}
 {% if row.refund_category and row.refund_category not in categories %}<option selected value="{{ row.refund_category }}">{{ row.refund_category }}</option>{% endif %}
 </select>{% endif %}</td></tr>{% endfor %}</tbody></table></div>
-<button id="save" type="button">Save treatment changes</button>
+<button class="primary" id="save" type="button">Save treatment changes</button>
 <p id="status" role="status"></p>
+</main>
 <script>
 document.getElementById("search").oninput = event => {
-    for (const row of document.querySelectorAll("tbody tr")) row.hidden = !row.textContent.toLowerCase().includes(event.target.value.toLowerCase());
+    for (const row of document.querySelectorAll("tbody tr")) row.hidden = ![...row.cells].slice(0,5).some(cell => cell.textContent.toLowerCase().includes(event.target.value.toLowerCase()));
 };
 for (const select of document.querySelectorAll("select[data-index]")) {
     select.onchange = () => {

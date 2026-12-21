@@ -6,6 +6,24 @@ This repository contains a local financial statement analyzer. Users upload one 
 
 The application is aimed at personal bank statements, including Indian bank formats and payment descriptions such as UPI, NEFT, IMPS, ACH, and merchant names. Keep processing local and avoid adding paid services or external data dependencies without a direct request.
 
+## Roadmap and architectural decisions
+
+- Maintain [roadmap.md](roadmap.md) as the record of planned work, priorities, stable task IDs, acceptance criteria, implementation status and verification results. Keep automated test results, browser verification and regression history with the affected tasks.
+- Maintain [adr.md](adr.md) as the architecture decision record. Consult relevant accepted ADRs before planning or implementing changes. Record significant decisions about architecture, dependencies, data handling, privacy, security, financial semantics and compatibility when they are made.
+- Assign each new decision the next stable ADR number. Record its status, related roadmap tasks, context, decision, rationale, alternatives considered when known, and consequences. Include supporting sources where applicable. Link the ADR from the relevant roadmap task or phase.
+- When changing an accepted decision, add a replacement ADR, mark the previous entry Superseded and link the two records. Keep the decision history and existing roadmap task IDs intact.
+- Keep private financial records and sensitive identifying information out of both documents.
+
+## Pull request title and summary
+
+- When the user asks for a pull request title or summary, inspect the current branch diff, relevant roadmap task, and verification results.
+- Give the title first, followed by the PR body formatted according to [.github/PULL_REQUEST_TEMPLATE.md](.github/PULL_REQUEST_TEMPLATE.md).
+- Use a concise, imperative title that identifies the outcome. Include a stable roadmap task ID at the start when the work implements or completes one, for example `P2.4 Preserve genuine repeat payments`.
+- Keep the `## Summary` section brief and explain the purpose and user-visible outcome.
+- Populate `## Changes` with concrete, reviewer-focused bullets covering implementation, tests, documentation, and any roadmap or ADR updates.
+- Preserve `## Testing` and mark each checkbox honestly based on commands actually run or browser workflows actually verified. Do not report a check as passed when it was not run.
+- Use the exact template headings and replace all placeholder comments. Do not include private financial records, account numbers, transaction details, uploaded statement contents, or secrets.
+
 ## Run and project layout
 
 - Python 3.14+ is specified in `pyproject.toml`; dependencies are managed with `uv`.

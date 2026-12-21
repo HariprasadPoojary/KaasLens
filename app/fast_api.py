@@ -38,6 +38,7 @@ from starlette.formparsers import MultiPartException, MultiPartParser
 from starlette.types import ASGIApp, Message, Receive, Scope, Send
 
 from app import const
+from app.app_shell import asset, page
 from app.accounts import load_accounts, save_account
 from app.analyzer import analyze
 from app.categorizer import categorize_dataframe
@@ -53,6 +54,7 @@ from app.import_review import (
     read_file,
     store_preview,
 )
+from app.merchant_rules import matching_rules, merchant_word, rule_conflicts
 from app.parser import merge_statements
 from app.report_builder import REPORT_VERSION, generate_report, render_report
 from app.rules_store import (
@@ -60,6 +62,7 @@ from app.rules_store import (
     get_rules_as_dicts,
     reset_to_defaults,
     save_rules,
+    validated_rules,
 )
 
 # ── Directories ───────────────────────────────────────────────────────────────
@@ -69,7 +72,6 @@ UPLOAD_DIR = BASE_DIR / "uploads"
 REPORT_DIR = BASE_DIR / "reports"
 SESSION_DIR = BASE_DIR / "sessions"
 DATA_DIR = BASE_DIR / "data"
-TEMPLATES_DIR = BASE_DIR / "app" / "templates"
 
 for d in (UPLOAD_DIR, REPORT_DIR, SESSION_DIR, DATA_DIR):
     d.mkdir(exist_ok=True)
@@ -941,7 +943,7 @@ async def get_report(session_id: str):
         or path.is_symlink()
     ):
         return HTMLResponse(
-            "<h2 style='font-family:sans-serif;padding:40px'>Report not found.</h2>",
+            "Report not found. <a href='/'>Open a recent report or import again</a>",
             status_code=404,
         )
 
@@ -1022,30 +1024,32 @@ async def review_page(session_id: str):
     data = _load_session(session_id)
     if data is None:
         return HTMLResponse(
-            "<h2 style='font-family:sans-serif;padding:40px'>Session not found.</h2>",
+            "Session not found. <a href='/'>Open a recent report or import again</a>",
             status_code=404,
         )
 
-    df = data["df"]
+    df = ensure_treatments(data["df"])
+    refunds = df["treatment"].eq("refund")
+    df.loc[refunds, "category"] = df.loc[refunds, "refund_category"]
     private = session_id in private_sessions
     other_df = df[df["category"].isin(["Other", "Other Income"])].copy()
 
     if other_df.empty:
         return HTMLResponse(
-            f"""<html><body style='font-family:sans-serif;padding:40px;background:#0f172a;color:#e2e8f0'>
-        <h2>✅ No uncategorized transactions!</h2><br>
-        <a href='/report/{session_id}' style='color:#63cab7'>← Back to report</a></body></html>"""
+            f'<p>All transactions have categories.</p><a href="/report/{session_id}">Back to report</a>'
         )
 
-    categories = get_category_names()
-    cat_options = "".join(
-        f'<option value="{escape(c, quote=True)}">{escape(c)}</option>' for c in categories
-    )
+    options = {
+        refund: "".join(
+            f'<option value="{escape(c, quote=True)}">{escape(c)}</option>'
+            for c in sorted(_category_choices(refund))
+        ) for refund in (True, False)
+    }
 
     rows_html = ""
     for idx, row in other_df.iterrows():
         amt_class = "pos" if row["amount"] > 0 else "neg"
-        amt_sign = "+" if row["amount"] > 0 else ""
+        amt_sign = "+" if row["amount"] > 0 else "−" if row["amount"] < 0 else ""
         date_str = escape(str(row["date"])[:10])
         desc = escape(str(row["description"]), quote=True)
         current_category = escape(str(row["category"]))
@@ -1056,15 +1060,15 @@ async def review_page(session_id: str):
           <td class="desc" title="{desc}">{desc}</td>
           <td class="{escape(amt_class, quote=True)} mono">{escape(amt_sign)}₹{abs(row['amount']):,.2f}</td>
           <td><span class="cur-cat">{current_category}</span></td>
-          <td><select class="cat-select" data-idx="{row_index}">
+          <td><select class="cat-select" aria-label="Category for {desc}" data-idx="{row_index}">
             <option value="">— keep as {current_category} —</option>
-            {cat_options}
+            {options[row["treatment"] == "refund"]}
           </select></td>
         </tr>"""
 
     return HTMLResponse(
-        (TEMPLATES_DIR / "review.html")
-        .read_text(encoding="utf-8")
+        page("review.html")
+        .replace("__RULE_ACTIONS__", asset("rule_actions.js"))
         .replace("__SESSION_ID__", json.dumps(session_id))
         .replace("__OTHER_COUNT__", str(len(other_df)))
         .replace("__REVIEW_MODE__", "private" if private else "standard")
@@ -1073,12 +1077,37 @@ async def review_page(session_id: str):
             (
                 ""
                 if private
-                else '<label><input type="checkbox" id="remember-rules"> Remember changed descriptions as exact, direction-specific rules for future imports</label>'
+                else '<label><input type="checkbox" id="remember-rules"> Remember recognized merchants for future payments in the same direction</label>'
             ),
         )
         .replace("__ROWS__", rows_html)
         .replace("__REPORT_URL__", f"/report/{session_id}")
     )
+
+
+def _category_choices(refund: bool) -> set[str]:
+    categories = set(get_category_names()) | {"Other", "Other Income"}
+    if refund:
+        return (categories - {"Income", "Other Income"}) | {"Unallocated refunds"}
+    return categories
+
+
+@app.get("/review/{session_id}/categories/{index}")
+async def category_choices(session_id: str, index: int):
+    data = _load_session(session_id)
+    if data is None or index not in data["df"].index:
+        return JSONResponse(status_code=404, content={"error": "Session not found. Reopen or import the statement."})
+    row = ensure_treatments(data["df"]).loc[index]
+    description = str(row["description"])
+    direction = str(row["type"]) if row["amount"] else ""
+    choices: dict = {"categories": sorted(_category_choices(row["treatment"] == "refund"))}
+    if session_id not in private_sessions:
+        choices.update(
+            direction=direction,
+            merchant=merchant_word(description),
+            matches=matching_rules(get_rules_as_dicts(), description, direction),
+        )
+    return choices
 
 
 @app.post("/review/{session_id}")
@@ -1105,39 +1134,42 @@ async def apply_review(session_id: str, request: Request):
         )
 
     submitted = body["overrides"]
-    overrides: dict[int, str] = {}
-    valid_categories = set(get_category_names())
+    df = ensure_treatments(data["df"])
+    supplied = body.get("merchant")
+    if supplied is not None and (not isinstance(supplied, str) or len(submitted) != 1):
+        return JSONResponse(status_code=400, content={"error": "Choose a merchant for one transaction."})
+    new_rules: dict[tuple[str, str], str] = {}
+    skipped = False
+    allowed = {refund: _category_choices(refund) for refund in (True, False)}
+    if not submitted:
+        return JSONResponse(status_code=400, content={"error": "No changes submitted."})
     for raw_idx, category in submitted.items():
-        if not isinstance(raw_idx, str) or not re.fullmatch(r"-?\d+", raw_idx):
+        if not isinstance(raw_idx, str) or not re.fullmatch(r"-?\d{1,10}", raw_idx) or int(raw_idx) not in df.index:
             return JSONResponse(status_code=400, content={"error": "Invalid transaction index."})
         idx = int(raw_idx)
-        if not isinstance(category, str) or category not in valid_categories:
-            return JSONResponse(status_code=400, content={"error": "Invalid category."})
-        overrides[idx] = category
-    if not overrides:
-        return JSONResponse(status_code=400, content={"error": "No changes submitted."})
-
-    df = data["df"].copy()
-    if any(idx not in df.index for idx in overrides):
-        return JSONResponse(status_code=400, content={"error": "Invalid transaction index."})
-    for idx, cat in overrides.items():
-        df.at[idx, "category"] = cat
-
-    new_rules: dict[tuple[str, str], str] = {}
-    if remember:
-        for idx, category in overrides.items():
-            row = df.loc[idx]
-            pattern = r"re:case:\A" + re.escape(str(row["description"])) + r"\Z"
+        row = df.loc[idx]
+        refund = row["treatment"] == "refund"
+        if not isinstance(category, str) or category not in allowed[refund]:
+            return JSONResponse(status_code=400, content={"error": "Invalid category. Choose a category for this treatment."})
+        df.at[idx, "refund_category" if refund else "category"] = category
+        if remember:
+            pattern = merchant_word(str(row["description"]), supplied)
+            if not pattern or not row["amount"]:
+                skipped = True
+                continue
             key = (pattern, str(row["type"]))
             if key in new_rules and new_rules[key] != category:
-                return JSONResponse(
-                    status_code=400,
-                    content={
-                        "error": "Identical descriptions with the same direction have conflicting categories. Save these corrections without remembering rules."
-                    },
-                )
+                return JSONResponse(status_code=400, content={
+                    "error": "The same merchant has conflicting categories. Save without remembering rules."
+                })
             new_rules[key] = category
 
+    response: dict = {"report_url": f"/report/{session_id}"}
+    if skipped:
+        response["notice"] = (
+            "Correction saved. A rule needs a more specific merchant word. "
+            "Select the category again and enter a business name from the payment."
+        )
     try:
         analysis = analyze(df, data["warnings"])
         if private is not None:
@@ -1150,17 +1182,24 @@ async def apply_review(session_id: str, request: Request):
             _save_session(session_id, {**data, "df": df})
             if new_rules:
                 rules = [
-                    {"category": category, "patterns": [pattern], "txn_type": direction}
+                    {"category": category, "patterns": [pattern], "txn_type": direction, "source": "merchant"}
                     for (pattern, direction), category in new_rules.items()
                 ]
-                # Repeating a submission should not accumulate identical rules.
-                save_rules(rules + [rule for rule in get_rules_as_dicts() if rule not in rules])
+                existing = get_rules_as_dicts()
+                # Repeating a submission must not duplicate the leading rules.
+                additions = [] if existing[:len(rules)] == rules else rules
+                if additions:
+                    try:
+                        save_rules(additions + existing)
+                        response["rules"] = additions
+                    except (OSError, ValueError):
+                        response["notice"] = "Correction saved. Could not save the merchant rule. Check Settings."
     except Exception:
         return JSONResponse(
             status_code=500, content={"error": "Could not save the review. Please try again."}
         )
 
-    return JSONResponse(content={"report_url": f"/report/{session_id}"})
+    return JSONResponse(content=response)
 
 
 @app.get("/treatment/{session_id}", response_class=HTMLResponse)
@@ -1170,7 +1209,7 @@ async def treatment_page(session_id: str):
         return HTMLResponse("Session not found.", status_code=404)
     frame = ensure_treatments(data["df"])
     template = Environment(autoescape=select_autoescape(["html"])).from_string(
-        (TEMPLATES_DIR / "treatment.html").read_text(encoding="utf-8")
+        page("treatment.html")
     )
     rows = [
         {"index": int(cast(int, idx)), "date": str(row["date"])[:10], "description": row["description"],
@@ -1227,7 +1266,7 @@ async def apply_treatment(session_id: str, request: Request):
 
 @app.get("/accounts", response_class=HTMLResponse)
 def accounts_page():
-    return HTMLResponse((TEMPLATES_DIR / "accounts.html").read_text(encoding="utf-8"))
+    return HTMLResponse(page("accounts.html", "/accounts"))
 
 
 @app.get("/api/accounts")
@@ -1257,7 +1296,7 @@ async def delete_account(identifier: str):
 
 @app.get("/settings", response_class=HTMLResponse)
 def settings_page():
-    return (TEMPLATES_DIR / "settings.html").read_text(encoding="utf-8")
+    return page("settings.html", "/settings")
 
 
 @app.get("/api/settings")
@@ -1306,6 +1345,39 @@ async def save_rules_api(request: Request):
         return JSONResponse(status_code=400, content={"error": str(e)})
 
 
+@app.delete("/api/rules/merchant")
+async def delete_merchant_rule(request: Request):
+    try:
+        rule = await request.json()
+        rules = get_rules_as_dicts()
+        if not isinstance(rule, dict) or rule.get("source") != "merchant" or rule not in rules:
+            return JSONResponse(status_code=409, content={"error": "Rule changed. Check the current list in Settings."})
+        rules.remove(rule)
+        save_rules(rules)
+    except (ValueError, OSError):
+        return JSONResponse(status_code=400, content={"error": "Could not remove the rule. Check Settings."})
+    return {"ok": True}
+
+
+@app.post("/api/rules/check")
+async def check_rules(request: Request):
+    try:
+        body = await request.json()
+        if not isinstance(body, dict):
+            raise ValueError("Provide rules to check.")
+        rules = validated_rules(body.get("rules"))
+        direction = body.get("direction")
+        description = body.get("description", "")
+        if direction not in ("credit", "debit") or not isinstance(description, str):
+            raise ValueError("Choose a direction and enter an example payment.")
+        return {
+            "conflicts": rule_conflicts(rules),
+            "matches": matching_rules(rules, description, direction) if description else [],
+        }
+    except ValueError as error:
+        return JSONResponse(status_code=400, content={"error": str(error)})
+
+
 @app.post("/api/rules/reset")
 def reset_rules_api():
     reset_to_defaults()
@@ -1318,7 +1390,7 @@ def reset_rules_api():
 @app.get("/", response_class=HTMLResponse)
 async def index():
     """Serve the main HTML page with the file upload form."""
-    template = (TEMPLATES_DIR / "index.html").read_text(encoding="utf-8")
+    template = page("index.html", "/")
     mib = 1024 * 1024
     return (
         template.replace("__RECENT_SESSIONS__", _recent_sessions_html())
