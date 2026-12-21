@@ -14,6 +14,28 @@ __STYLES__
 .cat-body.open { display: block }
 .pattern-row { margin: 6px 0 }
 .syntax-legend { margin: 12px 0; color: var(--muted) }
+.retention { margin: 16px 0 }
+.retention h2 { font-size: 1rem; margin: 0 }
+.retention label { display: block; font-weight: 600; margin-bottom: 6px }
+.retention-controls { display: flex; align-items: center; gap: 10px; flex-wrap: wrap }
+#retention-days { width: 8rem }
+.cat-toggle::before {
+    content: "";
+    display: inline-block;
+    width: 7px;
+    height: 7px;
+    margin: 0 10px 2px 0;
+    border: solid currentColor;
+    border-width: 0 2px 2px 0;
+    transform: rotate(-45deg);
+}
+.cat-toggle[aria-expanded="true"]::before { transform: translateY(-2px) rotate(45deg) }
+@media (max-width: 650px) {
+    .cat-name-wrap { order: 1; flex-basis: 100% }
+    .cat-name-input { flex-basis: 100% }
+    .type-select { flex: 1 }
+    .cat-toggle { margin-right: auto }
+}
 code { color: var(--ink); font-weight: 600 }
 .toolbar { position: sticky; top: 0; background: var(--fog); padding: 8px 0; z-index: 1 }
 .toolbar #status { margin: 0 }
@@ -25,13 +47,15 @@ code { color: var(--ink); font-weight: 600 }
 __NAV__
 <main class="narrow">
 <h1>Settings</h1>
-        <section class="syntax-legend panel" style="margin: 16px 0">
-			<h2 style="font-size: 1rem; margin: 0; width: 100%">Saved report retention</h2>
-			<p style="width: 100%">Standard reports and sessions expire after the configured number of days since they were last saved. Reducing the period can immediately delete expired reports.</p>
+        <section class="retention panel">
+			<h2>Saved report retention</h2>
+			<p>Standard reports and sessions expire after the configured number of days since they were last saved. Reducing the period can immediately delete expired reports.</p>
 			<label for="retention-days">Days to keep saved reports</label>
-			<input class="new-cat-input" id="retention-days" type="number" min="1" max="36500" step="1" value="180" />
-			<button class="btn" id="save-retention" onclick="saveRetention()" disabled>Save retention</button>
-			<span id="retention-status" role="status"></span>
+			<div class="retention-controls">
+				<input id="retention-days" type="number" min="1" max="36500" step="1" value="180" />
+				<button class="btn" id="save-retention" onclick="saveRetention()" disabled>Save retention</button>
+				<span id="retention-status" role="status"></span>
+			</div>
 		</section>
 		<h2>Category rules</h2>
         <p>The first matching rule for the payment direction wins. Move a rule up to give it priority. Changes apply to future imports.</p>

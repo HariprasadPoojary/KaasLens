@@ -169,7 +169,7 @@ td .figure {
 	width: 100%;
 	display: block;
 	margin-top: 5px;
-	padding: 9px 7px;
+	padding-block: 9px;
 	height: 42px;
 }
 #scope,

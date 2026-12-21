@@ -129,6 +129,31 @@ select {
 	color: var(--ink);
 	accent-color: var(--jade);
 }
+select:not([multiple]):not([size]) {
+	appearance: none;
+	padding-inline-end: 38px;
+	background-image: url("data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' viewBox='0 0 16 16'%3E%3Cpath d='M3 6l5 5 5-5' fill='none' stroke='%2300745f' stroke-width='1.8' stroke-linecap='round' stroke-linejoin='round'/%3E%3C/svg%3E");
+	background-repeat: no-repeat;
+	background-position: right 12px center;
+	background-size: 16px;
+	cursor: pointer;
+}
+select:enabled:is(:hover, :focus) {
+	border-color: var(--jade);
+	box-shadow: 0 0 0 3px var(--wash);
+}
+select:disabled:not([multiple]):not([size]) {
+	cursor: not-allowed;
+	background-color: var(--fog);
+	color: var(--muted);
+}
+@media (forced-colors: active) {
+	select:not([multiple]):not([size]) {
+		appearance: auto;
+		background-image: none;
+		padding-inline-end: 12px;
+	}
+}
 input:is([type="radio"], [type="checkbox"]) {
 	width: 17px;
 	height: 17px;
