@@ -30,7 +30,7 @@ The application is aimed at personal bank statements, including Indian bank form
 - After each code change, run the full test suite with `.\.venv\Scripts\pytest.exe`.
 - After implementing each new feature or roadmap sub-phase, test its affected end-to-end workflows in a real browser against the running local app. Use synthetic statements and isolated data directories for tests that change or delete saved state. Exercise the actual UI controls, relevant success and failure paths, generated reports and any affected exports. Check browser console errors, fix regressions and repeat the affected browser checks. Record the browser verification results in `roadmap.md` before marking the feature complete. API tests and JavaScript syntax checks are additional verification.
 - Before committing, run `.\.venv\Scripts\ruff.exe check .` and `.\.venv\Scripts\mypy.exe` from the existing `.venv`.
-- Install the Git hooks with `uv run pre-commit install`; the configured pre-commit hooks run both checks.
+- Install the Git hooks with `uv run pre-commit install`; the configured pre-commit hooks run both checks and validate the staged application version.
 - Start the web application from the repository root with `uvicorn app.fast_api:app --reload --host 127.0.0.1 --port 8000`.
 - `app/` is a Python package. Imports use `from app.<module> import ...`.
 - `main.py` and `test_pipeline.py` are CLI/example scripts, not the FastAPI entry point. The web entry point is `app/fast_api.py`.
@@ -93,6 +93,7 @@ Preview identifiers are unrelated to saved sessions. Previews are process-local,
 
 ## Change guidance
 
+- For every implemented app improvement, new feature, or bug fix, increment the project version in `pyproject.toml` as part of the same change. Use a patch increment by default; use a minor or major increment when appropriate for the scope or compatibility of the change, or follow an explicitly requested version. Keep the project version in `uv.lock` synchronized (for example, with `uv lock`), and verify the lockfile remains valid. Do this for each distinct completed change rather than deferring version bumps to a later release.
 - Preserve the normalized transaction schema (`date`, `description`, `amount`, `type`) and add `category` during categorization. Update downstream consumers if that contract changes.
 - Keep CSV format aliases in `app/const.py`; avoid duplicating bank-specific aliases in parser logic.
 - Keep ordinary app pages static HTML with browser-side API calls unless there is a clear reason to change the rendering model. Keep report-specific Jinja2 rendering in `report_builder.py`.

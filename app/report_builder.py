@@ -120,8 +120,8 @@ def render_report(
     return template.render(
         peak=peak, peak_label=pd.Timestamp(peak).strftime("%d %b %Y") if peak else "",
         result=result, report_version=REPORT_VERSION, plotly_js=get_plotlyjs(),
-        styles=asset("base.css") + asset("report.css"), script=asset("report.js"),
-        editor=asset("rule_actions.js") + asset("editor.js") if session_id else "",
+        styles=asset("css/base.css") + asset("css/report.css"), script=asset("js/report.js"),
+        editor=asset("js/rule_actions.js") + asset("js/editor.js") if session_id else "",
         navigation=navigation(), favicon=favicon(), table_transactions=rows,
         table_categories=sorted(rows["category"].dropna().unique()),
         charts=_charts(result, slices), slices=slices, colors=COLORS,

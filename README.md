@@ -46,4 +46,4 @@ uv run ruff check .
 uv run mypy
 ```
 
-Install the Git hooks with `uv run pre-commit install`. Use synthetic statements when contributing tests; never commit private financial records.
+Install the Git hook once per clone with `uv run pre-commit install`. On each commit, Ruff and mypy check staged Python files. A version check requires changes under `app/` or to `main.py` to increase the version in `pyproject.toml` from the current commit and match the version in `uv.lock`; stage both files after running `uv lock`. The version check reads the Git index, including when running `uv run pre-commit run --all-files`. These local hooks can be bypassed and must be installed in each clone. Use synthetic statements when contributing tests; never commit private financial records.

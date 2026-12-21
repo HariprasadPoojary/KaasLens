@@ -51,6 +51,21 @@ VALID_CSV = """Date,PARTICULARS,Debit,Credit,Balance
 """
 
 
+@pytest.mark.parametrize(
+    ("route", "style", "script"),
+    [
+        ("/", ".summary-stats {", "async function previewFiles("),
+        ("/settings", ".cat-card {", "async function loadRetention("),
+    ],
+)
+def test_application_pages_embed_page_assets(client, route, style, script):
+    response = client.get(route)
+    assert response.status_code == 200
+    assert style in response.text and script in response.text
+    assert "__PAGE_STYLES__" not in response.text
+    assert "__PAGE_SCRIPT__" not in response.text
+
+
 def test_pdf_mixed_upload_unlock_retry_remove_and_confirm(client, tmp_path, monkeypatch):
     workbook = write_workbook(tmp_path / "mixed.xlsx", {
         "Included": [["Date", "Description", "Amount"], ["2024-02-01", "Train", -20.10]],

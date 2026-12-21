@@ -287,6 +287,14 @@ These items retain their original IDs. They can be scheduled separately after th
 - [ ] **5.3 Open-source readiness.** Publish contribution, setup, testing, pull request and private vulnerability reporting guidance. Reconcile the README's MIT declaration with the repository license file.
 - [ ] **5.4 OFX evaluation.** Document use cases, sample availability, maintenance, privacy and dependency risks. Record a decision and require fixtures and regression tests before claiming support. Excel is the first priority in Phase 1A.
 
+## Development maintenance
+
+- [x] **M3 Organize page assets.** Keep CSS and JavaScript in separate folders while preserving embedded page behavior and offline reports ([ADR-001](docs/adr.md#adr-001--local-deterministic-application-architecture)). Preview, settings, shared and report assets have been moved and their loaders updated. Verification: 326 pytest tests passed after the moves, including page asset embedding and offline Plotly coverage; `uv lock --check --offline` passed. A synthetic private preview, settings conflict check and generated report were exercised in the browser with no console errors; the HTML download succeeded. The user confirmed the downloaded report looked good after the offline viewing check.
+
+- [x] **M2 Import and settings readability.** Present preview totals, detected columns and balance reconciliation as labeled figures; simplify row accounting and improve sample table separation. Separate rule conflicts into readable list items. Verification: 326 pytest tests and `uv lock --check --offline` passed after the asset changes. Browser checks covered synthetic private CSV preview, row breakdown, mapping controls, date filtering, invalid date feedback, cancellation, settings conflict results, narrow preview and settings layouts, and a generated private report; no console errors.
+
+- [x] **M1 Version bump enforcement.** The local pre-commit hook compares staged changes under `app/` and `main.py` with `HEAD`, requires a higher project version, and checks that staged `uv.lock` matches. Documentation and test-only changes do not trigger a bump. The hook requires installation per clone and can be bypassed. Verification: **324 pytest tests passed**, including temporary-Git-index regressions for missing and unstaged bumps, mismatched lockfiles, decreases and deletions; pre-commit `--all-files`, Ruff and mypy passed. No application browser workflow changed.
+
 ## Completed baseline
 
 These checks preserve the previous roadmap's recorded progress. Commit references identify the original changes.
