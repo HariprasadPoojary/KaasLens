@@ -1,180 +1,266 @@
-const $ = selector => document.querySelector(selector);
-const all = selector => [...document.querySelectorAll(selector)];
+const $ = (selector) => document.querySelector(selector);
+const all = (selector) => [...document.querySelectorAll(selector)];
 const session = $("main").dataset.session;
 const isPrivate = $("main").dataset.private === "yes";
-const money = paise => (paise / 100).toLocaleString("en-IN", { style: "currency", currency: "INR" });
-let sortKey = "date", ascending = false, scope = {};
+const money = (paise) =>
+	(paise / 100).toLocaleString("en-IN", {
+		style: "currency",
+		currency: "INR",
+	});
+let sortKey = "date",
+	ascending = false,
+	scope = {};
 let rows = [];
 const fields = () => all("#filters input, #filters select");
-const filters = () => Object.fromEntries(fields().map(f => [f.id.slice(4), f.value]));
+const filters = () =>
+	Object.fromEntries(fields().map((f) => [f.id.slice(4), f.value]));
 
 function filterTable() {
-    const f = filters();
-    const query = f.search.trim().toLowerCase();
-    const totals = {purchase: 0, refund: 0, income: 0};
-    let count = 0;
-    for (const row of rows) {
-        const d = row.dataset;
-        const amount = Number(d.amount);
-        const match = (!query || row.textContent.toLowerCase().includes(query))
-            && (!f.cat || f.cat === d.cat)
-            && (!f.direction || (f.direction === "in" ? amount > 0 : amount < 0))
-            && (!f.treatment || f.treatment === d.treatment
-                || (f.treatment === "expenses" && ["purchase","refund"].includes(d.treatment))
-                || (f.treatment === "savings" && ["purchase","refund","income"].includes(d.treatment)))
-            && (!f["date-from"] || f["date-from"] <= d.date)
-            && (!f["date-to"] || f["date-to"] >= d.date)
-            && (scope.account === undefined || String(scope.account) === d.group)
-            && (!scope.categories || scope.categories.includes(d.cat))
-            && (!scope.description || scope.description === row.cells[1].textContent);
-        row.style.display = match ? "" : "none";
-        if (match) {
-            count++;
-            if (d.treatment in totals) totals[d.treatment] += Math.round(Math.abs(amount) * 100);
-        }
-    }
-    $("#scope").textContent = scope.description || scope.categories?.join(", ")
-        || (scope.account !== undefined ? rows.find(r => r.dataset.group === String(scope.account))?.dataset.account : "") || "";
-    const {purchase, refund} = totals;
-    $("#txn-count").textContent = `Showing ${count} of ${rows.length} transactions` +
-        (purchase || refund ? `  /  Purchases ${money(purchase)} − refunds ${money(refund)} = ${money(purchase - refund)} net expenses` : "");
-    $("#txn-empty").hidden = count !== 0;
-    $("#csv").disabled = count === 0;
+	const f = filters();
+	const query = f.search.trim().toLowerCase();
+	const totals = { purchase: 0, refund: 0, income: 0 };
+	let count = 0;
+	for (const row of rows) {
+		const d = row.dataset;
+		const amount = Number(d.amount);
+		const match =
+			(!query || row.textContent.toLowerCase().includes(query)) &&
+			(!f.cat || f.cat === d.cat) &&
+			(!f.direction ||
+				(f.direction === "in" ? amount > 0 : amount < 0)) &&
+			(!f.treatment ||
+				f.treatment === d.treatment ||
+				(f.treatment === "expenses" &&
+					["purchase", "refund"].includes(d.treatment)) ||
+				(f.treatment === "savings" &&
+					["purchase", "refund", "income"].includes(d.treatment))) &&
+			(!f["date-from"] || f["date-from"] <= d.date) &&
+			(!f["date-to"] || f["date-to"] >= d.date) &&
+			(scope.account === undefined ||
+				String(scope.account) === d.group) &&
+			(!scope.categories || scope.categories.includes(d.cat)) &&
+			(!scope.description ||
+				scope.description === row.cells[1].textContent);
+		row.style.display = match ? "" : "none";
+		if (match) {
+			count++;
+			if (d.treatment in totals)
+				totals[d.treatment] += Math.round(Math.abs(amount) * 100);
+		}
+	}
+	$("#scope").textContent =
+		scope.description ||
+		scope.categories?.join(", ") ||
+		(scope.account !== undefined
+			? rows.find((r) => r.dataset.group === String(scope.account))
+					?.dataset.account
+			: "") ||
+		"";
+	const { purchase, refund } = totals;
+	$("#txn-count").textContent =
+		`Showing ${count} of ${rows.length} transactions` +
+		(purchase || refund
+			? `  /  Purchases ${money(purchase)} − refunds ${money(refund)} = ${money(purchase - refund)} net expenses`
+			: "");
+	$("#txn-empty").hidden = count !== 0;
+	$("#csv").disabled = count === 0;
 }
 
 function clearTableFilters() {
-    scope = {};
-    fields().forEach(f => f.value = "");
-    filterTable();
+	scope = {};
+	fields().forEach((f) => (f.value = ""));
+	filterTable();
 }
 
 function inspect(kind, options = {}) {
-    fields().forEach(f => f.value = "");
-    scope = options;
-    if (kind === "in" || kind === "out") $("#txn-direction").value = kind;
-    else if (kind !== "all") $("#txn-treatment").value = kind;
-    if (options.category) $("#txn-cat").value = options.category;
-    if (options.month) {
-        const [year, month] = options.month.split("-").map(Number);
-        $("#txn-date-from").value = options.month + "-01";
-        $("#txn-date-to").value = options.month + "-" + new Date(year, month, 0).getDate();
-    }
-    if (options.day) $("#txn-date-from").value = $("#txn-date-to").value = options.day;
-    filterTable();
-    $("#transactions").focus({preventScroll:true});
-    $("#transactions").scrollIntoView();
+	fields().forEach((f) => (f.value = ""));
+	scope = options;
+	if (kind === "in" || kind === "out") $("#txn-direction").value = kind;
+	else if (kind !== "all") $("#txn-treatment").value = kind;
+	if (options.category) $("#txn-cat").value = options.category;
+	if (options.month) {
+		const [year, month] = options.month.split("-").map(Number);
+		$("#txn-date-from").value = options.month + "-01";
+		$("#txn-date-to").value =
+			options.month + "-" + new Date(year, month, 0).getDate();
+	}
+	if (options.day)
+		$("#txn-date-from").value = $("#txn-date-to").value = options.day;
+	filterTable();
+	$("#transactions").focus({ preventScroll: true });
+	$("#transactions").scrollIntoView();
 }
 
 function sortTable(key, asc) {
-    sortKey = key;
-    ascending = asc;
-    const value = row => key === "amount" ? Number(row.dataset.amount)
-        : key === "description" ? row.cells[1].textContent.toLowerCase()
-        : row.dataset[key === "category" ? "cat" : key].toLowerCase();
-    rows.sort((a,b) => {
-        const x = value(a), y = value(b);
-        return (x < y ? -1 : x > y ? 1 : 0) * (asc ? 1 : -1);
-    });
-    const fragment = document.createDocumentFragment();
-    for (const row of rows) fragment.append(row);
-    $("#txn-table tbody").append(fragment);
-    for (const button of all(".sort")) {
-        const active = key === button.dataset.sort;
-        button.parentNode.setAttribute("aria-sort", active ? (asc ? "ascending" : "descending") : "none");
-        button.querySelector("span").textContent = active ? (asc ? "↑" : "↓") : "";
-    }
+	sortKey = key;
+	ascending = asc;
+	const value = (row) =>
+		key === "amount"
+			? Number(row.dataset.amount)
+			: key === "description"
+				? row.cells[1].textContent.toLowerCase()
+				: row.dataset[key === "category" ? "cat" : key].toLowerCase();
+	rows.sort((a, b) => {
+		const x = value(a),
+			y = value(b);
+		return (x < y ? -1 : x > y ? 1 : 0) * (asc ? 1 : -1);
+	});
+	const fragment = document.createDocumentFragment();
+	for (const row of rows) fragment.append(row);
+	$("#txn-table tbody").append(fragment);
+	for (const button of all(".sort")) {
+		const active = key === button.dataset.sort;
+		button.parentNode.setAttribute(
+			"aria-sort",
+			active ? (asc ? "ascending" : "descending") : "none",
+		);
+		button.querySelector("span").textContent = active
+			? asc
+				? "↑"
+				: "↓"
+			: "";
+	}
 }
 
 function downloadTransactionsCsv() {
-    const safe = value => /^[\s\u0000-\u001f]*[=+@\-＝＋－＠\t\r\n]/u.test(value) ? "'" + value : value;
-    const csv = [["date","description","amount","type","category","account","treatment"]];
-    for (const row of rows) {
-        if (row.style.display === "none") continue;
-        const d = row.dataset;
-        csv.push([d.date, safe(row.cells[1].textContent), d.amount, safe(d.type),
-                  safe(d.cat), safe(d.account), safe(d.treatment)]);
-    }
-    const body = csv.map(r => r.map(v => '"' + v.replaceAll('"','""') + '"').join(",")).join("\r\n");
-    const link = document.createElement("a");
-    link.download = "financial-transactions.csv";
-    link.href = URL.createObjectURL(new Blob(["\uFEFF",body], {type:"text/csv;charset=utf-8"}));
-    link.click();
-    setTimeout(() => URL.revokeObjectURL(link.href), 1000);
+	const safe = (value) =>
+		/^[\s\u0000-\u001f]*[=+@\-＝＋－＠\t\r\n]/u.test(value)
+			? "'" + value
+			: value;
+	const csv = [
+		[
+			"date",
+			"description",
+			"amount",
+			"type",
+			"category",
+			"account",
+			"treatment",
+		],
+	];
+	for (const row of rows) {
+		if (row.style.display === "none") continue;
+		const d = row.dataset;
+		csv.push([
+			d.date,
+			safe(row.cells[1].textContent),
+			d.amount,
+			safe(d.type),
+			safe(d.cat),
+			safe(d.account),
+			safe(d.treatment),
+		]);
+	}
+	const body = csv
+		.map((r) => r.map((v) => '"' + v.replaceAll('"', '""') + '"').join(","))
+		.join("\r\n");
+	const link = document.createElement("a");
+	link.download = "financial-transactions.csv";
+	link.href = URL.createObjectURL(
+		new Blob(["\uFEFF", body], { type: "text/csv;charset=utf-8" }),
+	);
+	link.click();
+	setTimeout(() => URL.revokeObjectURL(link.href), 1000);
 }
 
 async function downloadPdf() {
-    $("#pdf").disabled = true;
-    try {
-        for (const chart of all(".plotly-graph-div")) {
-            const img = new Image();
-            img.className = "print-chart";
-            img.alt = chart.getAttribute("aria-label");
-            img.src = await Plotly.toImage(chart, {format:"png", width:chart.id === "share" ? 260 : 690,
-                height:chart.layout.height, scale:2});
-            await img.decode();
-            chart.after(img);
-        }
-        document.body.classList.add("print-ready");
-        window.print();
-    } catch {
-        alert("Could not prepare the charts. Reload the report and try again.");
-    } finally {
-        document.body.classList.remove("print-ready");
-        all(".print-chart").forEach(i => i.remove());
-        $("#pdf").disabled = false;
-    }
+	$("#pdf").disabled = true;
+	try {
+		for (const chart of all(".plotly-graph-div")) {
+			const img = new Image();
+			img.className = "print-chart";
+			img.alt = chart.getAttribute("aria-label");
+			img.src = await Plotly.toImage(chart, {
+				format: "png",
+				width: chart.id === "share" ? 260 : 690,
+				height: chart.layout.height,
+				scale: 2,
+			});
+			await img.decode();
+			chart.after(img);
+		}
+		document.body.classList.add("print-ready");
+		window.print();
+	} catch {
+		alert("Could not prepare the charts. Reload the report and try again.");
+	} finally {
+		document.body.classList.remove("print-ready");
+		all(".print-chart").forEach((i) => i.remove());
+		$("#pdf").disabled = false;
+	}
 }
 
 async function drawCharts() {
-    const charts = JSON.parse($("#figures").textContent);
-    for (const [id, fig] of Object.entries(charts)) {
-        const el = $("#" + id);
-        if (el.clientWidth < 430) fig.layout.xaxis.nticks = 3;
-        if (id === "daily" && el.clientWidth < 430) fig.layout.height = 268;
-        await Plotly.newPlot(el, fig.data, fig.layout, {responsive:true, displayModeBar:false});
-        el.on("plotly_click", event => {
-            const point = event.points[0];
-            if (!point) return;
-            const i = point.pointNumber;
-            if (id === "share") all(".slice-key button")[i].click();
-            if (id === "net") all("#categories tbody tr")[i].querySelector('[data-kind="expenses"]').click();
-            if (id === "daily") inspect("expenses", {day:point.data.x[i]});
-            if (id === "monthly") {
-                const month = all("#monthly-summary tbody tr")[i];
-                month.querySelectorAll("button")[[0,3,4][point.curveNumber]].click();
-            }
-        });
-    }
+	const charts = JSON.parse($("#figures").textContent);
+	for (const [id, fig] of Object.entries(charts)) {
+		const el = $("#" + id);
+		if (el.clientWidth < 430) fig.layout.xaxis.nticks = 3;
+		if (id === "daily" && el.clientWidth < 430) fig.layout.height = 268;
+		await Plotly.newPlot(el, fig.data, fig.layout, {
+			responsive: true,
+			displayModeBar: false,
+		});
+		el.on("plotly_click", (event) => {
+			const point = event.points[0];
+			if (!point) return;
+			const i = point.pointNumber;
+			if (id === "share") all(".slice-key button")[i].click();
+			if (id === "net")
+				all("#categories tbody tr")
+					[i].querySelector('[data-kind="expenses"]')
+					.click();
+			if (id === "daily") inspect("expenses", { day: point.data.x[i] });
+			if (id === "monthly") {
+				const month = all("#monthly-summary tbody tr")[i];
+				month
+					.querySelectorAll("button")
+					[[0, 3, 4][point.curveNumber]].click();
+			}
+		});
+	}
 }
 
 function bindDashboard(state = {}) {
-    rows = all("#txn-table tbody tr");
-    for (const f of fields()) {
-        const value = state[f.id.slice(4)] || "";
-        if (f.id === "txn-cat" && value && ![...f.options].some(o => o.value === value))
-            f.add(new Option(value, value));
-        f.value = value;
-    }
-    $("#filters").oninput = filterTable;
-    $("#filters").onsubmit = event => event.preventDefault();
-    $("#filters").onreset = event => { event.preventDefault(); clearTableFilters(); };
-    for (const button of all(".figure"))
-        button.onclick = () => inspect(button.dataset.kind, JSON.parse(button.dataset.options));
-    for (const button of all(".sort"))
-        button.onclick = () => sortTable(button.dataset.sort, button.dataset.sort !== sortKey || !ascending);
-    $("#csv").onclick = downloadTransactionsCsv;
-    $("#pdf").onclick = downloadPdf;
-    if (isPrivate) {
-        $("#end-private").onclick = endPrivateSession;
-        for (const link of all(".mast a")) {
-            link.target = "_blank";
-            link.rel = "noopener";
-        }
-    }
-    for (const button of all(".edit")) button.onclick = () => editCategory(button.closest("tr"));
-    sortTable(sortKey, ascending);
-    filterTable();
-    return drawCharts();
+	rows = all("#txn-table tbody tr");
+	for (const f of fields()) {
+		const value = state[f.id.slice(4)] || "";
+		if (
+			f.id === "txn-cat" &&
+			value &&
+			![...f.options].some((o) => o.value === value)
+		)
+			f.add(new Option(value, value));
+		f.value = value;
+	}
+	$("#filters").oninput = filterTable;
+	$("#filters").onsubmit = (event) => event.preventDefault();
+	$("#filters").onreset = (event) => {
+		event.preventDefault();
+		clearTableFilters();
+	};
+	for (const button of all(".figure"))
+		button.onclick = () =>
+			inspect(button.dataset.kind, JSON.parse(button.dataset.options));
+	for (const button of all(".sort"))
+		button.onclick = () =>
+			sortTable(
+				button.dataset.sort,
+				button.dataset.sort !== sortKey || !ascending,
+			);
+	$("#csv").onclick = downloadTransactionsCsv;
+	$("#pdf").onclick = downloadPdf;
+	if (isPrivate) {
+		$("#end-private").onclick = endPrivateSession;
+		for (const link of all(".mast a")) {
+			link.target = "_blank";
+			link.rel = "noopener";
+		}
+	}
+	for (const button of all(".edit"))
+		button.onclick = () => editCategory(button.closest("tr"));
+	sortTable(sortKey, ascending);
+	filterTable();
+	return drawCharts();
 }
 
 bindDashboard();

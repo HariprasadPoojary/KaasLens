@@ -1,94 +1,385 @@
-
-.context { margin-top: 16px; color: var(--muted) }
-.summary, .plots, .distribution { display: grid; grid-template-columns: repeat(4,minmax(0,1fr)) }
-.summary { padding: 0; overflow: hidden }
-.summary > div { padding: clamp(16px,2vw,26px); border-right: 1px solid var(--line) }
-.summary > div:last-child { background: var(--ink); color: white; border: 0 }
-.summary > div:last-child button { color: white }
-.figure, .sort, .edit { padding: 3px 0; border: none; background: none; color: inherit; font-weight: 500; text-align: inherit }
-.figure:hover, .sort:hover, .edit:hover { text-decoration: underline; text-underline-offset: 4px; background: transparent }
-.figure b { font-weight: 600 }
-.summary .figure { display: flex; justify-content: space-between; width: 100%; flex-wrap: wrap; font-size: 14px; text-align: left }
-.summary .metric { display: block; font-weight: 600; font-size: 16px; margin-bottom: 10px }
-.metric b { display: block; font-size: clamp(22px,2.15vw,30px); letter-spacing: -.035em; margin-top: 6px }
-.metric.pos b { color: var(--jade) }
-.metric.neg b { color: var(--orange) }
-.plots { grid-template-columns: minmax(0,1.2fr) minmax(0,1fr); gap: 18px }
-.plots .panel { padding: clamp(16px,2vw,26px); display: flex; flex-direction: column; justify-content: center }
-.plots h2 { margin-bottom: 8px }
-.plots p { font-size: 14px; margin-bottom: 0 }
-.plotly-graph-div { min-width: 0; width: 100% }
-.distribution { grid-template-columns: minmax(0, .95fr) minmax(0,1.05fr); align-items: center; flex: 1; gap: 14px }
-.key, .key span, .slice-key button { display: flex; gap: 8px; align-items: center; font-size: 14px }
-.key { flex-wrap: wrap; gap: 8px 20px; margin: 4px 0 12px }
-.key i, .slice-key i { width: 11px; height: 11px; flex: none; border-radius: 3px }
-.key .stroke { height: 3px; width: 17px; background: #284e9b }
-.slice-key button { width: 100%; text-align: left; padding: 7px 0 }
-.slice-key span { flex: 1 }
-.scroll :is(td,th):not(:first-child) { text-align: right }
-#txn-table :is(td,th):not(:last-child) { text-align: left }
-#txn-table :is(td,th):first-child, #txn-table td:last-child, td .figure { white-space: nowrap }
-#txn-table td:last-child { font-weight: 650 }
-#txn-table td:nth-child(2) { width: 26%; min-width: 150px }
-.edit { color: var(--jade); text-decoration: underline dotted; text-underline-offset: 4px }
-#filters { display: flex; flex-wrap: wrap; gap: 10px; align-items: end; margin-block: 18px }
-#filters label { flex: 1 1 142px; font-size: 14px; min-width: 0 }
-#filters :is(select,input) { width: 100%; display: block; margin-top: 5px; padding: 9px 7px; height: 42px }
-#scope, #txn-count { color: var(--ink); font-weight: 600; max-width: none }
-#transactions { scroll-margin-top: 10px }
-#feedback button, #feedback a { margin: 6px }
-dialog { width: min(94%,480px); color: var(--ink); border: none; border-radius: 16px; padding: var(--pad) }
-dialog::backdrop { background: #09273999 }
-dialog label { display: block; margin-block: 16px }
-dialog select, dialog input[type=text], #merchant { width: 100%; margin-top: 4px }
-#conflict, #edit-error { color: var(--orange) }
+.context {
+	margin-top: 16px;
+	color: var(--muted);
+}
+.summary,
+.plots,
+.distribution {
+	display: grid;
+	grid-template-columns: repeat(4, minmax(0, 1fr));
+}
+.summary {
+	padding: 0;
+	overflow: hidden;
+}
+.summary > div {
+	padding: clamp(16px, 2vw, 26px);
+	border-right: 1px solid var(--line);
+}
+.summary > div:last-child {
+	background: var(--ink);
+	color: white;
+	border: 0;
+}
+.summary > div:last-child button {
+	color: white;
+}
+.figure,
+.sort,
+.edit {
+	padding: 3px 0;
+	border: none;
+	background: none;
+	color: inherit;
+	font-weight: 500;
+	text-align: inherit;
+}
+.figure:hover,
+.sort:hover,
+.edit:hover {
+	text-decoration: underline;
+	text-underline-offset: 4px;
+	background: transparent;
+}
+.figure b {
+	font-weight: 600;
+}
+.summary .figure {
+	display: flex;
+	justify-content: space-between;
+	width: 100%;
+	flex-wrap: wrap;
+	font-size: 14px;
+	text-align: left;
+}
+.summary .metric {
+	display: block;
+	font-weight: 600;
+	font-size: 16px;
+	margin-bottom: 10px;
+}
+.metric b {
+	display: block;
+	font-size: clamp(22px, 2.15vw, 30px);
+	letter-spacing: -0.035em;
+	margin-top: 6px;
+}
+.metric.pos b {
+	color: var(--jade);
+}
+.metric.neg b {
+	color: var(--orange);
+}
+.plots {
+	grid-template-columns: minmax(0, 1.2fr) minmax(0, 1fr);
+	gap: 18px;
+}
+.plots .panel {
+	padding: clamp(16px, 2vw, 26px);
+	display: flex;
+	flex-direction: column;
+	justify-content: center;
+}
+.plots h2 {
+	margin-bottom: 8px;
+}
+.plots p {
+	font-size: 14px;
+	margin-bottom: 0;
+}
+.plotly-graph-div {
+	min-width: 0;
+	width: 100%;
+}
+.distribution {
+	grid-template-columns: minmax(0, 0.95fr) minmax(0, 1.05fr);
+	align-items: center;
+	flex: 1;
+	gap: 14px;
+}
+.key,
+.key span,
+.slice-key button {
+	display: flex;
+	gap: 8px;
+	align-items: center;
+	font-size: 14px;
+}
+.key {
+	flex-wrap: wrap;
+	gap: 8px 20px;
+	margin: 4px 0 12px;
+}
+.key i,
+.slice-key i {
+	width: 11px;
+	height: 11px;
+	flex: none;
+	border-radius: 3px;
+}
+.key .stroke {
+	height: 3px;
+	width: 17px;
+	background: #284e9b;
+}
+.slice-key button {
+	width: 100%;
+	text-align: left;
+	padding: 7px 0;
+}
+.slice-key span {
+	flex: 1;
+}
+.scroll :is(td, th):not(:first-child) {
+	text-align: right;
+}
+#txn-table :is(td, th):not(:last-child) {
+	text-align: left;
+}
+#txn-table :is(td, th):first-child,
+#txn-table td:last-child,
+td .figure {
+	white-space: nowrap;
+}
+#txn-table td:last-child {
+	font-weight: 650;
+}
+#txn-table td:nth-child(2) {
+	width: 26%;
+	min-width: 150px;
+}
+.edit {
+	color: var(--jade);
+	text-decoration: underline dotted;
+	text-underline-offset: 4px;
+}
+#filters {
+	display: flex;
+	flex-wrap: wrap;
+	gap: 10px;
+	align-items: end;
+	margin-block: 18px;
+}
+#filters label {
+	flex: 1 1 142px;
+	font-size: 14px;
+	min-width: 0;
+}
+#filters :is(select, input) {
+	width: 100%;
+	display: block;
+	margin-top: 5px;
+	padding: 9px 7px;
+	height: 42px;
+}
+#scope,
+#txn-count {
+	color: var(--ink);
+	font-weight: 600;
+	max-width: none;
+}
+#transactions {
+	scroll-margin-top: 10px;
+}
+#feedback button,
+#feedback a {
+	margin: 6px;
+}
+dialog {
+	width: min(94%, 480px);
+	color: var(--ink);
+	border: none;
+	border-radius: 16px;
+	padding: var(--pad);
+}
+dialog::backdrop {
+	background: #09273999;
+}
+dialog label {
+	display: block;
+	margin-block: 16px;
+}
+dialog select,
+dialog input[type="text"],
+#merchant {
+	width: 100%;
+	margin-top: 4px;
+}
+#conflict,
+#edit-error {
+	color: var(--orange);
+}
 @media screen and (max-width: 1050px) {
-    .plots { grid-template-columns: minmax(0,1fr); gap: 0 }
-    .summary { grid-template-columns: repeat(2,minmax(0,1fr)) }
-    .summary > div { border-bottom: 1px solid var(--line) }
+	.plots {
+		grid-template-columns: minmax(0, 1fr);
+		gap: 0;
+	}
+	.summary {
+		grid-template-columns: repeat(2, minmax(0, 1fr));
+	}
+	.summary > div {
+		border-bottom: 1px solid var(--line);
+	}
 }
 @media screen and (max-width: 600px) {
-    .distribution { grid-template-columns: minmax(0,1fr) }
-    .summary > div { padding: 12px }
-    .summary .metric { font-size: 14px }
-    .summary .figure:not(.metric) { font-size: 13px; display: block }
-    .metric b { font-size: clamp(16px,4.6vw,22px) }
-    .tools { font-size: 14px }
-    .tools.line { gap: 6px }
+	.distribution {
+		grid-template-columns: minmax(0, 1fr);
+	}
+	.summary > div {
+		padding: 12px;
+	}
+	.summary .metric {
+		font-size: 14px;
+	}
+	.summary .figure:not(.metric) {
+		font-size: 13px;
+		display: block;
+	}
+	.metric b {
+		font-size: clamp(16px, 4.6vw, 22px);
+	}
+	.tools {
+		font-size: 14px;
+	}
+	.tools.line {
+		gap: 6px;
+	}
 }
 @media print {
-    @page { size: A4; margin: 11mm }
-    body { background: white; print-color-adjust: exact; font-size: 10pt }
-    main { padding: 0; width: 100% }
-    .mast, .tools, dialog, .sort span, .print-ready .plotly-graph-div { display: none !important }
-    .summary { grid-template-columns: 1fr 1fr }
-    .summary > div { padding: 10px }
-    .plots { display: block }
-    .panel { padding: 10px; border: none; margin-top: 10px }
-    .plots .panel, .summary, tr { break-inside: avoid }
-    h2 { break-after: avoid }
-    .print-chart { display: block; width: 100%; max-height: 155mm; object-fit: contain }
-    .scroll { overflow: visible }
-    .scroll table { font-size: 8pt; min-width: 0 }
-    #txn-table td:nth-child(2) { min-width: 0 }
-    .scroll :is(td,th), #txn-table td:first-child, #txn-table th:first-child { padding: 4pt 2pt; white-space: normal }
-    #txn-table tbody tr { display: table-row !important }
-    .edit { color: inherit; text-decoration: none }
-    button { padding: 0 }
+	@page {
+		size: A4;
+		margin: 11mm;
+	}
+	body {
+		background: white;
+		print-color-adjust: exact;
+		font-size: 10pt;
+	}
+	main {
+		padding: 0;
+		width: 100%;
+	}
+	.mast,
+	.tools,
+	dialog,
+	.sort span,
+	.print-ready .plotly-graph-div {
+		display: none !important;
+	}
+	.summary {
+		grid-template-columns: 1fr 1fr;
+	}
+	.summary > div {
+		padding: 10px;
+	}
+	.plots {
+		display: block;
+	}
+	.panel {
+		padding: 10px;
+		border: none;
+		margin-top: 10px;
+	}
+	.plots .panel,
+	.summary,
+	tr {
+		break-inside: avoid;
+	}
+	h2 {
+		break-after: avoid;
+	}
+	.print-chart {
+		display: block;
+		width: 100%;
+		max-height: 155mm;
+		object-fit: contain;
+	}
+	.scroll {
+		overflow: visible;
+	}
+	.scroll table {
+		font-size: 8pt;
+		min-width: 0;
+	}
+	#txn-table td:nth-child(2) {
+		min-width: 0;
+	}
+	.scroll :is(td, th),
+	#txn-table td:first-child,
+	#txn-table th:first-child {
+		padding: 4pt 2pt;
+		white-space: normal;
+	}
+	#txn-table tbody tr {
+		display: table-row !important;
+	}
+	.edit {
+		color: inherit;
+		text-decoration: none;
+	}
+	button {
+		padding: 0;
+	}
 }
-@media screen { .print-chart { display: none } }
-.summary + p { max-width: none; margin-bottom: 0 }
-.plotly-graph-div { overflow: hidden }
+@media screen {
+	.print-chart {
+		display: none;
+	}
+}
+.summary + p {
+	max-width: none;
+	margin-bottom: 0;
+}
+.plotly-graph-div {
+	overflow: hidden;
+}
 @media screen and (max-width: 700px) {
-    #transactions .scroll { overflow: visible }
-    #txn-table { display: block; min-width: 0 }
-    #txn-table thead, #txn-table tbody { display: block }
-    #txn-table thead tr { display: flex; flex-wrap: wrap; background: var(--fog) }
-    #txn-table thead th { padding: 6px; border: none }
-    #txn-table thead th:not([aria-sort]) { display: none }
-    #txn-table tbody tr { display: grid; grid-template-columns: minmax(0,1fr) auto; align-items: center; padding: 12px 0; border-bottom: 1px solid var(--line) }
-    #txn-table td { border: none; padding: 2px; text-align: left }
-    #txn-table td:nth-child(2) { grid-area: 2 / 1 / 3 / 3; width: auto; font-weight: 600 }
-    #txn-table td:last-child { grid-area: 1 / 2; text-align: right }
-    #txn-table td:nth-child(6) { grid-column: 1 / -1; color: var(--muted) }
+	#transactions .scroll {
+		overflow: visible;
+	}
+	#txn-table {
+		display: block;
+		min-width: 0;
+	}
+	#txn-table thead,
+	#txn-table tbody {
+		display: block;
+	}
+	#txn-table thead tr {
+		display: flex;
+		flex-wrap: wrap;
+		background: var(--fog);
+	}
+	#txn-table thead th {
+		padding: 6px;
+		border: none;
+	}
+	#txn-table thead th:not([aria-sort]) {
+		display: none;
+	}
+	#txn-table tbody tr {
+		display: grid;
+		grid-template-columns: minmax(0, 1fr) auto;
+		align-items: center;
+		padding: 12px 0;
+		border-bottom: 1px solid var(--line);
+	}
+	#txn-table td {
+		border: none;
+		padding: 2px;
+		text-align: left;
+	}
+	#txn-table td:nth-child(2) {
+		grid-area: 2 / 1 / 3 / 3;
+		width: auto;
+		font-weight: 600;
+	}
+	#txn-table td:last-child {
+		grid-area: 1 / 2;
+		text-align: right;
+	}
+	#txn-table td:nth-child(6) {
+		grid-column: 1 / -1;
+		color: var(--muted);
+	}
 }
