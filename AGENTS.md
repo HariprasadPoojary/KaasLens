@@ -31,7 +31,7 @@ The application is aimed at personal bank statements, including Indian bank form
 - After implementing each new feature or roadmap sub-phase, test its affected end-to-end workflows in a real browser against the running local app. Use synthetic statements and isolated data directories for tests that change or delete saved state. Exercise the actual UI controls, relevant success and failure paths, generated reports and any affected exports. Check browser console errors, fix regressions and repeat the affected browser checks. Record the browser verification results in `roadmap.md` before marking the feature complete. API tests and JavaScript syntax checks are additional verification.
 - Before committing, run `.\.venv\Scripts\ruff.exe check .` and `.\.venv\Scripts\mypy.exe` from the existing `.venv`.
 - Install the Git hooks with `uv run pre-commit install`; the configured pre-commit hooks run both checks and validate the staged application version.
-- Start the web application from the repository root with `uvicorn app.fast_api:app --reload --host 127.0.0.1 --port 8000`.
+- Start the web application from the repository root with `uv run python -m app`. For development reload, use `uv run uvicorn app.fast_api:app --reload --host 127.0.0.1 --port 8000`. Install locked dependencies with `uv sync --locked`.
 - `app/` is a Python package. Imports use `from app.<module> import ...`.
 - `main.py` and `test_pipeline.py` are CLI/example scripts, not the FastAPI entry point. The web entry point is `app/fast_api.py`.
 - `app/templates/index.html`, `settings.html`, and `review.html` are plain HTML pages read directly from disk. Their JavaScript calls the JSON/API routes for dynamic behavior. `report.html` is the report template rendered by Jinja2 in `app/report_builder.py`.
@@ -86,16 +86,16 @@ Preview identifiers are unrelated to saved sessions. Previews are process-local,
 
 ## Current repository findings and follow-up points
 
-- The user-provided project summary described the review page as `review.html`, but the current `review_page()` implementation in `app/fast_api.py` reads `settings.html` and substitutes review-specific placeholders. Confirm and correct this route/template mismatch when working on the review UI; do not assume the summary overrides the checked-in code.
+- `review_page()` uses `app/templates/review.html` via the shared page loader. Keep review-specific placeholders and page assets aligned with its route.
 - `app/report_builder.py` currently loads `app/templates/report.html` using `Environment.from_string()`. It does not use a `FileSystemLoader` for app pages.
-- The checked-in README describes rules as regex patterns, but the current categorizer also supports plain literal and case-sensitive literal modes. Keep documentation aligned with the actual syntax when editing it.
-- Root-level `main.py` and `test_pipeline.py` contain example paths and scripts; verify paths against the current layout before relying on them.
+- The README documents the rule pattern syntax, and the root-level `main.py` and `test_pipeline.py` examples use the synthetic CSV in `tests/fixtures/`. The latter writes a standalone report to `reports/synthetic-example.html`.
 
 ## Change guidance
 
 - For every implemented app improvement, new feature, or bug fix, increment the project version in `pyproject.toml` as part of the same change. Use a patch increment by default; use a minor or major increment when appropriate for the scope or compatibility of the change, or follow an explicitly requested version. Keep the project version in `uv.lock` synchronized (for example, with `uv lock`), and verify the lockfile remains valid. Do this for each distinct completed change rather than deferring version bumps to a later release.
 - Preserve the normalized transaction schema (`date`, `description`, `amount`, `type`) and add `category` during categorization. Update downstream consumers if that contract changes.
 - Keep CSV format aliases in `app/const.py`; avoid duplicating bank-specific aliases in parser logic.
+- Follow [docs/bank-formats.md](docs/bank-formats.md) for synthetic fixtures, source evidence, independent expectations and the bank coverage record.
 - Keep ordinary app pages static HTML with browser-side API calls unless there is a clear reason to change the rendering model. Keep report-specific Jinja2 rendering in `report_builder.py`.
 - When changing rules, maintain compatibility between built-in tuples, `data/rules.json`, the rules API, settings UI, and categorizer pattern syntax.
 - The app handles private financial records. Avoid logging statement contents, exposing uploaded files, or adding network transmission of transaction data.

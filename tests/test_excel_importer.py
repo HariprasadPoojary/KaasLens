@@ -132,19 +132,23 @@ def test_researched_layout_examples(tmp_path, monkeypatch, extension, layout):
     assert result.df["amount"].tolist() == [60000.25, -1250.15]
     assert result.df["amount"].sum() == pytest.approx(58750.10)
     assert not result.warnings
-    for field in ("UPLOAD_DIR", "REPORT_DIR", "SESSION_DIR"):
+    for field in ("UPLOAD_DIR", "REPORT_DIR", "SESSION_DIR", "DATA_DIR"):
         directory = tmp_path / field
         directory.mkdir()
         monkeypatch.setattr(fast_api, field, directory)
-    monkeypatch.setattr(rules_store, "RULES_FILE", tmp_path / "missing-rules.json")
+    monkeypatch.setattr(rules_store, "DATA_DIR", fast_api.DATA_DIR)
+    monkeypatch.setattr(rules_store, "RULES_FILE", fast_api.DATA_DIR / "rules.json")
     with TestClient(fast_api.app) as client:
         files = {"files": (path.name, path.read_bytes())}
         preview = client.post("/preview", files=files)
         assert preview.status_code == 200
-        assert preview.json()["transaction_count"] == 2
-        assert preview.json()["credit_total"] == 60000.25
-        assert preview.json()["debit_total"] == 1250.15
-        analyzed = client.post("/analyze", files=files)
+        reviewed = preview.json()
+        assert reviewed["transaction_count"] == 2
+        assert reviewed["credit_total"] == 60000.25
+        assert reviewed["debit_total"] == 1250.15
+        assert reviewed["can_confirm"]
+        assert not any(table["mapping_required"] for file in reviewed["files"] for table in file["tables"])
+        analyzed = client.post("/analyze", json={"preview_id": reviewed["preview_id"], "revision": reviewed["revision"]})
         assert analyzed.status_code == 200
         report = client.get(analyzed.json()["report_url"])
         assert report.status_code == 200

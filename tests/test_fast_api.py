@@ -3,6 +3,7 @@
 import pickle
 import os
 import json
+from pathlib import Path
 
 import pandas as pd
 import pytest
@@ -49,6 +50,17 @@ VALID_CSV = """Date,PARTICULARS,Debit,Credit,Balance
 01/01/2024,ACH-CR SALARY,,50000,50000
 05/01/2024,UPI/Zomato Food,500,,49500
 """
+
+
+@pytest.mark.parametrize("arguments, expected_port", [([], 8000), (["--port", "8765"], 8765)])
+def test_release_launcher_local_port(monkeypatch, arguments, expected_port):
+    from app import __main__ as launcher
+
+    calls = []
+    monkeypatch.setattr("sys.argv", ["app", *arguments])
+    monkeypatch.setattr(launcher.uvicorn, "run", lambda *args, **kwargs: calls.append((args, kwargs)))
+    launcher.main()
+    assert calls == [(('app.fast_api:app',), {"host": "127.0.0.1", "port": expected_port})]
 
 
 @pytest.mark.parametrize(
@@ -449,6 +461,60 @@ def test_report_refreshes_older_saved_html(client, tmp_path, monkeypatch):
     assert response.headers["cache-control"] == "no-cache"
 
 
+@pytest.mark.parametrize("has_warnings", [True, False])
+def test_release_legacy_history_and_rules(client, tmp_path, monkeypatch, has_warnings):
+    monkeypatch.setattr(fast_api, "generate_report", generate_report)
+    frame = pd.DataFrame({
+        "date": pd.to_datetime(["2024-01-01", "2024-01-02"]),
+        "description": ["Salary", "Example Cafe"],
+        "amount": [1000.25, -25.15],
+        "type": ["credit", "debit"],
+        "category": ["Income", "Other"],
+    })
+    session_id = "abcdef1234"
+    session_path = tmp_path / "sessions" / f"{session_id}.pkl"
+    report_path = tmp_path / "reports" / f"report_{session_id}.html"
+    session = {"df": frame}
+    if has_warnings:
+        session["warnings"] = ["Historical synthetic warning"]
+    session_path.write_bytes(pickle.dumps(session))
+    report_path.write_text("<h1>Old report</h1>", encoding="utf-8")
+    original_session = session_path.read_bytes()
+    original_modified = report_path.stat().st_mtime_ns
+    rules = [
+        {"category": "Dining", "patterns": ["Example Cafe"], "txn_type": "debit"},
+        {"category": "Other", "patterns": ["Example"]},
+    ]
+    rule_path = tmp_path / "data" / "rules.json"
+    rule_path.write_text(json.dumps(rules), encoding="utf-8")
+    original_rules = rule_path.read_bytes()
+
+    assert "Filename unavailable" in client.get("/").text
+    url = f"/report/{session_id}"
+    report = client.get(url)
+    assert report.status_code == 200
+    assert "₹1,000.25" in report.text and "₹25.15" in report.text
+    assert "Unassigned" in report.text
+    assert ("Historical synthetic warning" in report.text) == has_warnings
+    assert report_path.stat().st_mtime_ns == original_modified
+    assert session_path.read_bytes() == original_session
+    assert rule_path.read_bytes() == original_rules
+    assert client.get(f"{url}/download").status_code == 200
+    assert client.get(f"/review/{session_id}").status_code == 200
+    assert client.post(f"/review/{session_id}", json={"overrides": {"1": "Dining"}}).status_code == 200
+    assert client.post(f"/treatment/{session_id}", json={"overrides": {"1": "transfer"}}).status_code == 200
+    saved = fast_api._load_session(session_id)
+    assert saved["df"].at[1, "category"] == "Dining"
+    assert saved["df"].at[1, "treatment"] == "transfer"
+    assert rule_path.read_bytes() == original_rules
+    latest = client.post("/analyze", files={"files": ("new.csv", "Date,Description,Amount\n2024-01-03,Example Cafe,-10.25")})
+    assert latest.status_code == 200
+    new_id = latest.json()["report_url"].rsplit("/", 1)[1]
+    assert fast_api._load_session(new_id)["df"].at[0, "category"] == "Dining"
+    assert client.delete(f"/api/sessions/{session_id}").status_code == 200
+    assert not session_path.exists() and not report_path.exists()
+
+
 def test_review_renders_session_and_accepts_override(client, tmp_path):
     session_id = "0123456789"
     frame = pd.DataFrame(
@@ -711,6 +777,31 @@ def update_import(client, preview, **action):
 
 def confirm_import(client, preview):
     return client.post("/analyze", data={"preview_id": preview["preview_id"], "revision": preview["revision"]})
+
+
+@pytest.mark.parametrize("filename, rows, credit, debit, skipped", [
+    ("axis_reversed_columns.csv", 4, 65000, 3250, []),
+    ("sbi_metadata_split.csv", 3, 51200, 450, [7, 8]),
+    ("debit_credit_aliases.csv", 3, 100000, 5650, []),
+])
+def test_release_csv_layouts_through_review_and_report(client, monkeypatch, filename, rows, credit, debit, skipped):
+    monkeypatch.setattr(fast_api, "generate_report", generate_report)
+    fixture = Path(__file__).parent / "fixtures" / filename
+    preview = client.post("/preview", files={"files": (filename, fixture.read_bytes())}).json()
+    assert not any(table["mapping_required"] for file in preview["files"] for table in file["tables"])
+    assert preview["counts"]["candidates"] == rows + len(skipped)
+    for row in skipped:
+        assert not preview["can_confirm"]
+        preview = update_import(client, preview, action="skip", file=0, table=0, row=row)
+    assert preview["can_confirm"] and preview["counts"]["final"] == rows
+    assert preview["credit_total"] == credit and preview["debit_total"] == debit
+    result = confirm_import(client, preview)
+    assert result.status_code == 200
+    report = client.get(result.json()["report_url"])
+    assert report.status_code == 200
+    assert report.text.count('data-amount="') == rows
+    for amount in (credit, debit, credit - debit):
+        assert f"₹{amount:,.2f}" in report.text
 
 
 def test_import_review_250_candidates_and_rendered_skips(client, tmp_path, monkeypatch):

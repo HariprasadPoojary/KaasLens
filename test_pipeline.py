@@ -9,13 +9,14 @@ from app.categorizer import categorize_dataframe
 from app.parser import parse_csv
 from app.report_builder import generate_report
 
-# ← Point this to your actual CSV file
-AXIS_CSV_PATH = "app\\uploads\\Axis_statement_last_3_months.csv"
-SBI_CSV_PATH = "app\\uploads\\SBI_statement_last_3_months.csv"
-OUTPUT = "reports/report.html"
+# Run from the repository root with the invented example statement.
+AXIS_CSV_PATH = "tests/fixtures/axis_reversed_columns.csv"
+OUTPUT = "reports/synthetic-example.html"
 
 # Run the pipeline
 result = parse_csv(AXIS_CSV_PATH)
+if result.review_required:
+    raise SystemExit("Statement requires review before analysis. Open the web app to resolve it.")
 print(
     f"✅ Parsed {result.row_count} transactions ({result.date_range[0]} → {result.date_range[1]})"
 )
@@ -28,6 +29,7 @@ print(
     f"✅ Analyzed — income: ₹{analysis.total_income:,.0f}, expenses: ₹{analysis.total_expenses:,.0f}"
 )
 
+os.makedirs(os.path.dirname(OUTPUT), exist_ok=True)
 generate_report(analysis, OUTPUT)
 print(f"✅ Report saved → {OUTPUT}")
 

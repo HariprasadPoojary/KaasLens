@@ -38,9 +38,9 @@ from starlette.formparsers import MultiPartException, MultiPartParser
 from starlette.types import ASGIApp, Message, Receive, Scope, Send
 
 from app import const
-from app.app_shell import asset, page
 from app.accounts import load_accounts, save_account
 from app.analyzer import analyze
+from app.app_shell import asset, page
 from app.categorizer import categorize_dataframe
 from app.excel_importer import SUPPORTED_EXTENSIONS, parse_statement_content
 from app.financial_treatment import ensure_treatments, valid_treatments
@@ -282,7 +282,9 @@ async def protect_responses(request: Request, call_next):
     except Exception:
         # Unhandled parser or rendering exceptions may contain financial data.
         # Return a generic error without forwarding an exception to ASGI logging.
-        if request.url.path.startswith(("/preview", "/analyze", "/report/", "/review/", "/treatment/")):
+        if request.url.path.startswith(
+            ("/preview", "/analyze", "/report/", "/review/", "/treatment/")
+        ):
             response = JSONResponse(
                 status_code=500,
                 content={"error": "Could not process this statement or report. Please try again."},
@@ -356,7 +358,10 @@ def _load_session(session_id: str) -> dict | None:
     if pkl.stat().st_mtime < time.time() - retention_days() * 86400:
         return None
     with open(pkl, "rb") as f:
-        return pickle.load(f)
+        data = pickle.load(f)
+    if isinstance(data, dict) and "df" in data:
+        data.setdefault("warnings", [])
+    return data
 
 
 def _save_session(session_id: str, data: dict) -> None:
@@ -505,7 +510,9 @@ async def preview_statements(request: Request):
     try:
         start, end = parse_range(form.get("date_from"), form.get("date_to"))
         selection = _sheet_selection(form.get("sheet_selection"), len(files))
-        preview = Preview([], start, end, mode=_mode(form.get("mode")), accounts=load_accounts(DATA_DIR))
+        preview = Preview(
+            [], start, end, mode=_mode(form.get("mode")), accounts=load_accounts(DATA_DIR)
+        )
         for index, file in enumerate(files):
             name = (file.filename or "").replace("\\", "/").rsplit("/", 1)[-1]
             parsed = read_file(name, await file.read(), selection.get(index))
@@ -1043,7 +1050,8 @@ async def review_page(session_id: str):
         refund: "".join(
             f'<option value="{escape(c, quote=True)}">{escape(c)}</option>'
             for c in sorted(_category_choices(refund))
-        ) for refund in (True, False)
+        )
+        for refund in (True, False)
     }
 
     rows_html = ""
@@ -1096,11 +1104,15 @@ def _category_choices(refund: bool) -> set[str]:
 async def category_choices(session_id: str, index: int):
     data = _load_session(session_id)
     if data is None or index not in data["df"].index:
-        return JSONResponse(status_code=404, content={"error": "Session not found. Reopen or import the statement."})
-    row = ensure_treatments(data["df"]).loc[index]
-    description = str(row["description"])
-    direction = str(row["type"]) if row["amount"] else ""
-    choices: dict = {"categories": sorted(_category_choices(row["treatment"] == "refund"))}
+        return JSONResponse(
+            status_code=404, content={"error": "Session not found. Reopen or import the statement."}
+        )
+    df = ensure_treatments(data["df"])
+    description = str(df.at[index, "description"])
+    amount = cast(float, df.at[index, "amount"])
+    direction = str(df.at[index, "type"]) if amount else ""
+    refund = cast(str, df.at[index, "treatment"]) == "refund"
+    choices: dict = {"categories": sorted(_category_choices(refund))}
     if session_id not in private_sessions:
         choices.update(
             direction=direction,
@@ -1137,31 +1149,42 @@ async def apply_review(session_id: str, request: Request):
     df = ensure_treatments(data["df"])
     supplied = body.get("merchant")
     if supplied is not None and (not isinstance(supplied, str) or len(submitted) != 1):
-        return JSONResponse(status_code=400, content={"error": "Choose a merchant for one transaction."})
+        return JSONResponse(
+            status_code=400, content={"error": "Choose a merchant for one transaction."}
+        )
     new_rules: dict[tuple[str, str], str] = {}
     skipped = False
     allowed = {refund: _category_choices(refund) for refund in (True, False)}
     if not submitted:
         return JSONResponse(status_code=400, content={"error": "No changes submitted."})
     for raw_idx, category in submitted.items():
-        if not isinstance(raw_idx, str) or not re.fullmatch(r"-?\d{1,10}", raw_idx) or int(raw_idx) not in df.index:
+        if (
+            not isinstance(raw_idx, str)
+            or not re.fullmatch(r"-?\d{1,10}", raw_idx)
+            or int(raw_idx) not in df.index
+        ):
             return JSONResponse(status_code=400, content={"error": "Invalid transaction index."})
         idx = int(raw_idx)
-        row = df.loc[idx]
-        refund = row["treatment"] == "refund"
+        refund = cast(str, df.at[idx, "treatment"]) == "refund"
         if not isinstance(category, str) or category not in allowed[refund]:
-            return JSONResponse(status_code=400, content={"error": "Invalid category. Choose a category for this treatment."})
+            return JSONResponse(
+                status_code=400,
+                content={"error": "Invalid category. Choose a category for this treatment."},
+            )
         df.at[idx, "refund_category" if refund else "category"] = category
         if remember:
-            pattern = merchant_word(str(row["description"]), supplied)
-            if not pattern or not row["amount"]:
+            pattern = merchant_word(str(df.at[idx, "description"]), supplied)
+            if not pattern or not cast(float, df.at[idx, "amount"]):
                 skipped = True
                 continue
-            key = (pattern, str(row["type"]))
+            key = (pattern, str(df.at[idx, "type"]))
             if key in new_rules and new_rules[key] != category:
-                return JSONResponse(status_code=400, content={
-                    "error": "The same merchant has conflicting categories. Save without remembering rules."
-                })
+                return JSONResponse(
+                    status_code=400,
+                    content={
+                        "error": "The same merchant has conflicting categories. Save without remembering rules."
+                    },
+                )
             new_rules[key] = category
 
     response: dict = {"report_url": f"/report/{session_id}"}
@@ -1182,18 +1205,25 @@ async def apply_review(session_id: str, request: Request):
             _save_session(session_id, {**data, "df": df})
             if new_rules:
                 rules = [
-                    {"category": category, "patterns": [pattern], "txn_type": direction, "source": "merchant"}
+                    {
+                        "category": category,
+                        "patterns": [pattern],
+                        "txn_type": direction,
+                        "source": "merchant",
+                    }
                     for (pattern, direction), category in new_rules.items()
                 ]
                 existing = get_rules_as_dicts()
                 # Repeating a submission must not duplicate the leading rules.
-                additions = [] if existing[:len(rules)] == rules else rules
+                additions = [] if existing[: len(rules)] == rules else rules
                 if additions:
                     try:
                         save_rules(additions + existing)
                         response["rules"] = additions
-                    except (OSError, ValueError):
-                        response["notice"] = "Correction saved. Could not save the merchant rule. Check Settings."
+                    except OSError, ValueError:
+                        response["notice"] = (
+                            "Correction saved. Could not save the merchant rule. Check Settings."
+                        )
     except Exception:
         return JSONResponse(
             status_code=500, content={"error": "Could not save the review. Please try again."}
@@ -1212,40 +1242,68 @@ async def treatment_page(session_id: str):
         page("treatment.html")
     )
     rows = [
-        {"index": int(cast(int, idx)), "date": str(row["date"])[:10], "description": row["description"],
-         "amount": row["amount"], "account": row["account"], "category": row["category"],
-         "treatment": row["treatment"], "options": valid_treatments(cast(float, row["amount"])),
-         "refund_category": row["refund_category"]}
+        {
+            "index": int(cast(int, idx)),
+            "date": str(row["date"])[:10],
+            "description": row["description"],
+            "amount": row["amount"],
+            "account": row["account"],
+            "category": row["category"],
+            "treatment": row["treatment"],
+            "options": valid_treatments(cast(float, row["amount"])),
+            "refund_category": row["refund_category"],
+        }
         for idx, row in frame.iterrows()
     ]
     categories = (set(get_category_names()) - {"Income", "Other Income"}) | {"Unallocated refunds"}
-    return HTMLResponse(template.render(rows=rows, session_id=session_id, categories=sorted(categories)))
+    return HTMLResponse(
+        template.render(rows=rows, session_id=session_id, categories=sorted(categories))
+    )
 
 
 @app.post("/treatment/{session_id}")
 async def apply_treatment(session_id: str, request: Request):
     try:
         body = await request.json()
-    except (ValueError, UnicodeDecodeError):
-        return JSONResponse(status_code=400, content={"error": "Invalid financial treatment submission."})
+    except ValueError, UnicodeDecodeError:
+        return JSONResponse(
+            status_code=400, content={"error": "Invalid financial treatment submission."}
+        )
     data = _load_session(session_id)
     if data is None:
         return JSONResponse(status_code=404, content={"error": "Session not found."})
-    if not isinstance(body, dict) or not isinstance(body.get("overrides"), dict) or not body["overrides"]:
-        return JSONResponse(status_code=400, content={"error": "Choose at least one treatment change."})
+    if (
+        not isinstance(body, dict)
+        or not isinstance(body.get("overrides"), dict)
+        or not body["overrides"]
+    ):
+        return JSONResponse(
+            status_code=400, content={"error": "Choose at least one treatment change."}
+        )
     df = ensure_treatments(data["df"])
     categories = (set(get_category_names()) - {"Income", "Other Income"}) | {"Unallocated refunds"}
     for idx, change in body["overrides"].items():
-        if not isinstance(idx, str) or not re.fullmatch(r"-?\d{1,10}", idx) or int(idx) not in df.index:
+        if (
+            not isinstance(idx, str)
+            or not re.fullmatch(r"-?\d{1,10}", idx)
+            or int(idx) not in df.index
+        ):
             return JSONResponse(status_code=400, content={"error": "Invalid transaction index."})
         treatment = change.get("treatment") if isinstance(change, dict) else change
         if treatment not in valid_treatments(cast(float, df.at[int(idx), "amount"])):
-            return JSONResponse(status_code=400, content={"error": "Treatment must match the transaction direction."})
+            return JSONResponse(
+                status_code=400,
+                content={"error": "Treatment must match the transaction direction."},
+            )
         df.at[int(idx), "treatment"] = treatment
         if isinstance(change, dict) and treatment == "refund":
             category = change.get("refund_category", "")
-            if not isinstance(category, str) or (category and category not in categories | {df.at[int(idx), "refund_category"]}):
-                return JSONResponse(status_code=400, content={"error": "Choose a valid refund category."})
+            if not isinstance(category, str) or (
+                category and category not in categories | {df.at[int(idx), "refund_category"]}
+            ):
+                return JSONResponse(
+                    status_code=400, content={"error": "Choose a valid refund category."}
+                )
             df.at[int(idx), "refund_category"] = category
     df = ensure_treatments(df)
     try:
@@ -1254,10 +1312,14 @@ async def apply_treatment(session_id: str, request: Request):
             html = render_report(analysis, session_id=session_id, private=True)
             private_sessions[session_id] = PrivateSession({**data, "df": df}, html)
         else:
-            generate_report(analysis, str(REPORT_DIR / f"report_{session_id}.html"), session_id=session_id)
+            generate_report(
+                analysis, str(REPORT_DIR / f"report_{session_id}.html"), session_id=session_id
+            )
             _save_session(session_id, {**data, "df": df})
     except Exception:
-        return JSONResponse(status_code=500, content={"error": "Could not save the treatment changes. Try again."})
+        return JSONResponse(
+            status_code=500, content={"error": "Could not save the treatment changes. Try again."}
+        )
     return {"report_url": f"/report/{session_id}"}
 
 
@@ -1351,11 +1413,16 @@ async def delete_merchant_rule(request: Request):
         rule = await request.json()
         rules = get_rules_as_dicts()
         if not isinstance(rule, dict) or rule.get("source") != "merchant" or rule not in rules:
-            return JSONResponse(status_code=409, content={"error": "Rule changed. Check the current list in Settings."})
+            return JSONResponse(
+                status_code=409,
+                content={"error": "Rule changed. Check the current list in Settings."},
+            )
         rules.remove(rule)
         save_rules(rules)
-    except (ValueError, OSError):
-        return JSONResponse(status_code=400, content={"error": "Could not remove the rule. Check Settings."})
+    except ValueError, OSError:
+        return JSONResponse(
+            status_code=400, content={"error": "Could not remove the rule. Check Settings."}
+        )
     return {"ok": True}
 
 

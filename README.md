@@ -12,7 +12,7 @@ Install [uv](https://docs.astral.sh/uv/getting-started/installation/) and Python
 uv run python -m app
 ```
 
-`uv` prepares the project environment on the first run. Open [http://127.0.0.1:8000](http://127.0.0.1:8000), and press Ctrl+C in the terminal to stop the server. The server listens only on this computer. It has no user authentication, so do not expose it to a network.
+`uv` prepares the project environment on the first run. To install the exact locked versions explicitly, run `uv sync --locked`. The first installation may need an internet connection to download dependencies. Open [http://127.0.0.1:8000](http://127.0.0.1:8000), and press Ctrl+C in the terminal to stop the server. The server listens only on this computer. It has no user authentication, so do not expose it to a network.
 
 ## Analyze statements
 
@@ -27,8 +27,10 @@ The dashboard exports filtered transactions to CSV, the complete report as offli
 
 - Imports recognize common date, description, debit, credit, signed amount, direction and balance headers. Ambiguous columns and unresolved rows require review. Running balances are reconciled before date filtering. Originals are not modified.
 - Uploads are limited to 10 files, 10 MiB per file and 50 MiB per request. PDF imports require selectable text in a recognizable table; scanned PDFs need another export format. Locked PDFs can be unlocked in the preview.
+- Excel supports up to 50 sheets, 100,000 rows per sheet and 128 columns. Encrypted workbooks and formulas without cached values may need a fresh export. Text PDFs support up to 200 pages. Each preview also has a combined limit of 100,000 source rows and 500,000 cells, so split very large imports into smaller batches.
 - Duplicate removal requires reliable cross-source evidence; uncertain overlaps require a decision. Support varies by bank and export layout; see the [verification records](roadmap.md#bank-coverage).
-- Cash flow includes transfers. Financial summaries exclude confirmed internal transfers and show gross expenses, refunds and net expenses separately. Amounts are rounded to paise.
+- Axis and SBI layouts have been checked against local native exports. Synthetic examples also cover HDFC, ICICI, Kotak, IDFC FIRST, Canara and PNB workbook layouts. Exact native formats vary by bank and download channel.
+- Cash flow follows transaction signs and includes transfers. Financial summaries exclude confirmed internal transfers. Net expenses equal gross purchases less refunds in the refund receipt period; savings equal income less net expenses. Amounts are rounded to paise, and dates default to day-first when ambiguous. Check source balances and warnings before relying on totals.
 
 ## Rules and privacy
 
@@ -36,14 +38,30 @@ Rules are evaluated in order; the first match wins. In Settings, use plain text 
 
 Standard reports and sessions are stored locally and expire after 180 days by default; change retention or delete reports through the app. Private reports stay in memory, expire after 15 minutes of inactivity, and disappear when ended or when the server stops. Previews are also temporary. Explicit downloads remain wherever you save them, and a PDF password does not protect generated reports. Local rules, settings and account registrations live in the ignored `data/` directory.
 
+### Recover from an import or startup problem
+
+| Problem | What to do |
+| --- | --- |
+| Cannot open localhost | Keep the terminal running and check its startup message. If port 8000 is in use, stop the previous LedgerLens instance or run `uv run python -m app --port 8765` and open [http://127.0.0.1:8765](http://127.0.0.1:8765). |
+| Incorrect columns or ambiguous debit/credit | Open the column mapping in Preview, select the correct headers and direction, then apply and review the reconciliation. |
+| Invalid or duplicate-looking transactions | Correct flagged rows, explicitly skip rows that should be excluded, or select only the confirmed overlap copies. Review the included count before confirming. |
+| Locked, scanned or unreadable file | Retry the PDF password if prompted; otherwise request a CSV, Excel or selectable-text PDF export from the bank. Replace or remove the failed file in Preview. |
+| Missing history after an upgrade | Keep the original `sessions/`, `reports/` and `data/` folders when replacing the application. Check retention and reopen from Recent reports. If a report is unavailable, re-import the original statement. Only restore pickle sessions created by your own local application. |
+| Invalid categorization rule | Correct the reported pattern in Settings and save again. Use `re:` only for a raw regular expression. |
+
 For implementation decisions, testing history, known limitations and planned work, see [roadmap.md](roadmap.md) and [docs/adr.md](docs/adr.md).
 
 ## Development
 
 ```powershell
+uv sync --locked
+uv run pre-commit install
 uv run pytest
 uv run ruff check .
 uv run mypy
+uv lock --check --offline
 ```
 
-Install the Git hook once per clone with `uv run pre-commit install`. On each commit, Ruff and mypy check staged Python files. A version check requires changes under `app/` or to `main.py` to increase the version in `pyproject.toml` from the current commit and match the version in `uv.lock`; stage both files after running `uv lock`. The version check reads the Git index, including when running `uv run pre-commit run --all-files`. These local hooks can be bypassed and must be installed in each clone. Use synthetic statements when contributing tests; never commit private financial records.
+For development with automatic reload, run `uv run uvicorn app.fast_api:app --reload --host 127.0.0.1 --port 8000` from the repository root. The synthetic CSV example is at `tests/fixtures/axis_reversed_columns.csv`; upload it through the browser or run `uv run python main.py` to inspect categorization. `uv run python test_pipeline.py` generates `reports/synthetic-example.html`.
+
+Install Git hooks per clone. Application changes require a version bump in `pyproject.toml` and matching `uv.lock`. Follow the [bank-format contribution guide](docs/bank-formats.md) to add or verify layouts using invented transactions.

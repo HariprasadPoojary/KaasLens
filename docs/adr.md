@@ -143,7 +143,7 @@ Use stable ADR identifiers. Add a record for a significant new decision or chang
 
 **Context.** Starting the application previously required a long Uvicorn command. Users already need Python and uv, and reports and settings are local files.
 
-**Decision.** Provide `uv run python -m app` as the standard launcher, listening on `127.0.0.1:8000` without development reload.
+**Decision.** Provide `uv run python -m app` as the standard launcher, listening on `127.0.0.1:8000` without development reload. Phase 7 release verification added an optional `--port` argument to use another localhost port when 8000 is occupied.
 
 **Rationale and alternatives.** The existing dependency manager prepares the environment without activation or a container. Docker would add installation and volume management for a single-user local application.
 
