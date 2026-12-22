@@ -31,7 +31,7 @@ Use stable ADR identifiers. Add a record for a significant new decision or chang
 - Status: Accepted
 - Related tasks: [P4.3](../roadmap.md#phase-1a-excel-imports-for-indian-banks), [P1.2–P1.5](../roadmap.md#phase-1b-reliable-csv-imports-and-totals), [P2.2–P2.3](../roadmap.md#phase-2-review-and-confirm-transactions), [P4.4](../roadmap.md#phase-4-text-pdf-imports)
 
-**Context and decision.** Different banks and file formats need consistent transaction semantics. Detect layouts using shared column aliases in `app/const.py` and normalize through `app/statement_rows.py`. Preserve date, description, signed amount and type, plus source provenance. Apply one detected encoding and delimiter per CSV. Recognize metadata, repeated headers, opening balances and footer rows. Account for every candidate and collect its issues and physical source position.
+**Context and decision.** Different banks and file formats need consistent transaction semantics. Detect layouts using shared column aliases in `app/const.py` and normalize through `app/statements/statement_rows.py`. Preserve date, description, signed amount and type, plus source provenance. Apply one detected encoding and delimiter per CSV. Recognize metadata, repeated headers, opening balances and footer rows. Account for every candidate and collect its issues and physical source position.
 
 **Rationale.** Shared normalization supports previously unseen layouts and reduces format-specific inconsistencies. Recognized structures can be accepted automatically, while uncertain or competing fields require explicit user mapping.
 
@@ -53,7 +53,7 @@ Use stable ADR identifiers. Add a record for a significant new decision or chang
 - Status: Accepted
 - Related tasks: [P2.1–P2.3, P2.5–P2.6](../roadmap.md#phase-2-review-and-confirm-transactions)
 
-**Context and decision.** Imports may contain uncertain mappings, invalid rows or overlaps. Keep immutable source rows, normalized candidates and pending changes in bounded process memory through `app/import_review.py`. Use a preview ID and exact revision for every edit and confirmation. Keep direct upload analysis available for existing callers, with the same review gates.
+**Context and decision.** Imports may contain uncertain mappings, invalid rows or overlaps. Keep immutable source rows, normalized candidates and pending changes in bounded process memory through `app/statements/import_review.py`. Use a preview ID and exact revision for every edit and confirmation. Keep direct upload analysis available for existing callers, with the same review gates.
 
 **Rationale.** Parsing once enables correction and sheet selection without rereading the source. Revision checks ensure the confirmed data matches the reviewed data.
 
@@ -148,3 +148,16 @@ Use stable ADR identifiers. Add a record for a significant new decision or chang
 **Rationale and alternatives.** The existing dependency manager prepares the environment without activation or a container. Docker would add installation and volume management for a single-user local application.
 
 **Consequences.** Startup remains local and uses existing data directories. Development reload remains available through Uvicorn. The launcher does not add network authentication.
+
+## ADR-014 — Application package organization
+
+- Status: Accepted
+- Related task: [M4](../roadmap.md#development-maintenance)
+
+**Context.** Statement readers, transaction rules, financial summaries and page rendering grew into fourteen adjacent modules at the application root. The PDF reader also launches a child process, and several modules resolve data or template paths relative to their own file locations.
+
+**Decision.** Organize the modules by responsibility in `app/statements/`, `app/categorization/`, `app/analysis/` and `app/web/`. Retain `app/fast_api.py` as the composition and server entry point, `app/__main__.py` as the launcher, and `app/const.py` for shared limits, aliases, rules and project resource paths. Retain the existing `app/templates/` hierarchy. Resolve local storage paths, template assets and the PDF worker's working directory using the shared project paths.
+
+**Rationale and alternatives.** Responsibility-based packages make the import and report pipeline easier to follow as formats and features expand. Keeping the existing server entry point preserves the documented startup commands. A flat layout becomes harder to navigate as new modules appear; splitting the API into separate routers would also require restructuring its shared state and route logic.
+
+**Consequences.** Internal Python imports and the PDF worker's module name use the new package paths. The application and examples are updated to use them. Saved sessions contain pandas dataframes and ordinary Python metadata, so the session format and existing rules, accounts and history locations are compatible with this relocation. No data migration or additional application dependency is needed.

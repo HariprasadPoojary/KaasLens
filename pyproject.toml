@@ -1,6 +1,6 @@
 [project]
 name = "ledgerlens"
-version = "1.5.6"
+version = "1.5.7"
 description = "Local, rule-based bank statement analyzer with interactive HTML reports"
 readme = "README.md"
 requires-python = ">=3.14"

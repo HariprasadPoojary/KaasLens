@@ -7,7 +7,7 @@ from pathlib import Path
 
 import pandas as pd
 
-from app.statement_rows import (
+from app.statements.statement_rows import (
     SourceRow,
     blank,
     columns,

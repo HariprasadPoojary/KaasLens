@@ -8,9 +8,9 @@ from reportlab.lib.pdfencrypt import StandardEncryption
 from reportlab.lib.utils import ImageReader
 from reportlab.pdfgen.canvas import Canvas
 
-from app.excel_importer import parse_statement_content
-from app.import_review import Preview, read_file
-from app.pdf_importer import _extract_pdf_rows, read_pdf_rows
+from app.statements.excel_importer import parse_statement_content
+from app.statements.import_review import Preview, read_file
+from app.statements.pdf_importer import _extract_pdf_rows, read_pdf_rows
 
 
 def statement_pdf(password=None, invalid=False, scan=False, mixed_scan=False):
@@ -182,13 +182,13 @@ def test_pdf_invalid_file_blocks_entire_file(content, message):
 
 
 def test_pdf_page_limit(monkeypatch):
-    monkeypatch.setattr("app.pdf_importer.MAX_PAGES", 1)
+    monkeypatch.setattr("app.statements.pdf_importer.MAX_PAGES", 1)
     with pytest.raises(ValueError, match="between 1 and 1 pages"):
         _extract_pdf_rows(statement_pdf())
 
 
 def test_pdf_worker_timeout(monkeypatch):
-    monkeypatch.setattr("app.pdf_importer.MAX_EXTRACTION_SECONDS", 0.01)
+    monkeypatch.setattr("app.statements.pdf_importer.MAX_EXTRACTION_SECONDS", 0.01)
     with pytest.raises(ValueError, match="exceeded the time limit"):
         read_pdf_rows(statement_pdf())
 

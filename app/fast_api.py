@@ -38,13 +38,20 @@ from starlette.formparsers import MultiPartException, MultiPartParser
 from starlette.types import ASGIApp, Message, Receive, Scope, Send
 
 from app import const
-from app.accounts import load_accounts, save_account
-from app.analyzer import analyze
-from app.app_shell import asset, page
-from app.categorizer import categorize_dataframe
-from app.excel_importer import SUPPORTED_EXTENSIONS, parse_statement_content
-from app.financial_treatment import ensure_treatments, valid_treatments
-from app.import_review import (
+from app.analysis.accounts import load_accounts, save_account
+from app.analysis.analyzer import analyze
+from app.analysis.financial_treatment import ensure_treatments, valid_treatments
+from app.categorization.categorizer import categorize_dataframe
+from app.categorization.merchant_rules import matching_rules, merchant_word, rule_conflicts
+from app.categorization.rules_store import (
+    get_category_names,
+    get_rules_as_dicts,
+    reset_to_defaults,
+    save_rules,
+    validated_rules,
+)
+from app.statements.excel_importer import SUPPORTED_EXTENSIONS, parse_statement_content
+from app.statements.import_review import (
     MAX_SOURCE_ROWS,
     Preview,
     expire_previews,
@@ -54,20 +61,13 @@ from app.import_review import (
     read_file,
     store_preview,
 )
-from app.merchant_rules import matching_rules, merchant_word, rule_conflicts
-from app.parser import merge_statements
-from app.report_builder import REPORT_VERSION, generate_report, render_report
-from app.rules_store import (
-    get_category_names,
-    get_rules_as_dicts,
-    reset_to_defaults,
-    save_rules,
-    validated_rules,
-)
+from app.statements.parser import merge_statements
+from app.web.app_shell import asset, page
+from app.web.report_builder import REPORT_VERSION, generate_report, render_report
 
 # ── Directories ───────────────────────────────────────────────────────────────
 
-BASE_DIR = Path(__file__).parent.parent
+BASE_DIR = const.PROJECT_DIR
 UPLOAD_DIR = BASE_DIR / "uploads"
 REPORT_DIR = BASE_DIR / "reports"
 SESSION_DIR = BASE_DIR / "sessions"

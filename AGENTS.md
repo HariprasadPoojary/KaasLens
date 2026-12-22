@@ -32,37 +32,42 @@ The application is aimed at personal bank statements, including Indian bank form
 - Before committing, run `.\.venv\Scripts\ruff.exe check .` and `.\.venv\Scripts\mypy.exe` from the existing `.venv`.
 - Install the Git hooks with `uv run pre-commit install`; the configured pre-commit hooks run both checks and validate the staged application version.
 - Start the web application from the repository root with `uv run python -m app`. For development reload, use `uv run uvicorn app.fast_api:app --reload --host 127.0.0.1 --port 8000`. Install locked dependencies with `uv sync --locked`.
-- `app/` is a Python package. Imports use `from app.<module> import ...`.
+- `app/` is organized into `statements/` (imports and review), `categorization/` (rules and matching), `analysis/` (accounts, treatments and financial summaries), and `web/` (page assets and report rendering). Use `from app.<package>.<module> import ...` for these modules.
 - `main.py` and `test_pipeline.py` are CLI/example scripts, not the FastAPI entry point. The web entry point is `app/fast_api.py`.
-- `app/templates/index.html`, `settings.html`, and `review.html` are plain HTML pages read directly from disk. Their JavaScript calls the JSON/API routes for dynamic behavior. `report.html` is the report template rendered by Jinja2 in `app/report_builder.py`.
+- `app/templates/index.html`, `settings.html`, and `review.html` are plain HTML pages read directly from disk. Their JavaScript calls the JSON/API routes for dynamic behavior. `report.html` is the report template rendered by Jinja2 in `app/web/report_builder.py`.
 - `data/rules.json` stores user-edited rules when present. `uploads/`, `reports/`, and `sessions/` hold temporary uploads, generated reports, and session state; these directories are ignored by Git. Do not treat their contents as source code or overwrite user data casually.
 - `tests/` contains pytest tests for parser, categorizer, rules store, analyzer, report builder, and integration flow. Pytest configuration is in `pyproject.toml`.
 
 ## Request flow and module responsibilities
 
 ```text
-CSV or Excel upload(s)
-  -> app.excel_importer.parse_statement()
-     (dispatches to parse_csv or parse_excel)
-  -> app.parser.merge_statements() (when multiple files are uploaded)
-  -> app.categorizer.categorize_dataframe()
-  -> app.analyzer.analyze()
-  -> app.report_builder.generate_report()
+CSV, Excel or text PDF upload(s)
+  -> app.statements.excel_importer.parse_statement()
+     (dispatches to the CSV, Excel or PDF reader)
+  -> app.statements.parser.merge_statements() (when multiple files are uploaded)
+  -> app.categorization.categorizer.categorize_dataframe()
+  -> app.analysis.analyzer.analyze()
+  -> app.web.report_builder.generate_report()
 ```
 
-- `app/const.py`: column-name aliases and built-in default category rules.
-- `app/parser.py`: detects CSV encodings and delimiters, preserves physical record positions, and calls the shared row normalizer. `ParseResult` exposes `.df`, candidate counts, row issues, reconciliation and whether direction requires review.
-- `app/statement_rows.py`: shares header matching, date and amount normalization, candidate accounting, direction checks and balance reconciliation for CSV and Excel. Normalize to `date`, `description`, `amount`, and `type`, retaining source rows. Reconcile full statements before date filtering; unresolved direction blocks report totals.
-- `app/excel_importer.py`: validates statement signatures, reads bounded local `openpyxl` and `xlrd` workbooks, and applies the shared normalizer per sheet. Retains sheet selection, source positions, candidate counts and per-sheet reconciliation.
-- `app/categorizer.py`: compiles rule patterns and assigns a category. Rules are evaluated in order; the first matching rule wins. Unmatched positive amounts become `Other Income`; other unmatched transactions become `Other`. Optional row-index overrides support manual review.
-- `app/rules_store.py`: reads `data/rules.json` when available and otherwise uses `CATEGORY_RULES` from `const.py`; saves or resets rules. The categorizer loads rules for each dataframe categorization so UI edits apply to subsequent analyses without restarting the server.
-- `app/analyzer.py`: transforms the categorized dataframe into an `AnalysisResult` containing totals, monthly/category summaries, merchant lists, daily spending, warnings, and report transactions. Transaction signs determine cash inflows and outflows independently of categories. Monetary aggregates use integer paise and report values keep two decimal places.
-- `app/report_builder.py`: builds Plotly charts and renders `app/templates/report.html` with Jinja2. Plotly output is HTML and chart template variables must remain marked safe in the template so they render as charts rather than escaped text. Plotly is included inline, so generated reports work offline.
+- `app/const.py`: project and template paths, processing and retention limits, shared column-name aliases and built-in default category rules. Resolve resources from the shared paths when moving modules.
+- `app/statements/parser.py`: detects CSV encodings and delimiters, preserves physical record positions, and calls the shared row normalizer. `ParseResult` exposes `.df`, candidate counts, row issues, reconciliation and whether direction requires review.
+- `app/statements/statement_rows.py`: shares header matching, date and amount normalization, candidate accounting, direction checks and balance reconciliation for CSV and Excel. Normalize to `date`, `description`, `amount`, and `type`, retaining source rows. Reconcile full statements before date filtering; unresolved direction blocks report totals.
+- `app/statements/excel_importer.py`: validates statement signatures, reads bounded local `openpyxl` and `xlrd` workbooks, and applies the shared normalizer per sheet. Retains sheet selection, source positions, candidate counts and per-sheet reconciliation.
+- `app/statements/pdf_importer.py`: extracts selectable-text PDF statements through a bounded local subprocess and applies the shared normalizer.
+- `app/statements/import_review.py`: manages revisioned import previews, source rows, corrections, overlaps and review decisions.
+- `app/categorization/categorizer.py`: compiles rule patterns and assigns a category. Rules are evaluated in order; the first matching rule wins. Unmatched positive amounts become `Other Income`; other unmatched transactions become `Other`. Optional row-index overrides support manual review.
+- `app/categorization/rules_store.py`: reads `data/rules.json` when available and otherwise uses `CATEGORY_RULES` from `const.py`; saves or resets rules. The categorizer loads rules for each dataframe categorization so UI edits apply to subsequent analyses without restarting the server.
+- `app/categorization/rule_patterns.py` and `merchant_rules.py`: compile pattern syntax, identify merchants and check rule conflicts.
+- `app/analysis/analyzer.py`: transforms the categorized dataframe into an `AnalysisResult` containing totals, monthly/category summaries, merchant lists, daily spending, warnings, and report transactions. Transaction signs determine cash inflows and outflows independently of categories. Monetary aggregates use integer paise and report values keep two decimal places.
+- `app/analysis/accounts.py` and `financial_treatment.py`: manage local account registrations and determine expense, income, refund and transfer treatments.
+- `app/web/app_shell.py`: loads HTML, styles, JavaScript, navigation and the embedded favicon from `app/templates/`.
+- `app/web/report_builder.py`: builds Plotly charts and renders `app/templates/report.html` with Jinja2. Plotly output is HTML and chart template variables must remain marked safe in the template so they render as charts rather than escaped text. Plotly is included inline, so generated reports work offline.
 - `app/fast_api.py`: defines upload, report, review, settings, and rules API routes. It saves a categorized dataframe and parser warnings in a pickle session so review edits can regenerate the report without parsing the CSVs again.
 
 ## Categorization pattern syntax
 
-The settings UI accepts these patterns, implemented by `pattern_to_regex()` in `app/categorizer.py`:
+The settings UI accepts these patterns, implemented by `pattern_to_regex()` in `app/categorization/rule_patterns.py`:
 
 - `zomato`: case-insensitive literal substring (default; punctuation is escaped).
 - `case:Zomato`: case-sensitive literal substring.
@@ -74,7 +79,7 @@ Use plain literal patterns for ordinary merchant names. Use raw regex only when 
 ## Web workflow
 
 - `GET /`: upload page.
-- `POST /preview`: reads CSV and Excel uploads into a bounded, temporary in-memory import review managed by `app/import_review.py`. Returns a preview ID, revision, detected fields, sheets, candidate counts, row issues, balance reconciliation, sample, overlap decisions and totals.
+- `POST /preview`: reads CSV and Excel uploads into a bounded, temporary in-memory import review managed by `app/statements/import_review.py`. Returns a preview ID, revision, detected fields, sheets, candidate counts, row issues, balance reconciliation, sample, overlap decisions and totals.
 - `GET /preview/{id}`, `POST /preview/{id}`, `POST /preview/{id}/files/{index}`, and `DELETE /preview/{id}`: retrieve, revise, replace an individual statement or cancel a review. Every edit checks the revision. Source rows are kept immutable and normalization is rerun from memory only for affected mappings or corrections.
 - `POST /analyze`: confirms a preview by ID and exact revision, or accepts CSV and Excel uploads and optional `date_from` / `date_to` and `sheet_selection` fields for existing API callers. Unresolved transaction rows and uncertain overlaps require review. Analysis applies filtering and categorization, persists the confirmed session and generates a report with the reviewed counts and skipped entries.
 - `GET /report/{session_id}`: serves the generated report.
@@ -87,7 +92,7 @@ Preview identifiers are unrelated to saved sessions. Previews are process-local,
 ## Current repository findings and follow-up points
 
 - `review_page()` uses `app/templates/review.html` via the shared page loader. Keep review-specific placeholders and page assets aligned with its route.
-- `app/report_builder.py` currently loads `app/templates/report.html` using `Environment.from_string()`. It does not use a `FileSystemLoader` for app pages.
+- `app/web/report_builder.py` currently loads `app/templates/report.html` using `Environment.from_string()`. It does not use a `FileSystemLoader` for app pages.
 - The README documents the rule pattern syntax, and the root-level `main.py` and `test_pipeline.py` examples use the synthetic CSV in `tests/fixtures/`. The latter writes a standalone report to `reports/synthetic-example.html`.
 
 ## Change guidance

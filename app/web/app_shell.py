@@ -1,13 +1,12 @@
 """Shared local navigation and styles for the plain pages and standalone report."""
 
 from base64 import b64encode
-from pathlib import Path
 
-TEMPLATES = Path(__file__).parent / "templates"
+from app.const import TEMPLATES_DIR
 
 
 def asset(name: str) -> str:
-    return (TEMPLATES / name).read_text(encoding="utf-8")
+    return (TEMPLATES_DIR / name).read_text(encoding="utf-8")
 
 
 def favicon() -> str:

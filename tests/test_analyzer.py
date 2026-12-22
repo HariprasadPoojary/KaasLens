@@ -1,5 +1,5 @@
 """
-Tests for app/analyzer.py
+Tests for app/analysis/analyzer.py
 
 Covers:
   - Income vs expense separation
@@ -14,7 +14,7 @@ Covers:
 import pandas as pd
 import pytest
 
-from app.analyzer import analyze
+from app.analysis.analyzer import analyze
 
 
 def test_cash_direction_independent_of_custom_categories():
@@ -389,7 +389,7 @@ def test_phase5_transfer_only_month_and_refunds_exceed_purchases():
 
 
 def test_phase5_repeated_reference_is_uncertain_across_posting_dates():
-    from app.financial_treatment import transfer_groups
+    from app.analysis.financial_treatment import transfer_groups
 
     frame = pd.DataFrame({
         "date": pd.to_datetime(["2024-01-01", "2024-01-02", "2024-01-03", "2024-05-01", "2024-05-02"]),

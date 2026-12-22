@@ -2,8 +2,8 @@ import sys
 
 sys.path.insert(0, ".")
 
-from app.categorizer import categorize_dataframe
-from app.parser import parse_csv
+from app.categorization.categorizer import categorize_dataframe
+from app.statements.parser import parse_csv
 
 
 def format_indian_currency(amount: float) -> str:

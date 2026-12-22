@@ -1,5 +1,5 @@
 """
-Tests for app/report_builder.py
+Tests for app/web/report_builder.py
 
 Covers:
   - generate_report produces valid HTML file
@@ -13,8 +13,8 @@ from pathlib import Path
 import pandas as pd
 import pytest
 
-from app.analyzer import analyze
-from app.report_builder import generate_report
+from app.analysis.analyzer import analyze
+from app.web.report_builder import generate_report
 
 # ── Fixtures ──────────────────────────────────────────────────────────────────
 

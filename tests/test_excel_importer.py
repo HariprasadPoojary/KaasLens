@@ -7,9 +7,9 @@ import pytest
 import xlwt
 from fastapi.testclient import TestClient
 import app.fast_api as fast_api
-import app.rules_store as rules_store
+import app.categorization.rules_store as rules_store
 
-from app.excel_importer import parse_statement
+from app.statements.excel_importer import parse_statement
 
 
 def write_workbook(path, sheets):

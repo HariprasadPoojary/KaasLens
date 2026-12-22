@@ -13,12 +13,12 @@ import pandas as pd
 import pytest
 from conftest import SPLIT_CREDIT_DEBIT_CSV, STANDARD_CSV, write_csv
 
-from app.analyzer import analyze
-from app.categorizer import categorize_dataframe
+from app.analysis.analyzer import analyze
+from app.categorization.categorizer import categorize_dataframe
 from app.const import CATEGORY_RULES
-from app.parser import merge_statements, parse_csv
-from app.report_builder import generate_report
-from app.rules_store import get_rules, reset_to_defaults, save_rules
+from app.statements.parser import merge_statements, parse_csv
+from app.web.report_builder import generate_report
+from app.categorization.rules_store import get_rules, reset_to_defaults, save_rules
 
 # ── Full pipeline ─────────────────────────────────────────────────────────────
 

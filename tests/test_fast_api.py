@@ -10,10 +10,10 @@ import pytest
 from fastapi.testclient import TestClient
 
 import app.fast_api as fast_api
-import app.rules_store as rules_store
+import app.categorization.rules_store as rules_store
 from app import const
 from app.const import CATEGORY_RULES
-from app.report_builder import generate_report
+from app.web.report_builder import generate_report
 from test_excel_importer import write_workbook
 from test_pdf_importer import statement_pdf
 
@@ -50,6 +50,16 @@ VALID_CSV = """Date,PARTICULARS,Debit,Credit,Balance
 01/01/2024,ACH-CR SALARY,,50000,50000
 05/01/2024,UPI/Zomato Food,500,,49500
 """
+
+
+def test_default_paths_use_project_root():
+    root = Path(__file__).resolve().parents[1]
+    assert fast_api.UPLOAD_DIR == root / "uploads"
+    assert fast_api.REPORT_DIR == root / "reports"
+    assert fast_api.SESSION_DIR == root / "sessions"
+    assert fast_api.DATA_DIR == rules_store.DATA_DIR == root / "data"
+    assert rules_store.RULES_FILE == root / "data" / "rules.json"
+    assert const.TEMPLATES_DIR == root / "app" / "templates"
 
 
 @pytest.mark.parametrize("arguments, expected_port", [([], 8000), (["--port", "8765"], 8765)])
@@ -907,7 +917,7 @@ def test_import_recover_single_failed_file_and_cancel(client, tmp_path):
 
 
 def test_import_preview_idle_expiry_and_capacity(client, monkeypatch):
-    from app import import_review
+    from app.statements import import_review
     monkeypatch.setattr(import_review, "MAX_PREVIEWS", 1)
     first = client.post("/preview", files={"files": ("a.csv", VALID_CSV)}).json()
     response = client.post("/preview", files={"files": ("b.csv", VALID_CSV)})
@@ -974,7 +984,7 @@ def test_failed_confirmation_keeps_preview_and_cleans_artifacts(client, tmp_path
 
 
 def test_review_startup_and_shutdown_release_unfinished_previews(client):
-    from app.import_review import previews
+    from app.statements.import_review import previews
     preview = client.post("/preview", files={"files": ("valid.csv", VALID_CSV)}).json()
     assert preview["preview_id"] in previews
     with TestClient(fast_api.app) as restarted:
@@ -1002,7 +1012,7 @@ def test_running_balance_and_mixed_date_warnings_can_be_corrected(client):
 
 
 def test_review_source_row_limit_counts_blank_rows(client, monkeypatch):
-    from app import import_review
+    from app.statements import import_review
     monkeypatch.setattr(import_review, "MAX_SOURCE_ROWS", 4)
     response = client.post("/preview", files={"files": ("large.csv", VALID_CSV + "\n\n\n")})
     assert response.status_code == 422
@@ -1151,7 +1161,7 @@ def test_standard_remember_rules_matches_merchant_and_direction(client, tmp_path
     page = client.get(f"/review/{session_id}")
     assert 'id="remember-rules"' in page.text
     assert client.post(f"/review/{session_id}", json={"overrides": {"1": "Dining"}, "remember": True}).status_code == 200
-    from app.categorizer import categorize_transaction
+    from app.categorization.categorizer import categorize_transaction
     description = "UPI/Swiggy/9999999999"
     assert categorize_transaction(description, -1, "debit") == "Dining"
     assert categorize_transaction("UPI/Another/1234567890", -1, "debit") == "Other"
@@ -1328,7 +1338,7 @@ def phase5_preview(client, incoming=PHASE5_IN, **form):
 
 
 def test_phase5_registered_reference_transfer_and_date_selection(client):
-    from app.analyzer import analyze
+    from app.analysis.analyzer import analyze
 
     preview, url = phase5_preview(client, date_to="2024-01-03")
     assert preview["can_confirm"]
@@ -1347,7 +1357,7 @@ def test_phase5_registered_reference_transfer_and_date_selection(client):
 
 
 def test_phase5_uncertain_transfer_and_reversible_private_treatment(client, tmp_path):
-    from app.analyzer import analyze
+    from app.analysis.analyzer import analyze
 
     incoming = PHASE5_IN.replace("04/01/2024", "03/01/2024").replace("TRN000001", "OTHER0001")
     preview, url = phase5_preview(client, incoming, mode="private")
@@ -1376,7 +1386,7 @@ def test_phase5_uncertain_transfer_and_reversible_private_treatment(client, tmp_
 
 
 def test_phase5_refund_category_correction(client):
-    from app.analyzer import analyze
+    from app.analysis.analyzer import analyze
 
     content = "Date,Description,Amount\n01/02/2024,Unknown refund,500\n"
     report = client.post("/analyze", files={"files": ("refund.csv", content)}).json()["report_url"]
@@ -1443,7 +1453,7 @@ def test_generic_review_does_not_save_narrations(client, description):
     ("Shop.", False), ("case:Shop.", True), (r"re:Shop\.", False), (r"re:case:Shop\.", True)
 ])
 def test_settings_check_uses_categorizer_order_and_syntax(client, pattern, case_sensitive, scope):
-    from app.categorizer import categorize_transaction
+    from app.categorization.categorizer import categorize_transaction
 
     rules = [
         {"category": name, "patterns": [pattern], "txn_type": scope}

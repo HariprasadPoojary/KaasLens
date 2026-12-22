@@ -79,12 +79,12 @@ Update only the cells covered by evidence. A converted or synthetic workbook tes
 
 Related decisions — [ADR-003](docs/adr.md#adr-003--shared-statement-normalization-and-layout-detection), [ADR-004](docs/adr.md#adr-004--signed-money-paise-precision-and-full-statement-reconciliation).
 
-Work in [parser.py](app/parser.py), [const.py](app/const.py), [analyzer.py](app/analyzer.py) and the [existing tests](tests/).
+Work in [parser.py](app/statements/parser.py), [const.py](app/const.py), [analyzer.py](app/analysis/analyzer.py) and the [existing tests](tests/).
 
 - [x] **P1.1** Compare CSV results with the baseline recorded in Phase 1A. Add a regression test using the first two rows of the [synthetic Axis example](tests/fixtures/axis_reversed_columns.csv). Repeat with descending dates and missing balances.
   - Phase 1A baseline reproduced: 206 tests passed. Both native Axis CSV files previously failed while parsing a header on line 19 and a malformed quoted footer. The two-row fixture now uses conventional CR/DR semantics in ascending and descending order, with and without balances. See `test_short_axis_fixture_preserves_directions` and `test_two_rows_can_detect_reversed_bank_labels`.
 - [x] **P1.2** Use consistent encoding and delimiter detection throughout parsing. Match headers case-insensitively, keep aliases in `app/const.py` and handle introductory text, repeated headers and trailing summaries.
-  - CSV now uses a single detected delimiter and decoded text, with UTF-8 BOM, UTF-16 BOM, Windows-1252 and Latin-1 coverage. CSV and Excel share header aliases and row normalization in `app/statement_rows.py`. `test_encoding_delimiter_and_case_insensitive_headers` covers 16 encoding/delimiter combinations; irregular-record and malformed-footer tests cover metadata and repeated headers.
+  - CSV now uses a single detected delimiter and decoded text, with UTF-8 BOM, UTF-16 BOM, Windows-1252 and Latin-1 coverage. CSV and Excel share header aliases and row normalization in `app/statements/statement_rows.py`. `test_encoding_delimiter_and_case_insensitive_headers` covers 16 encoding/delimiter combinations; irregular-record and malformed-footer tests cover metadata and repeated headers.
 - [x] **P1.3** Read separate debit and credit columns, signed amounts, and amounts with a direction indicator. Check ambiguous directions against balances in statement order. Flag uncertainty before reporting a total.
   - Conventional DR/CR labels work without a balance; consistent contrary balance evidence can reverse both split columns, including two-row statements. Missing/unknown direction indicators can be resolved by an exact balance change. Contradictory or unresolved signs require review, withhold preview totals and block direct analysis before date filtering. Tests cover split, signed and indicator formats and unresolved directions in CSV and Excel.
 - [x] **P1.4** Handle day-first dates, ambiguous dates, Indian digit grouping, rupee symbols, parentheses and paise. Preserve precision through calculations, display and export. Sort using dates before formatting them.
@@ -105,7 +105,7 @@ Related decisions — [ADR-005](docs/adr.md#adr-005--revisioned-memory-backed-im
 Extend [the upload page](app/templates/index.html), [FastAPI routes](app/fast_api.py) and the parser. Keep direct CSV analysis available for existing callers.
 
 - [x] **P2.1** Parse uploads once. Return a temporary preview ID, revision, per-file counts, detected fields, sample rows and warnings from `POST /preview`. Keep source rows and pending edits in bounded local memory only.
-  - Implemented the revisioned, memory-backed review in `app/import_review.py`, described in [ADR-005](docs/adr.md#adr-005--revisioned-memory-backed-import-review). `test_import_review_250_candidates_and_rendered_skips`, `test_review_sheet_selection_uses_cached_workbook` and the preview capacity tests exercise the flow.
+  - Implemented the revisioned, memory-backed review in `app/statements/import_review.py`, described in [ADR-005](docs/adr.md#adr-005--revisioned-memory-backed-import-review). `test_import_review_250_candidates_and_rendered_skips`, `test_review_sheet_selection_uses_cached_workbook` and the preview capacity tests exercise the flow.
 - [x] **P2.2** Accept recognized layouts automatically. Request confirmation for uncertain column assignments. Recalculate the sample, totals and warnings when the user changes a mapping.
   - Recognized CSV and Excel layouts use existing aliases. Unrecognized or competing fields require an explicit header and mapping. Changes recalculate normalized rows, counts, balance reconciliation and preview totals. `test_manual_mapping_and_correction_across_date_boundary` covers CSV, XLS and XLSX; `test_recognized_but_competing_columns_require_mapping` exercises ambiguous recognized headers and prevents direct analysis from bypassing review.
 - [x] **P2.3** Identify flagged transactions by source file and record, sheet and row, or PDF page and position. Allow individual corrections or explicit skips without changing the original. Revalidate before applying date filters. List skipped entries in the report.
@@ -129,7 +129,7 @@ Extend [the upload page](app/templates/index.html), [FastAPI routes](app/fast_ap
 
 Related decisions — [ADR-007](docs/adr.md#adr-007--standard-and-private-analysis-lifecycles).
 
-Choose the mode before upload. Separate rendering HTML in [report_builder.py](app/report_builder.py) from writing it to disk.
+Choose the mode before upload. Separate rendering HTML in [report_builder.py](app/web/report_builder.py) from writing it to disk.
 
 | Behaviour | Standard by default | Private |
 | --- | --- | --- |
@@ -325,6 +325,12 @@ These items retain their original IDs. They can be scheduled separately after th
 - [ ] **5.4 OFX evaluation.** Document use cases, sample availability, maintenance, privacy and dependency risks. Record a decision and require fixtures and regression tests before claiming support. Excel is the first priority in Phase 1A.
 
 ## Development maintenance
+
+- [x] **M4 Organize application modules.** Group Python modules by responsibility and preserve the application launcher, storage locations, template hierarchy and PDF subprocess behavior. See [ADR-014](docs/adr.md#adr-014--application-package-organization).
+  - Moved fourteen modules into `app/statements/`, `app/categorization/`, `app/analysis/` and `app/web/`. Updated internal imports, tests, example scripts, contribution guidance and shared project paths. Retained `app.fast_api:app` and `python -m app`. Added a regression test for the root data, upload, report, session and template paths.
+  - Verification: **334 pytest tests passed**, Ruff passed, mypy passed across 36 source files, and offline lockfile validation passed. The test run emitted an existing invalid-escape warning in a regex test. Project and lockfile version increased to **1.5.7**.
+  - Both example scripts ran against the documented synthetic fixture in the isolated copy. The report example completed with UTF-8 output enabled for the redirected Windows terminal and generated the expected ₹65,000.00 income and ₹3,250.00 expenses.
+  - Microsoft Edge through Playwright ran the actual launcher in an isolated copy. The mixed synthetic CSV, XLSX and PDF preview included nine transactions and a date filter that excluded every row disabled confirmation. Clearing the filter restored confirmation. The report rendered four charts and the expected ₹66,100.25 income, ₹3,385.25 expenses and ₹62,715.00 net. Category correction, filtered CSV export, offline HTML, saving rules and registering accounts, reopening and deleting a Standard report, and importing and ending a Private PDF report all passed. Local rules and sessions used the isolated project directories, and Private mode left no saved artifacts. No browser console or page errors were observed.
 
 - [x] **M3 Organize page assets.** Keep CSS and JavaScript in separate folders while preserving embedded page behavior and offline reports ([ADR-001](docs/adr.md#adr-001--local-deterministic-application-architecture)). Preview, settings, shared and report assets have been moved and their loaders updated. Verification: 326 pytest tests passed after the moves, including page asset embedding and offline Plotly coverage; `uv lock --check --offline` passed. A synthetic private preview, settings conflict check and generated report were exercised in the browser with no console errors; the HTML download succeeded. The user confirmed the downloaded report looked good after the offline viewing check.
 

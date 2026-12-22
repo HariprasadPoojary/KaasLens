@@ -9,13 +9,13 @@ import uuid
 
 import pandas as pd
 
-from app.accounts import account_label
+from app.analysis.accounts import account_label
+from app.analysis.financial_treatment import default_treatment, transfer_groups
 from app.const import MAX_REQUEST_SIZE_BYTES
-from app.excel_importer import OLE_SIGNATURE, ZIP_SIGNATURE, read_excel_rows
-from app.financial_treatment import default_treatment, transfer_groups
-from app.parser import find_overlaps, read_csv_rows
-from app.pdf_importer import PDFPasswordRequired, read_pdf_rows
-from app.statement_rows import (
+from app.statements.excel_importer import OLE_SIGNATURE, ZIP_SIGNATURE, read_excel_rows
+from app.statements.parser import find_overlaps, read_csv_rows
+from app.statements.pdf_importer import PDFPasswordRequired, read_pdf_rows
+from app.statements.statement_rows import (
     HEADERS,
     NormalizedRows,
     SourceRow,

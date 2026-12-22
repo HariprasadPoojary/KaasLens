@@ -9,9 +9,9 @@ import openpyxl
 import xlrd
 
 from app.const import MAX_FILE_SIZE_BYTES
-from app.parser import ParseResult, parse_csv, parse_csv_content
-from app.pdf_importer import parse_pdf_content
-from app.statement_rows import SourceRow, normalize_rows, records_frame
+from app.statements.parser import ParseResult, parse_csv, parse_csv_content
+from app.statements.pdf_importer import parse_pdf_content
+from app.statements.statement_rows import SourceRow, normalize_rows, records_frame
 
 SUPPORTED_EXTENSIONS = {".csv", ".xlsx", ".xls", ".pdf"}
 OLE_SIGNATURE = bytes.fromhex("D0CF11E0A1B11AE1")

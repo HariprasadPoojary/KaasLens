@@ -4,7 +4,7 @@ import re
 
 import pandas as pd
 
-from app.categorizer import categorize_dataframe
+from app.categorization.categorizer import categorize_dataframe
 
 
 def ordinary_treatment(amount: float) -> str:

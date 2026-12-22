@@ -64,4 +64,6 @@ uv lock --check --offline
 
 For development with automatic reload, run `uv run uvicorn app.fast_api:app --reload --host 127.0.0.1 --port 8000` from the repository root. The synthetic CSV example is at `tests/fixtures/axis_reversed_columns.csv`; upload it through the browser or run `uv run python main.py` to inspect categorization. `uv run python test_pipeline.py` generates `reports/synthetic-example.html`.
 
+The Python modules are grouped into `app/statements/` (statement readers and import review), `app/categorization/` (rules and merchant matching), `app/analysis/` (financial summaries, accounts and treatments), and `app/web/` (page assets and report rendering). The server entry point is `app/fast_api.py`. See [AGENTS.md](AGENTS.md) for module responsibilities.
+
 Install Git hooks per clone. Application changes require a version bump in `pyproject.toml` and matching `uv.lock`. Follow the [bank-format contribution guide](docs/bank-formats.md) to add or verify layouts using invented transactions.

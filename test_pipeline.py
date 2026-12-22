@@ -4,10 +4,10 @@ import webbrowser
 
 sys.path.insert(0, "app")
 
-from app.analyzer import analyze
-from app.categorizer import categorize_dataframe
-from app.parser import parse_csv
-from app.report_builder import generate_report
+from app.analysis.analyzer import analyze
+from app.categorization.categorizer import categorize_dataframe
+from app.statements.parser import parse_csv
+from app.web.report_builder import generate_report
 
 # Run from the repository root with the invented example statement.
 AXIS_CSV_PATH = "tests/fixtures/axis_reversed_columns.csv"
