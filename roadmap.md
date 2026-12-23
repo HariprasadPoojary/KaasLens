@@ -7,6 +7,8 @@ Users will upload all relevant statements together, compare two calendar months 
 
 [Phase 10. Recurring payments and subscriptions](#phase-10-recurring-payments-and-subscriptions) uses those merchant names and statement coverage to help users identify regular charges and estimate when they may recur.
 
+[Phase 11. Retrospective category budgets](#phase-11-retrospective-category-budgets) compares one report's spending with current limits in Settings. Users can review past statements without keeping a budget history.
+
 Phases 1A–7 are complete. Their verification records remain below.
 The [completed baseline](#completed-baseline) records the previous roadmap through item 3.3.
 The [later backlog](#later-backlog) keeps additional ideas separate from this release.
@@ -405,6 +407,33 @@ Follow [ADR-017](docs/adr.md#adr-017--recurring-payments-and-subscriptions). Imp
 - [ ] **P10.8 Verify and document Phase 10.** Explain confidence, schedule windows, coverage limits, price changes, variable bills, Settings, refresh and privacy. Exercise synthetic multi-statement uploads through review, a later upload, reopening and export.
   - **Release checks.** Follow [Checks for every change](#checks-for-every-change). Run the full suite after each code change. Exercise affected success, failure and recovery paths in a real browser after each sub-phase. Check console errors, fix regressions and repeat affected checks. Synchronize and validate the version and lockfile for each completed app change. Run Ruff and mypy before committing.
 
+## Phase 11. Retrospective category budgets
+
+**Planned · Medium priority · Backlog 4.3.** Let users set category limits in Settings and select **Compare budget** from a report to see how spending measured up over the dates covered.
+
+Follow [ADR-018](docs/adr.md#adr-018--retrospective-category-budgets). Implement P11.1–P11.7 in order. Record automated and browser results under each task as work lands.
+
+- [ ] **P11.1 Configure category limits in Settings.** Store only the current monthly, quarterly, half-yearly and yearly amounts for each category locally. Accept nonnegative amounts to two decimal places. Distinguish a zero limit from a blank field. Allow clearing individual values and resetting all limits after confirmation. Keep unmatched category names available for review after rule edits.
+  - **Verify** independent limits across restarts. Test invalid amounts, failed saves, renamed categories and reset cancellation. Preserve prior values on failure. Confirm reset leaves rules, retention and reports unchanged.
+
+- [ ] **P11.2 Establish the statement period.** Use one report's confirmed rows and Phase 8 coverage evidence within the import date restrictions. Ignore transaction table filters. If dates are missing, suggest the first and last transaction dates for confirmation or correction once per active report session. Identify known gaps even after confirmation.
+  - **Verify** quiet days at both ends, legacy reports, overlaps and a missing February. Reject reversed dates and confirmation ranges that omit included rows. Allow narrower ranges for comparison. Distinguish a covered month without transactions from a missing statement.
+
+- [ ] **P11.3 Build periods and prorate partial ranges.** Default to calendar months. When no full month fits, compare the whole short range once. Offer quarters, half years and years starting on the statement's first day, plus custom dates within the report. Use independent limits for complete standard periods. Show leftover dates separately. Apply the monthly proration rule in ADR-018 to partial and custom ranges.
+  - **Verify** three monthly results and one independent quarterly result for April–June. At ₹6,000 per month, April 1–15 gets ₹3,000 and April 16–May 15 gets ₹5,903.23. Test leap days, month ends, year boundaries, inclusive endpoints and missing limits.
+
+- [ ] **P11.4 Calculate category results.** Reuse Phase 8 spending rules. Show the limit, actual net spending, remaining amount, overspending and an under, met or over verdict. Include budgeted categories with no purchases. Cap remaining at the limit. For known gaps or unset limits, show available spending and the reason for withholding the balance and verdict.
+  - **Verify** exact equality, zero limits, empty categories, refunds exceeding purchases and corrected transactions. Reconcile spending to the selected rows. Exclude income, internal transfers and Phase 10 estimates. Check that budgets never change financial totals.
+
+- [ ] **P11.5 Connect reports to the Budgets page.** Open the selected report's comparison from **Compare budget** in the running app. Display dates, period controls, coverage warnings and category results. Link to Settings and recalculate on return. Explain missing limits and expired reports.
+  - **Verify** switching periods, narrowing to a covered range, editing a limit and returning to the same report. Test keyboard navigation, narrow screens and expired sessions. Check that standalone HTML works offline without the app action and that print and filtered CSV remain unchanged.
+
+- [ ] **P11.6 Preserve privacy and report isolation.** Calculate on demand without saving results or limit history. Read current limits in Private mode and discard temporary edits and date confirmations with the session. Keep settings out of exports. Preserve saved reports and retention age.
+  - **Verify** two reports with different dates in isolated data directories. Reopen an older report after a Settings change and check the new verdict without rewriting the report. Test Private exit, expiry, restart and report deletion. Confirm temporary edits never affect Standard settings.
+
+- [ ] **P11.7 Verify and document Phase 11.** Explain Settings, period boundaries, proration, refunds, missing coverage and how edits affect earlier statements. Exercise synthetic uploads through comparison, correction and repeat review.
+  - **Release checks.** Follow [Checks for every change](#checks-for-every-change). Run the full suite after each code change. Exercise success, failure and recovery paths in a real browser after each sub-phase. Check console errors, fix regressions and repeat affected checks. Synchronize the version and validate the lockfile for each completed app change. Run Ruff and mypy before committing.
+
 ## Later backlog
 
 These items retain their original IDs. They can be scheduled separately after the reliability and redesign work.
@@ -415,7 +444,8 @@ Item **4.5** moved to [Phase 9](#phase-9-merchant-grouping) as P9.1–P9.7.
 
 Item **4.2** moved to [Phase 10](#phase-10-recurring-payments-and-subscriptions) as P10.1–P10.8.
 
-- [ ] **4.3 Monthly category budgets.** Store local, editable budgets with reset support. Show actual, remaining and overspent amounts even for empty categories. Keep budget values out of transaction totals.
+Item **4.3** (monthly category budgets) moved to [Phase 11](#phase-11-retrospective-category-budgets) as P11.1–P11.7.
+
 - [ ] **5.1 Rule backup and restore.** Round-trip ordered rules between installations as versioned JSON. Validate before replacement, preserve working rules after errors and keep reset available.
 - [ ] **5.3 Open-source readiness.** Publish contribution, setup, testing, pull request and private vulnerability reporting guidance. Reconcile the README's MIT declaration with the repository license file.
 - [ ] **5.4 OFX evaluation.** Document use cases, sample availability, maintenance, privacy and dependency risks. Record a decision and require fixtures and regression tests before claiming support. Excel is the first priority in Phase 1A.

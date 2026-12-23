@@ -266,3 +266,32 @@ Apply Settings changes to future uploads. Preserve Standard report snapshots unt
 **Rationale and alternatives.** Two payments give early notice with limited evidence. Requiring three for every suggestion delays discovery of yearly charges. Automatically accepting amount variations could combine different plans or hide a price rise. Manual setup distinguishes variable bills from shopping habits. Pooling saved reports risks duplicate evidence, and missing payments alone cannot prove cancellation.
 
 **Consequences.** Short histories can yield tentative suggestions. Users may need to resolve conflicts or upload more statements together. Matching changes no financial totals. Under [ADR-012](#adr-012--offline-and-filtered-report-exports), retain offline inspection and full-report printing. Omit editing controls and saved pattern collections from downloads. Filtered CSV contains actual transactions only.
+
+## ADR-018 — Retrospective category budgets
+
+- Status: Accepted
+- Related tasks: [Phase 11, P11.1–P11.7](../roadmap.md#phase-11-retrospective-category-budgets) (backlog 4.3)
+
+**Context.** Users review statements after spending has occurred. They need to compare a short upload or several months of transactions against category limits without entering transactions regularly or maintaining a history of budgets.
+
+**Decision.** Store only the current independent monthly, quarterly, half-yearly and yearly limits per category in local Settings. A blank value means no limit. Zero is a valid limit. The running app's **Compare budget** action opens a dedicated Budgets page for one report. Calculate on demand from its confirmed transactions and current settings, independent of table filters. Never combine saved reports or persist budget revisions, effective dates or verdicts.
+
+**Coverage.** Reuse [ADR-015](#adr-015--calendar-month-comparisons-within-one-report) coverage evidence and respect import date restrictions. When statement dates are unavailable, suggest the first and last transaction dates and ask the user to confirm or correct them once per active report session. Keep the confirmation in memory. A narrower comparison range can be selected within those dates.
+
+An intentional short range qualifies for a verdict. Confirming the endpoints cannot fill a known gap inside them. Identify missing dates, show available spending and withhold balances and verdicts for affected periods. Offer a covered range instead. Days without transactions alone do not establish a gap.
+
+**Period rules.** Include both endpoints. Use the limit for the selected frequency for each complete standard period. A missing limit leaves spending visible without a balance or verdict.
+
+| Selection | Boundaries and limit |
+| --- | --- |
+| Monthly (default) | Show each full calendar month separately. Prorate partial months at the edges. If no full month fits, compare the entire short range once. |
+| Quarterly, half-yearly or yearly | Count 3, 6 or 12 months from the statement start. Derive each boundary from the original start day, using month end if that day is absent. End each period the day before the next boundary. Show any remainder separately using proration. |
+| Custom or partial range | For each month, multiply its monthly limit by included days divided by actual calendar days. Add the exact shares and round once to the nearest paisa. |
+
+For example, May 15 through August 14 is one quarter. The monthly view shows two partial ranges around full June and July. At ₹6,000 monthly, April 16 through May 15 receives ₹3,000 for April plus 15/31 of ₹6,000 for May, totaling ₹5,903.23.
+
+**Financial treatment.** Follow [ADR-010](#adr-010--separate-cash-flow-and-financial-treatment). Calculate actual spending in integer paise as purchases less refunds received in the same category during the period. Exclude income, internal transfers and estimates. Include budgeted categories with no activity. Compare signed actual spending with the limit to determine under, met or over. Remaining is the limit less actual, bounded between zero and the limit. Overspending is the positive excess over the limit, otherwise zero. A net refund stays visible without increasing the limit. Budget calculations never affect transaction totals.
+
+**Rationale and alternatives.** Current settings let users evaluate older statements immediately. Versioned limits and saved verdicts would require tracking prior decisions. Manual limits for each short range would require repeated entry. Calendar-day proration gives a consistent basis for partial periods while independent longer limits accommodate seasonal spending.
+
+**Consequences.** Changing Settings can change a later review of the same statement. Preserve the report, retention age and existing downloads. Under [ADR-007](#adr-007--standard-and-private-analysis-lifecycles), Private sessions can read saved limits but discard all temporary changes on exit or expiry. Keep the comparison action and settings out of standalone downloads and preserve print and filtered CSV behavior under [ADR-012](#adr-012--offline-and-filtered-report-exports).
