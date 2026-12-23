@@ -1,5 +1,5 @@
 """
-Tests for app/categorizer.py
+Tests for app/categorization/categorizer.py
 
 Covers:
   - pattern_to_regex: all four modes (plain, case:, re:, re:case:)
@@ -13,7 +13,7 @@ import re
 
 import pytest
 
-from app.categorizer import (
+from app.categorization.categorizer import (
     categorize_dataframe,
     categorize_transaction,
     pattern_to_regex,

@@ -9,8 +9,8 @@ import plotly.graph_objects as go
 from jinja2 import Environment, select_autoescape
 from plotly.offline import get_plotlyjs
 
-from app.analyzer import AnalysisResult
-from app.app_shell import asset, favicon, navigation
+from app.analysis.analyzer import AnalysisResult
+from app.web.app_shell import asset, favicon, navigation
 
 REPORT_VERSION = "13"
 COLORS = ["#007c71", "#4268c1", "#d67634", "#8654a2", "#b94863", "#529bb7", "#b79631", "#647483"]

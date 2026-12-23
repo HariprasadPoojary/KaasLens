@@ -8,7 +8,6 @@ import sys
 from bisect import bisect_left, bisect_right
 from dataclasses import asdict
 from io import BytesIO
-from pathlib import Path
 
 import pdfplumber
 from pdfminer.pdfdocument import PDFPasswordIncorrect
@@ -16,9 +15,9 @@ from pdfminer.pdftypes import resolve1
 from pdfplumber.utils.clustering import cluster_objects
 from pdfplumber.utils.exceptions import PdfminerException
 
-from app.const import MAX_FILE_SIZE_BYTES
-from app.parser import ParseResult
-from app.statement_rows import (
+from app.const import MAX_FILE_SIZE_BYTES, PROJECT_DIR
+from app.statements.parser import ParseResult
+from app.statements.statement_rows import (
     CLOSING_LABELS,
     OPENING_LABELS,
     SUMMARY,
@@ -366,11 +365,11 @@ def read_pdf_rows(content: bytes, password: str | None = None) -> list[SourceRow
     # environment variables, temporary files, or part of its returned rows.
     try:
         result = subprocess.run(
-            [sys.executable, "-m", "app.pdf_importer"],
+            [sys.executable, "-m", "app.statements.pdf_importer"],
             input=json.dumps(password).encode("ascii") + b"\n" + content,
             stdout=subprocess.PIPE,
             stderr=subprocess.DEVNULL,
-            cwd=Path(__file__).resolve().parent.parent,
+            cwd=PROJECT_DIR,
             timeout=MAX_EXTRACTION_SECONDS,
             creationflags=subprocess.CREATE_NO_WINDOW if sys.platform == "win32" else 0,
             check=True,

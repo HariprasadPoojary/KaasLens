@@ -2,8 +2,8 @@ import sys
 
 sys.path.insert(0, ".")
 
-from app.categorizer import categorize_dataframe
-from app.parser import parse_csv
+from app.categorization.categorizer import categorize_dataframe
+from app.statements.parser import parse_csv
 
 
 def format_indian_currency(amount: float) -> str:
@@ -36,9 +36,8 @@ def format_indian_currency(amount: float) -> str:
     return f"-{result}" if is_negative else result
 
 
-# ← Point this to your actual CSV file
-AXIS_CSV_PATH = "app\\uploads\\Axis_statement_last_3_months.csv"
-SBI_CSV_PATH = "app\\uploads\\SBI_statement_last_3_months.csv"
+# Run from the repository root with the invented example statement.
+AXIS_CSV_PATH = "tests/fixtures/axis_reversed_columns.csv"
 
 result = parse_csv(AXIS_CSV_PATH)
 

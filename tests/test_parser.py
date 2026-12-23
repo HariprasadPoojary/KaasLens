@@ -1,5 +1,5 @@
 """
-Tests for app/parser.py
+Tests for app/statements/parser.py
 
 Covers:
   - Standard debit/credit/balance column detection
@@ -18,9 +18,9 @@ from typing import cast
 import pytest
 from conftest import METADATA_ROWS_CSV, SPLIT_CREDIT_DEBIT_CSV, STANDARD_CSV, write_csv
 
-from app.analyzer import analyze
-from app.categorizer import categorize_dataframe
-from app.parser import merge_statements, parse_csv
+from app.analysis.analyzer import analyze
+from app.categorization.categorizer import categorize_dataframe
+from app.statements.parser import merge_statements, parse_csv
 
 FIXTURE_DIR = Path(__file__).parent / "fixtures"
 

@@ -1,3 +1,10 @@
+from pathlib import Path
+
+# Keep application resources and local data anchored to the project root.
+APP_DIR = Path(__file__).resolve().parent
+PROJECT_DIR = APP_DIR.parent
+TEMPLATES_DIR = APP_DIR / "templates"
+
 # Column aliases shared by CSV and workbook readers (case-insensitive).
 DATE_ALIASES = [
     "Tran Date",

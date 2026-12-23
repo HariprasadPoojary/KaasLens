@@ -12,8 +12,8 @@ Order of prefixes is always: re: first, case: second.
 
 import pandas as pd
 
-from app.rule_patterns import pattern_to_regex
-from app.rules_store import get_rules
+from app.categorization.rule_patterns import pattern_to_regex
+from app.categorization.rules_store import get_rules
 
 
 def _compile_rules(rules: list[tuple]) -> list[tuple]:

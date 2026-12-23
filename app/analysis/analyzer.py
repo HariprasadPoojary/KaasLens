@@ -11,7 +11,7 @@ from dataclasses import dataclass, field
 
 import pandas as pd
 
-from app.financial_treatment import ensure_treatments
+from app.analysis.financial_treatment import ensure_treatments
 
 
 @dataclass

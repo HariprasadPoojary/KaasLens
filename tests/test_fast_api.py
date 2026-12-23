@@ -3,16 +3,17 @@
 import pickle
 import os
 import json
+from pathlib import Path
 
 import pandas as pd
 import pytest
 from fastapi.testclient import TestClient
 
 import app.fast_api as fast_api
-import app.rules_store as rules_store
+import app.categorization.rules_store as rules_store
 from app import const
 from app.const import CATEGORY_RULES
-from app.report_builder import generate_report
+from app.web.report_builder import generate_report
 from test_excel_importer import write_workbook
 from test_pdf_importer import statement_pdf
 
@@ -49,6 +50,27 @@ VALID_CSV = """Date,PARTICULARS,Debit,Credit,Balance
 01/01/2024,ACH-CR SALARY,,50000,50000
 05/01/2024,UPI/Zomato Food,500,,49500
 """
+
+
+def test_default_paths_use_project_root():
+    root = Path(__file__).resolve().parents[1]
+    assert fast_api.UPLOAD_DIR == root / "uploads"
+    assert fast_api.REPORT_DIR == root / "reports"
+    assert fast_api.SESSION_DIR == root / "sessions"
+    assert fast_api.DATA_DIR == rules_store.DATA_DIR == root / "data"
+    assert rules_store.RULES_FILE == root / "data" / "rules.json"
+    assert const.TEMPLATES_DIR == root / "app" / "templates"
+
+
+@pytest.mark.parametrize("arguments, expected_port", [([], 8000), (["--port", "8765"], 8765)])
+def test_release_launcher_local_port(monkeypatch, arguments, expected_port):
+    from app import __main__ as launcher
+
+    calls = []
+    monkeypatch.setattr("sys.argv", ["app", *arguments])
+    monkeypatch.setattr(launcher.uvicorn, "run", lambda *args, **kwargs: calls.append((args, kwargs)))
+    launcher.main()
+    assert calls == [(('app.fast_api:app',), {"host": "127.0.0.1", "port": expected_port})]
 
 
 @pytest.mark.parametrize(
@@ -449,6 +471,60 @@ def test_report_refreshes_older_saved_html(client, tmp_path, monkeypatch):
     assert response.headers["cache-control"] == "no-cache"
 
 
+@pytest.mark.parametrize("has_warnings", [True, False])
+def test_release_legacy_history_and_rules(client, tmp_path, monkeypatch, has_warnings):
+    monkeypatch.setattr(fast_api, "generate_report", generate_report)
+    frame = pd.DataFrame({
+        "date": pd.to_datetime(["2024-01-01", "2024-01-02"]),
+        "description": ["Salary", "Example Cafe"],
+        "amount": [1000.25, -25.15],
+        "type": ["credit", "debit"],
+        "category": ["Income", "Other"],
+    })
+    session_id = "abcdef1234"
+    session_path = tmp_path / "sessions" / f"{session_id}.pkl"
+    report_path = tmp_path / "reports" / f"report_{session_id}.html"
+    session = {"df": frame}
+    if has_warnings:
+        session["warnings"] = ["Historical synthetic warning"]
+    session_path.write_bytes(pickle.dumps(session))
+    report_path.write_text("<h1>Old report</h1>", encoding="utf-8")
+    original_session = session_path.read_bytes()
+    original_modified = report_path.stat().st_mtime_ns
+    rules = [
+        {"category": "Dining", "patterns": ["Example Cafe"], "txn_type": "debit"},
+        {"category": "Other", "patterns": ["Example"]},
+    ]
+    rule_path = tmp_path / "data" / "rules.json"
+    rule_path.write_text(json.dumps(rules), encoding="utf-8")
+    original_rules = rule_path.read_bytes()
+
+    assert "Filename unavailable" in client.get("/").text
+    url = f"/report/{session_id}"
+    report = client.get(url)
+    assert report.status_code == 200
+    assert "₹1,000.25" in report.text and "₹25.15" in report.text
+    assert "Unassigned" in report.text
+    assert ("Historical synthetic warning" in report.text) == has_warnings
+    assert report_path.stat().st_mtime_ns == original_modified
+    assert session_path.read_bytes() == original_session
+    assert rule_path.read_bytes() == original_rules
+    assert client.get(f"{url}/download").status_code == 200
+    assert client.get(f"/review/{session_id}").status_code == 200
+    assert client.post(f"/review/{session_id}", json={"overrides": {"1": "Dining"}}).status_code == 200
+    assert client.post(f"/treatment/{session_id}", json={"overrides": {"1": "transfer"}}).status_code == 200
+    saved = fast_api._load_session(session_id)
+    assert saved["df"].at[1, "category"] == "Dining"
+    assert saved["df"].at[1, "treatment"] == "transfer"
+    assert rule_path.read_bytes() == original_rules
+    latest = client.post("/analyze", files={"files": ("new.csv", "Date,Description,Amount\n2024-01-03,Example Cafe,-10.25")})
+    assert latest.status_code == 200
+    new_id = latest.json()["report_url"].rsplit("/", 1)[1]
+    assert fast_api._load_session(new_id)["df"].at[0, "category"] == "Dining"
+    assert client.delete(f"/api/sessions/{session_id}").status_code == 200
+    assert not session_path.exists() and not report_path.exists()
+
+
 def test_review_renders_session_and_accepts_override(client, tmp_path):
     session_id = "0123456789"
     frame = pd.DataFrame(
@@ -713,6 +789,31 @@ def confirm_import(client, preview):
     return client.post("/analyze", data={"preview_id": preview["preview_id"], "revision": preview["revision"]})
 
 
+@pytest.mark.parametrize("filename, rows, credit, debit, skipped", [
+    ("axis_reversed_columns.csv", 4, 65000, 3250, []),
+    ("sbi_metadata_split.csv", 3, 51200, 450, [7, 8]),
+    ("debit_credit_aliases.csv", 3, 100000, 5650, []),
+])
+def test_release_csv_layouts_through_review_and_report(client, monkeypatch, filename, rows, credit, debit, skipped):
+    monkeypatch.setattr(fast_api, "generate_report", generate_report)
+    fixture = Path(__file__).parent / "fixtures" / filename
+    preview = client.post("/preview", files={"files": (filename, fixture.read_bytes())}).json()
+    assert not any(table["mapping_required"] for file in preview["files"] for table in file["tables"])
+    assert preview["counts"]["candidates"] == rows + len(skipped)
+    for row in skipped:
+        assert not preview["can_confirm"]
+        preview = update_import(client, preview, action="skip", file=0, table=0, row=row)
+    assert preview["can_confirm"] and preview["counts"]["final"] == rows
+    assert preview["credit_total"] == credit and preview["debit_total"] == debit
+    result = confirm_import(client, preview)
+    assert result.status_code == 200
+    report = client.get(result.json()["report_url"])
+    assert report.status_code == 200
+    assert report.text.count('data-amount="') == rows
+    for amount in (credit, debit, credit - debit):
+        assert f"₹{amount:,.2f}" in report.text
+
+
 def test_import_review_250_candidates_and_rendered_skips(client, tmp_path, monkeypatch):
     rows = ["Date,Description,Amount"]
     rows.extend(f"2024-02-01,Purchase {index},-1.25" for index in range(247))
@@ -816,7 +917,7 @@ def test_import_recover_single_failed_file_and_cancel(client, tmp_path):
 
 
 def test_import_preview_idle_expiry_and_capacity(client, monkeypatch):
-    from app import import_review
+    from app.statements import import_review
     monkeypatch.setattr(import_review, "MAX_PREVIEWS", 1)
     first = client.post("/preview", files={"files": ("a.csv", VALID_CSV)}).json()
     response = client.post("/preview", files={"files": ("b.csv", VALID_CSV)})
@@ -883,7 +984,7 @@ def test_failed_confirmation_keeps_preview_and_cleans_artifacts(client, tmp_path
 
 
 def test_review_startup_and_shutdown_release_unfinished_previews(client):
-    from app.import_review import previews
+    from app.statements.import_review import previews
     preview = client.post("/preview", files={"files": ("valid.csv", VALID_CSV)}).json()
     assert preview["preview_id"] in previews
     with TestClient(fast_api.app) as restarted:
@@ -911,7 +1012,7 @@ def test_running_balance_and_mixed_date_warnings_can_be_corrected(client):
 
 
 def test_review_source_row_limit_counts_blank_rows(client, monkeypatch):
-    from app import import_review
+    from app.statements import import_review
     monkeypatch.setattr(import_review, "MAX_SOURCE_ROWS", 4)
     response = client.post("/preview", files={"files": ("large.csv", VALID_CSV + "\n\n\n")})
     assert response.status_code == 422
@@ -1060,7 +1161,7 @@ def test_standard_remember_rules_matches_merchant_and_direction(client, tmp_path
     page = client.get(f"/review/{session_id}")
     assert 'id="remember-rules"' in page.text
     assert client.post(f"/review/{session_id}", json={"overrides": {"1": "Dining"}, "remember": True}).status_code == 200
-    from app.categorizer import categorize_transaction
+    from app.categorization.categorizer import categorize_transaction
     description = "UPI/Swiggy/9999999999"
     assert categorize_transaction(description, -1, "debit") == "Dining"
     assert categorize_transaction("UPI/Another/1234567890", -1, "debit") == "Other"
@@ -1237,7 +1338,7 @@ def phase5_preview(client, incoming=PHASE5_IN, **form):
 
 
 def test_phase5_registered_reference_transfer_and_date_selection(client):
-    from app.analyzer import analyze
+    from app.analysis.analyzer import analyze
 
     preview, url = phase5_preview(client, date_to="2024-01-03")
     assert preview["can_confirm"]
@@ -1256,7 +1357,7 @@ def test_phase5_registered_reference_transfer_and_date_selection(client):
 
 
 def test_phase5_uncertain_transfer_and_reversible_private_treatment(client, tmp_path):
-    from app.analyzer import analyze
+    from app.analysis.analyzer import analyze
 
     incoming = PHASE5_IN.replace("04/01/2024", "03/01/2024").replace("TRN000001", "OTHER0001")
     preview, url = phase5_preview(client, incoming, mode="private")
@@ -1285,7 +1386,7 @@ def test_phase5_uncertain_transfer_and_reversible_private_treatment(client, tmp_
 
 
 def test_phase5_refund_category_correction(client):
-    from app.analyzer import analyze
+    from app.analysis.analyzer import analyze
 
     content = "Date,Description,Amount\n01/02/2024,Unknown refund,500\n"
     report = client.post("/analyze", files={"files": ("refund.csv", content)}).json()["report_url"]
@@ -1352,7 +1453,7 @@ def test_generic_review_does_not_save_narrations(client, description):
     ("Shop.", False), ("case:Shop.", True), (r"re:Shop\.", False), (r"re:case:Shop\.", True)
 ])
 def test_settings_check_uses_categorizer_order_and_syntax(client, pattern, case_sensitive, scope):
-    from app.categorizer import categorize_transaction
+    from app.categorization.categorizer import categorize_transaction
 
     rules = [
         {"category": name, "patterns": [pattern], "txn_type": scope}

@@ -1,5 +1,5 @@
 """
-Tests for app/rules_store.py
+Tests for app/categorization/rules_store.py
 
 Covers:
   - get_rules: fallback to const.py, load from json
@@ -14,7 +14,7 @@ import json
 import pytest
 
 from app.const import CATEGORY_RULES
-from app.rules_store import (
+from app.categorization.rules_store import (
     get_category_names,
     get_rules,
     get_rules_as_dicts,

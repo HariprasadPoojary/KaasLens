@@ -2,7 +2,7 @@
 
 import re
 
-from app.rule_patterns import pattern_to_regex
+from app.categorization.rule_patterns import pattern_to_regex
 
 # Only suggest recognizable businesses automatically. An unknown word might be a person.
 BRANDS = (

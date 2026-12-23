@@ -7,8 +7,8 @@ from pathlib import Path
 import pandas as pd
 import pytest
 
-import app.rules_store as rules_store
-from app.categorizer import categorize_dataframe
+import app.categorization.rules_store as rules_store
+from app.categorization.categorizer import categorize_dataframe
 
 # ── CSV helpers ───────────────────────────────────────────────────────────────
 

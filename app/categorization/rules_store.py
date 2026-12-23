@@ -10,12 +10,11 @@ on the next analysis run without restarting the server.
 
 import json
 import re
-from pathlib import Path
 
-from app.const import CATEGORY_RULES
-from app.rule_patterns import pattern_to_regex
+from app.categorization.rule_patterns import pattern_to_regex
+from app.const import CATEGORY_RULES, PROJECT_DIR
 
-DATA_DIR = Path(__file__).parent.parent / "data"
+DATA_DIR = PROJECT_DIR / "data"
 RULES_FILE = DATA_DIR / "rules.json"
 
 
