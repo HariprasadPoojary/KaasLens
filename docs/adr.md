@@ -1,6 +1,6 @@
 # KaasLens architecture decision records
 
-These records capture the architectural decisions previously documented in the implementation roadmap. All entries were migrated from completed work. The [roadmap](../roadmap.md) retains task status, acceptance criteria, implementation history, and verification evidence.
+These records capture architectural decisions for planned and completed work. The [roadmap](../roadmap.md) retains task status, acceptance criteria, implementation history, and verification evidence.
 
 Use stable ADR identifiers. Add a record for a significant new decision or change to an existing one. Record its status (Proposed, Accepted, or Superseded), related roadmap tasks, context, decision, rationale, alternatives considered when known, and consequences. When a decision changes, link the replacement and mark the original Superseded. Historical decisions use the phase in which they were recorded instead of an invented decision date.
 
@@ -174,3 +174,95 @@ Use stable ADR identifiers. Add a record for a significant new decision or chang
 **Rationale and alternatives.** Reusing the existing refresh mechanism avoids a bulk rewrite of private reports and preserves expiry times.
 
 **Consequences.** Reopening a stale report with a usable session refreshes its branding. Previously downloaded files remain unchanged.
+
+## ADR-016 — Calendar month comparisons within one report
+
+- Status: Accepted
+- Related tasks: [Phase 8, P8.1–P8.6](../roadmap.md#phase-8-spending-comparisons) (backlog 4.1)
+
+**Context.** Users need to understand why spending changed between months. The first and last transactions describe activity, but they cannot establish statement coverage. A date filter can explicitly exclude part of a month. Reports must retain that distinction after corrections, reopening and offline download.
+
+**Decision.** Compare two distinct calendar months from one confirmed transaction set. Import all relevant statements together and use the existing review and [overlap checks](#adr-006--evidence-based-overlap-removal). Keep the comparison independent of transaction table filters. Let users inspect the rows behind each monthly figure.
+
+Carry applied date bounds from both import paths with the analysis. Retain only the coverage evidence needed for the comparison. Do not retain extra source rows or identifiers. Apply the following rules in order to the summary and every category.
+
+| Evidence | Report behavior |
+| --- | --- |
+| A month has no confirmed rows | Make it unavailable for selection. If fewer than two months remain, explain how to upload statements together. |
+| Either month is known to be incomplete, including an explicit midmonth cutoff | Show both months' figures and a warning. Hide all amount and percentage changes, even if the other month has uncertain coverage. |
+| Neither month is known to be incomplete, but coverage is uncertain | Show figures and eligible changes with a warning. This includes older sessions without coverage evidence. |
+| Both months have established full coverage | Show figures and eligible changes without a coverage warning. |
+
+Follow [ADR-004](#adr-004--signed-money-paise-precision-and-full-statement-reconciliation) and [ADR-010](#adr-010--separate-cash-flow-and-financial-treatment). Calculate in integer paise. Always show purchases, refunds and net spending for each month and category. Subtract refunds in the month received from purchases in the same financial category, allowing negative net spending. Exclude internal transfers from income and spending. Show monthly savings as income less net spending.
+
+An absent category contributes zero in an available month. Where changes are allowed, subtract the baseline from the comparison amount. Divide that difference by the baseline and multiply by 100 only when the baseline is positive. For zero or negative baselines, show the amount change and explain why the percentage is unavailable.
+
+**Rationale and alternatives.** Reviewing statements together preserves the evidence needed to resolve overlaps. Pooling saved reports could double-count transactions because confirmation discards some source identifiers. Custom date ranges would add more period boundaries to interpret. Treating a quiet end to a month as proof of missing data would hide useful comparisons. Showing changes for a known cutoff could misrepresent a partial month as a spending decrease.
+
+**Consequences.** Users with separate reports must upload the relevant statements together. Existing sessions remain readable without a migration. Preserve [Standard and Private lifecycles](#adr-007--standard-and-private-analysis-lifecycles) and [offline export behavior](#adr-012--offline-and-filtered-report-exports). Standalone HTML must support selection and drill-down without external requests. CSV reflects filtered transactions. Printing includes the selected comparison and warnings alongside the full report.
+
+## ADR-017 — Merchant grouping and saved report assignments
+
+- Status: Accepted
+- Related tasks: [Phase 9, P9.1–P9.7](../roadmap.md#phase-9-merchant-grouping) (backlog 4.5)
+
+**Context.** Different payment methods and reference numbers can split one merchant across many descriptions. A shared brand can also cover distinct services. Users need to review matches and reproduce a saved report after their preferred grouping changes.
+
+**Decision.** Keep a local collection of stable group IDs, display names and user-approved aliases separate from [category rules](#adr-011--ordered-direction-scoped-merchant-rules-and-individual-corrections). Use deterministic matching on complete merchant names after removing recognized payment prefixes and references. Keep full descriptions, personal identifiers and generic payment terms out of reusable aliases. Preserve original transaction rows.
+
+Suggest new variations in the report. Let users preview and confirm suggestions or create and extend groups from selected transactions. Automatically apply an approved name only when it identifies one group. Flag multiple matches and leave the row ungrouped until a user makes a one-time assignment or the ambiguity is resolved.
+
+| Action | Effect |
+| --- | --- |
+| Confirm a reusable name in a Standard report | Update that report and reuse the name on future uploads. |
+| Rename a group, edit aliases or remove a group in Settings | Update the local collection for future uploads. Existing reports keep their saved assignments until explicitly refreshed. |
+| Reopen, correct or export a Standard report | Use its saved group IDs, labels and manual choices. Legacy sessions without assignments start ungrouped. |
+| Refresh one saved report | Recompute automatic matches. Restore original grouping for removed matches. Preserve manual assignments by group ID through renames. Leave rows with deleted manual targets ungrouped and flag them for review. Preserve retention age. |
+| Use Private mode | Start with saved groups. Keep edits and assignments in that report's memory only and discard them with the session under [ADR-007](#adr-007--standard-and-private-analysis-lifecycles). |
+
+**Financial semantics.** Grouping changes presentation only. Aggregate all eligible transactions across payment methods before ranking. Follow [ADR-010](#adr-010--separate-cash-flow-and-financial-treatment) for purchases and refunds. Exclude income and internal transfers. Calculate signed net spending in integer paise and show all three amounts by merchant and category. Rank by descending net spending by default. Keep ungrouped rows in totals and preserve [Phase 8 comparisons](#adr-015--calendar-month-comparisons-within-one-report).
+
+**Rationale and alternatives.** Matching whole descriptions misses changing references. Automatically combining a brand's services can hide distinctions users care about. Confirmed aliases reduce repeat review. Keeping assignments with each report prevents a later mapping change from silently altering an export or a report regenerated after an unrelated correction. Updating every saved report automatically would lose that consistency.
+
+**Consequences.** Older reports can differ until refreshed. Keep the prior report usable after a failed refresh. Carry the resolved merchant name alongside the original description in search, filtered CSV, standalone HTML and full-report printing under [ADR-012](#adr-012--offline-and-filtered-report-exports). Offline drill-downs need only the report's assignments. Omit the local alias collection and editing controls from downloads. Previously downloaded files remain unchanged.
+
+## ADR-018 — Recurring payments and subscriptions
+
+- Status: Accepted
+- Related tasks: [Phase 10, P10.1–P10.8](../roadmap.md#phase-10-recurring-payments-and-subscriptions) (backlog 4.2)
+
+**Context.** A statement can show repeated charges without proving a subscription is active. One provider can collect several bills, and routine shopping can resemble a variable bill. Users need to inspect the evidence, correct matches and understand when a payment estimate is uncertain.
+
+**Decision.** Evaluate all confirmed purchases in one report locally under [ADR-010](#adr-010--separate-cash-flow-and-financial-treatment). Exclude income, refunds and internal transfers. Use the report's [Phase 9 merchant assignments](#adr-016--merchant-grouping-and-saved-report-assignments) or reliable exact merchant names. Keep known accounts separate and skip ambiguous merchant identities for automatic matching. Use distinct report rows for inspection. Never count one row in two series or multiple payments in one window as separate cycles.
+
+**Fixed payments.** Require an exact amount in integer paise. Two matching scheduled occurrences are **Possible**, three or more are **Likely**. Keep user confirmation separate from confidence. Flag a different charge at the same merchant on schedule for price review. Only confirmation changes the amount used for future matches. Preserve previous amounts and dates.
+
+**Variable bills.** Users select one payment, choose a frequency and approve suggested matches in the report. On later uploads, match the saved bill without requiring an exact amount. Automatically assign only a unique payment in the window that matches just one bill. Leave competing matches for review and payments outside the window unassigned.
+
+**Schedule.** Use these inclusive windows for both detection and manual setup. Calculate each date from the schedule anchor so posting delays do not accumulate.
+
+| Frequency | Scheduled interval | Days early or late |
+| --- | --- | --- |
+| Weekly | 7 days | 1 |
+| Fortnightly | 14 days | 2 |
+| Monthly | 1 calendar month | 3 |
+| Quarterly | 3 calendar months | 3 |
+| Half-yearly | 6 calendar months | 3 |
+| Yearly | 12 calendar months | 3 |
+
+Keep month-end schedules at month-end. If a scheduled day is absent, use the last day of that month and restore the original day when available. Label dates as estimates. Apply [Phase 8 coverage evidence](#adr-015--calendar-month-comparisons-within-one-report) to the relevant account and full window, including any part in an adjacent month. Use the report period when assessing a gap. Transaction dates alone cannot establish full coverage.
+
+| Evidence | Report status |
+| --- | --- |
+| The next window is ahead of the report or still open at its end | **Expected** with the estimated date |
+| A closed window has no match and established full coverage | **Possibly stopped** with the missed estimate |
+| A closed window has no match and incomplete or uncertain coverage | **Insufficient data** with the missed estimate |
+| A payment matches the schedule again after a gap | **Resumed** with the history intact |
+
+**Saved decisions.** Keep confirmed and dismissed patterns locally, scoped to the merchant, schedule, known account and fixed amount where applicable. Store only the matching details and user preferences needed for reuse. Keep transaction evidence within its report. Review suggestions in the report. Manage names, schedules, removals and restored dismissals in Settings.
+
+Apply Settings changes to future uploads. Preserve Standard report snapshots until explicit refresh. Recheck eligibility after corrections. Preserve manual choices on refresh and flag conflicts for review. Keep the prior report on failure and preserve retention age. Legacy reports without recurrence data remain readable. Under [ADR-007](#adr-007--standard-and-private-analysis-lifecycles), Private reports may read saved patterns but discard changes with the session.
+
+**Rationale and alternatives.** Two payments give early notice with limited evidence. Requiring three for every suggestion delays discovery of yearly charges. Automatically accepting amount variations could combine different plans or hide a price rise. Manual setup distinguishes variable bills from shopping habits. Pooling saved reports risks duplicate evidence, and missing payments alone cannot prove cancellation.
+
+**Consequences.** Short histories can yield tentative suggestions. Users may need to resolve conflicts or upload more statements together. Matching changes no financial totals. Under [ADR-012](#adr-012--offline-and-filtered-report-exports), retain offline inspection and full-report printing. Omit editing controls and saved pattern collections from downloads. Filtered CSV contains actual transactions only.
