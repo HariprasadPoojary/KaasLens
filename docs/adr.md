@@ -324,3 +324,42 @@ For example, May 15 through August 14 is one quarter. The monthly view shows two
 **Rationale and alternatives.** Merging can change which rule wins. Replacing whole sections reproduces the backed-up behavior while letting users keep newer settings elsewhere. Rejecting every section for one invalid entry would prevent useful recovery. Optional downloads avoid accumulating automatic copies of personal settings.
 
 **Consequences.** Users must reconnect unresolved patterns and keep their own recovery copy if they want to undo a successful replacement. Preserve saved report snapshots, retention age and prior downloads. Budget reviews use the current limits, so restoring budgets can change a later comparison of the same report.
+
+## ADR-020 — Public repository and private reporting
+
+- Status: Accepted
+- Related tasks: [P13.1–P13.3 and P13.10](../roadmap.md#phase-13-open-source-readiness-and-public-launch)
+
+**Context.** Git tracks local rule settings despite an ignore entry. Earlier commits can retain files removed from the latest tree. Backlog 5.3 mentioned MIT, but the repository lacks a license file and the owner has deferred license selection.
+
+**Decision.** Prepare a separate copy for GitHub. Sanitize every branch and tag intended for publication and review all reachable history, fixtures and screenshots. Preserve the original repository. Require an explicit license choice, attribution and consistent notices before public access. Enable [GitHub private vulnerability reporting](https://docs.github.com/en/code-security/how-tos/report-and-fix-vulnerabilities/configure-vulnerability-reporting/configure-for-a-repository) at launch. Direct contributors to use synthetic examples and keep security reports out of public issues.
+
+**Rationale and alternatives.** A fresh snapshot loses development history. Publishing unchanged history risks disclosing personal settings. A separate copy preserves useful history while protecting the original. GitHub provides a private channel without a separate public email address.
+
+**Consequences.** Rewritten commits and their descendants receive new IDs. Verify historical references against the published copy and review the final refs again after any changes. Maintainers must monitor private reports. License selection remains a publication prerequisite.
+
+## ADR-021 — Standalone desktop application
+
+- Status: Accepted
+- Related tasks: [P13.4–P13.7](../roadmap.md#phase-13-open-source-readiness-and-public-launch)
+
+**Context.** The source launcher in [ADR-013](#adr-013--local-application-launcher) requires Python and uv. Packaged users need the same local analysis, reports and privacy controls on Windows x64, macOS Apple Silicon and Linux x64.
+
+**Decision.** Add a single desktop window with an embedded browser backed by the local loopback server. Keep the source launcher available. Open internal links in the same window and restore report filters and scroll position on Back. Stop the desktop server on exit. Use the shared path handling from [ADR-014](#adr-014--application-package-organization) to separate bundled resources from writable per-user data in packaged runs.
+
+**Rationale and alternatives.** Reusing the web interface keeps the analysis and reporting code shared. A browser launcher requires a separate window. Tabs and multiple windows add navigation and session management work.
+
+**Consequences.** Validate the runtime on each target before choosing packaging tools. Exercise PDF processing, native file dialogs, downloads, printing, read-only installations and upgrades. Preserve Private cleanup under [ADR-007](#adr-007--standard-and-private-analysis-lifecycles) and offline exports under [ADR-012](#adr-012--offline-and-filtered-report-exports). Intel Macs have a source installation path only.
+
+## ADR-022 — Release verification and publication
+
+- Status: Accepted
+- Related tasks: [P13.7–P13.11](../roadmap.md#phase-13-open-source-readiness-and-public-launch)
+
+**Context.** Contributors need repeatable checks. Users downloading packaged software need a way to verify its origin and the exact files reviewed by maintainers.
+
+**Decision.** Run automated quality and privacy checks in GitHub Actions. A maintainer manually starts the release workflow and separately approves publication to GitHub Releases. Require automated checks, builds and packaged startup tests on all three targets plus hands-on Windows verification. Publish SHA-256 checksums and [GitHub build attestations](https://docs.github.com/en/actions/how-tos/secure-your-work/use-artifact-attestations/use-artifact-attestations) for the final packages. Bind evidence and approval to the reviewed revision and artifacts.
+
+**Rationale and alternatives.** Manual initiation prevents an ordinary tag push from starting a release. A separate approval lets maintainers inspect the files. Windows receives hands-on review while automation covers all three platforms, reducing the burden of manual testing on every OS.
+
+**Consequences.** Missing checks or approval block release. Rebuilt artifacts require renewed verification and approval. Keep release permissions separate from pull requests. Defer paid code signing beyond launch and document potential platform warnings. Checksums and build attestations do not confer OS publisher trust.

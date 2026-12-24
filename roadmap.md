@@ -11,6 +11,8 @@ Users will upload all relevant statements together, compare two calendar months 
 
 [Phase 12. Rule backup and restore](#phase-12-rule-backup-and-restore) lets users move selected preferences between installations and preview what a restore will replace.
 
+[Phase 13. Open-source readiness and public launch](#phase-13-open-source-readiness-and-public-launch) prepares the public GitHub repository and the first desktop downloads for Windows, macOS and Linux.
+
 Phases 1A–7 are complete. Their verification records remain below.
 The [completed baseline](#completed-baseline) records the previous roadmap through item 3.3.
 The [later backlog](#later-backlog) keeps additional ideas separate from this release.
@@ -463,6 +465,46 @@ Follow [ADR-019](docs/adr.md#adr-019--selective-local-backup-and-restore). Imple
 - [ ] **P12.7 Verify and document Phase 12.** Document the format, privacy warning, replacement rules and recovery steps. Test a complete move between isolated installations and a selective restore on an existing one.
   - **Release checks.** Follow [Checks for every change](#checks-for-every-change). Run the full suite after each code change. Record real browser checks with synthetic data per task, including error paths, keyboard use, console checks, restart, Private isolation and unchanged reports. Follow repository version, lockfile, Ruff and mypy checks.
 
+## Phase 13. Open-source readiness and public launch
+
+**Planned · Medium priority · Backlog 5.3.** Publish reviewed source history and the first standalone LedgerLens release for Windows x64, macOS on Apple Silicon and Linux x64.
+
+Follow [ADR-020](docs/adr.md#adr-020--public-repository-and-private-reporting), [ADR-021](docs/adr.md#adr-021--standalone-desktop-application) and [ADR-022](docs/adr.md#adr-022--release-verification-and-publication). Prepare privately through P13.9. P13.8 can run alongside desktop work after P13.3. Record evidence under each task using [Checks for every change](#checks-for-every-change).
+
+- [ ] **P13.1 Sanitize the public history.** Work in a separate copy. Inventory intended branches and tags. Remove local settings including tracked `data/rules.json`, temporary files, financial records and secrets from reachable history. Check the origin of fixtures and screenshots.
+  - **Verify** Audit the proposed refs and their history in a fresh clone. Confirm built-in rules work, saving settings leaves Git clean and the original repository and local files remain intact.
+
+- [ ] **P13.2 Confirm licensing and attribution.** Obtain the owner's choice of license and copyright notice before public access. Review third-party terms and notices for source and bundled components.
+  - **Verify** Match the license file, README, project metadata and final packages. Keep publication blocked while licensing or attribution remains unresolved.
+
+- [ ] **P13.3 Rehearse a first contribution.** Document Python and uv setup, hooks, testing, versioning, browser checks and pull requests. Add issue forms, update the PR template and write `SECURITY.md` with private reporting instructions.
+  - **Verify** From a clean clone, install locked dependencies, launch locally, import a synthetic statement and rehearse a change. Check that templates request synthetic examples and direct vulnerabilities to private reporting.
+
+- [ ] **P13.4 Validate the desktop runtime.** Test the embedded browser with the local app on all three targets before selecting packaging tools. Preserve the source launcher and its port option.
+  - **Verify** Exercise startup without an external browser, a busy port, failed initialization and exit. Check that only loopback is used and closing the app stops its server.
+
+- [ ] **P13.5 Separate packaged resources and user data.** Bundle templates, offline charts and the PDF worker. Keep writable settings, sessions and reports in per-user storage outside the installation.
+  - **Verify** Use isolated profiles and a read-only installation. Exercise restart, upgrades, retention and Private cleanup. Confirm saved settings and eligible reports survive upgrades.
+
+- [ ] **P13.6 Keep navigation in one window.** Open internal links in the desktop window. Restore filters and scroll position when returning from Edit rule with Back.
+  - **Verify** Exercise Settings, file selection and cancellation, filtered CSV, offline HTML and printing. Back must never reopen expired Private data. Check the source browser workflow too.
+
+- [ ] **P13.7 Package all three desktop builds.** After P13.4–P13.6, build from one revision. Document tested OS versions, runtime requirements and source setup for users without a matching build, including Intel Mac users.
+  - **Verify** Launch each package without Python or uv installed. Exercise synthetic CSV, workbook and text PDF imports, report rendering and export. Inspect package contents for private files.
+
+- [ ] **P13.8 Automate contributor checks.** Run pytest, Ruff, mypy, dependency and lockfile validation and sensitive file checks through GitHub Actions on pull requests and release candidates. Keep release permissions out of PR workflows.
+  - **Verify** Confirm clean runs on all targets. Demonstrate that a failing test and a synthetic prohibited file each fail the required checks without exposing file contents.
+
+- [ ] **P13.9 Rehearse the release workflow.** Combine P13.7 and P13.8 in a manually started workflow. Check the intended tag, revision, project version and lockfile. Stage all packages, SHA-256 checksums and release notes. Document download verification and possible OS warnings.
+  - **Verify** Run packaged startup checks on every target. Test cancellation, missing artifacts and failed checks. A rehearsal publishes nothing. A tag push alone cannot start a release.
+
+- [ ] **P13.10 Open the reviewed GitHub repository.** After P13.1–P13.9, repeat the history, privacy and licensing checks on the final candidate. Publish only reviewed branches and tags. Enable GitHub private vulnerability reporting.
+  - **Verify** Check a fresh public clone, contributor workflows, private reporting link and maintainer notifications before releasing binaries.
+
+- [ ] **P13.11 Publish the first official release.** Manually start GitHub Actions on the approved revision. Require all automated checks and three successful builds. Verify SHA-256 checksums and GitHub attestations for each final package against the official repository.
+  - **Windows review.** Manually test the exact Windows package with isolated synthetic data. Record imports, reports, Back, exports, Settings, Private mode and shutdown results against its checksum. Repeat affected checks and approval after a rebuild.
+  - **Release checks.** Block publication on failed or missing evidence. After explicit maintainer approval, publish the reviewed files on GitHub Releases. Download and verify them again and check source links and release notes.
+
 ## Later backlog
 
 These items retain their original IDs. They can be scheduled separately after the reliability and redesign work.
@@ -477,7 +519,8 @@ Item **4.3** (monthly category budgets) moved to [Phase 11](#phase-11-retrospect
 
 Item **5.1** moved to [Phase 12](#phase-12-rule-backup-and-restore) as P12.1–P12.7.
 
-- [ ] **5.3 Open-source readiness.** Publish contribution, setup, testing, pull request and private vulnerability reporting guidance. Reconcile the README's MIT declaration with the repository license file.
+Item **5.3** moved to [Phase 13](#phase-13-open-source-readiness-and-public-launch) as P13.1–P13.11.
+
 - [ ] **5.4 OFX evaluation.** Document use cases, sample availability, maintenance, privacy and dependency risks. Record a decision and require fixtures and regression tests before claiming support. Excel is the first priority in Phase 1A.
 
 ## Development maintenance
