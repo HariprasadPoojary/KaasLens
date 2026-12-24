@@ -9,6 +9,8 @@ Users will upload all relevant statements together, compare two calendar months 
 
 [Phase 11. Retrospective category budgets](#phase-11-retrospective-category-budgets) compares one report's spending with current limits in Settings. Users can review past statements without keeping a budget history.
 
+[Phase 12. Rule backup and restore](#phase-12-rule-backup-and-restore) lets users move selected preferences between installations and preview what a restore will replace.
+
 Phases 1A–7 are complete. Their verification records remain below.
 The [completed baseline](#completed-baseline) records the previous roadmap through item 3.3.
 The [later backlog](#later-backlog) keeps additional ideas separate from this release.
@@ -434,6 +436,33 @@ Follow [ADR-018](docs/adr.md#adr-018--retrospective-category-budgets). Implement
 - [ ] **P11.7 Verify and document Phase 11.** Explain Settings, period boundaries, proration, refunds, missing coverage and how edits affect earlier statements. Exercise synthetic uploads through comparison, correction and repeat review.
   - **Release checks.** Follow [Checks for every change](#checks-for-every-change). Run the full suite after each code change. Exercise success, failure and recovery paths in a real browser after each sub-phase. Check console errors, fix regressions and repeat affected checks. Synchronize the version and validate the lockfile for each completed app change. Run Ruff and mypy before committing.
 
+## Phase 12. Rule backup and restore
+
+**Planned · Medium priority · Backlog 5.1.** Let users back up local settings and restore whole sections without changing unrelated preferences or rewriting saved reports.
+
+Follow [ADR-019](docs/adr.md#adr-019--selective-local-backup-and-restore). Implement P12.1–P12.7 in order once the settings from Phases 9–11 are available. Record automated and browser results under each task as work lands.
+
+- [ ] **P12.1 Define the portable backup format.** Use a versioned local JSON file with five optional sections. Preserve effective rule order, category, pattern syntax, direction and merchant origin, including defaults on a fresh installation.
+  - **Verify** Round-trip overlapping rules between two isolated installations. Check first-match priority, refunds, merchant undo and reset. Distinguish absent, empty and unreadable data.
+
+- [ ] **P12.2 Export selected settings.** Add **Backup and restore** in Settings. Preselect categorization rules, merchant groups, recurring payments and budgets. Leave registered accounts unchecked. Export only selected saved preferences and warn that readable JSON can contain personal text.
+  - **Verify** Check each section alone and in combination. Require at least one selection. Preserve aliases, pattern decisions and zero limits. Exclude drafts, Private edits, reports, statements and credentials. Check that omitting accounts excludes account details even from pattern references.
+
+- [ ] **P12.3 Validate before preview.** Bound file size and reject unreadable JSON or unsupported formats. Validate each section independently. Disable invalid sections with actionable errors and keep valid sections available.
+  - **Verify** Test invalid directions, malformed patterns, duplicate IDs, bad limits and mixed valid and invalid sections. Never silently broaden a rule or apply part of an invalid section. Preview must make no changes.
+
+- [ ] **P12.4 Preview the replacement.** Let users select valid sections for full replacement. Show current and incoming counts. Leave empty sections unchecked and warn how many entries would be cleared if selected. Recalculate missing links whenever selections change.
+  - **Verify** Test absent, empty and disabled sections. Show effects on retained patterns as well as imported ones. Keep unmatched budget categories visible for review. Cancellation preserves saved settings and drafts.
+
+- [ ] **P12.5 Confirm and recover safely.** Offer a download of the settings about to be replaced. Revalidate at confirmation and require a fresh confirmation if the impact changes. Apply all selected sections together with recovery for interrupted writes. Keep reset available.
+  - **Verify** Test edits in another tab, including changes with unchanged counts. Unrelated edits must survive. Simulate failure after the first write and restart. Verify the original settings remain usable and the recovery file can be restored.
+
+- [ ] **P12.6 Reconnect inactive entries.** In Settings, explain missing references and let users explicitly reconnect affected patterns. Preserve account scope and distinguish confirmed patterns from dismissals.
+  - **Verify** Test missing groups and omitted accounts, including identical display names. Inactive patterns neither match nor suppress suggestions. Verify reconnection on a new upload and preserve saved report snapshots.
+
+- [ ] **P12.7 Verify and document Phase 12.** Document the format, privacy warning, replacement rules and recovery steps. Test a complete move between isolated installations and a selective restore on an existing one.
+  - **Release checks.** Follow [Checks for every change](#checks-for-every-change). Run the full suite after each code change. Record real browser checks with synthetic data per task, including error paths, keyboard use, console checks, restart, Private isolation and unchanged reports. Follow repository version, lockfile, Ruff and mypy checks.
+
 ## Later backlog
 
 These items retain their original IDs. They can be scheduled separately after the reliability and redesign work.
@@ -446,7 +475,8 @@ Item **4.2** moved to [Phase 10](#phase-10-recurring-payments-and-subscriptions)
 
 Item **4.3** (monthly category budgets) moved to [Phase 11](#phase-11-retrospective-category-budgets) as P11.1–P11.7.
 
-- [ ] **5.1 Rule backup and restore.** Round-trip ordered rules between installations as versioned JSON. Validate before replacement, preserve working rules after errors and keep reset available.
+Item **5.1** moved to [Phase 12](#phase-12-rule-backup-and-restore) as P12.1–P12.7.
+
 - [ ] **5.3 Open-source readiness.** Publish contribution, setup, testing, pull request and private vulnerability reporting guidance. Reconcile the README's MIT declaration with the repository license file.
 - [ ] **5.4 OFX evaluation.** Document use cases, sample availability, maintenance, privacy and dependency risks. Record a decision and require fixtures and regression tests before claiming support. Excel is the first priority in Phase 1A.
 

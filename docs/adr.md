@@ -295,3 +295,32 @@ For example, May 15 through August 14 is one quarter. The monthly view shows two
 **Rationale and alternatives.** Current settings let users evaluate older statements immediately. Versioned limits and saved verdicts would require tracking prior decisions. Manual limits for each short range would require repeated entry. Calendar-day proration gives a consistent basis for partial periods while independent longer limits accommodate seasonal spending.
 
 **Consequences.** Changing Settings can change a later review of the same statement. Preserve the report, retention age and existing downloads. Under [ADR-007](#adr-007--standard-and-private-analysis-lifecycles), Private sessions can read saved limits but discard all temporary changes on exit or expiry. Keep the comparison action and settings out of standalone downloads and preserve print and filtered CSV behavior under [ADR-012](#adr-012--offline-and-filtered-report-exports).
+
+## ADR-019 — Selective local backup and restore
+
+- Status: Accepted
+- Related tasks: [Phase 12, P12.1–P12.7](../roadmap.md#phase-12-rule-backup-and-restore) (backlog 5.1)
+
+**Context.** Users may want to move their preferences to another installation or recover a single collection while keeping newer work elsewhere. Rule order affects categorization. Recurring payment patterns can depend on merchant groups and registered accounts.
+
+**Decision.** Exchange saved preferences through a bounded, versioned JSON file processed locally in Settings. Let users select whole sections independently for export and restore. Require at least one selection. Warn that the file is readable and may contain personal text.
+
+| Section | Export default | Preserve |
+| --- | --- | --- |
+| Categorization rules | Selected | Effective rules including defaults when applicable, first-match order, categories, pattern syntax, direction and merchant origin under [ADR-011](#adr-011--ordered-direction-scoped-merchant-rules-and-individual-corrections) |
+| Merchant groups | Selected | Stable group identities, names and approved aliases under ADR-016 |
+| Recurring payments | Selected | Confirmed and dismissed patterns, schedules, amounts where applicable and scoped references under ADR-017 |
+| Budgets | Selected | Current category limits for each period, distinguishing zero from unset under ADR-018 |
+| Registered accounts | Unchecked | Local registration and ownership settings under ADR-009 |
+
+**Privacy.** Exclude drafts, temporary Private changes, statements, transaction evidence, reports, sessions and credentials. Use portable references that do not disclose omitted account details. Keep Private changes temporary under [ADR-007](#adr-007--standard-and-private-analysis-lifecycles).
+
+**Validation and preview.** Reject oversized, unreadable or unsupported files before restore. Validate each section independently without silently changing rule scope or dropping invalid entries. Disable invalid sections and explain why. Show current and incoming counts. Leave valid empty sections unchecked and warn before clearing existing entries. Preserve absent, disabled and unselected sections.
+
+**Dependencies.** Recalculate the impact on both incoming and retained patterns against the proposed settings. If a required group or account is missing, warn and keep the pattern inactive without rewriting retained definitions. It can neither match nor suppress suggestions. Let users reconnect it in Settings. Never infer identity from a display name or broaden account scope. Keep unmatched budget categories available for review.
+
+**Confirmation and recovery.** Offer an optional download of the current sections about to be replaced. Revalidate before writing. If affected values or dependencies changed, refresh the preview and require confirmation again, even when counts match. Preserve unrelated edits. Replace the confirmed sections together, with recovery after interrupted writes. Cancellation or failure leaves prior settings usable. Keep rule reset available.
+
+**Rationale and alternatives.** Merging can change which rule wins. Replacing whole sections reproduces the backed-up behavior while letting users keep newer settings elsewhere. Rejecting every section for one invalid entry would prevent useful recovery. Optional downloads avoid accumulating automatic copies of personal settings.
+
+**Consequences.** Users must reconnect unresolved patterns and keep their own recovery copy if they want to undo a successful replacement. Preserve saved report snapshots, retention age and prior downloads. Budget reviews use the current limits, so restoring budgets can change a later comparison of the same report.
