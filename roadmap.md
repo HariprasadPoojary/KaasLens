@@ -329,7 +329,7 @@ Use isolated upload, session, report and settings directories for tests. Cover s
 
 **Planned · Backlog 4.1.** Compare two calendar months from one confirmed analysis. Users can upload one statement or several together and resolve overlaps during import. Custom periods and comparisons across separately saved reports are outside this phase.
 
-Follow [ADR-015](docs/adr.md#adr-015--calendar-month-comparisons-within-one-report). Implement P8.1–P8.6 in order. Record automated and browser results under each task as work lands.
+Follow [ADR-016](docs/adr.md#adr-016--calendar-month-comparisons-within-one-report). Implement P8.1–P8.6 in order. Record automated and browser results under each task as work lands.
 
 - [ ] **P8.1 Preserve month coverage.** Carry applied date bounds from preview confirmation and direct uploads through analysis, corrections and reopening. Preserve Private mode's in-memory lifecycle. Treat legacy reports without coverage evidence as uncertain.
   - If either month is known to be partial, show both totals with a warning and hide all amount and percentage changes, including category changes. Otherwise, show changes with a warning when coverage is uncertain.
@@ -356,7 +356,7 @@ Follow [ADR-015](docs/adr.md#adr-015--calendar-month-comparisons-within-one-repo
 
 **Planned · High priority · Backlog 4.5.** Review suggested names or group selected transactions in the report. Reuse approved names on future uploads. Keep original descriptions, transaction counts, categories, financial treatments and Phase 8 figures intact.
 
-Follow [ADR-016](docs/adr.md#adr-016--merchant-grouping-and-saved-report-assignments). Implement P9.1–P9.7 in order. Record automated and browser results under each task as work lands.
+Follow [ADR-017](docs/adr.md#adr-017--merchant-grouping-and-saved-report-assignments). Implement P9.1–P9.7 in order. Record automated and browser results under each task as work lands.
 
 - [ ] **P9.1 Match approved merchant names locally.** Store stable group IDs, display names and approved aliases separately from category rules. Match complete names after removing recognized payment prefixes and references. Suggest new variations for confirmation. Reject generic payment terms, personal identifiers and transaction references as reusable aliases.
   - **Verify** that an approved Swiggy name matches both `UPI/SWIGGY/12345` and `POS/SWIGGY/67890`. Keep `SWIGGY INSTAMART` separate pending approval. Test unknown names, generic terms and conflicting matches. Preserve genuine repeat payments.
@@ -384,12 +384,12 @@ Follow [ADR-016](docs/adr.md#adr-016--merchant-grouping-and-saved-report-assignm
 
 **Planned · High priority · Backlog 4.2.** Suggest recurring fixed charges and let users set up variable bills. Show the merchant, frequency, estimated next date and supporting transactions. Keep estimates separate from recorded spending.
 
-Follow [ADR-017](docs/adr.md#adr-017--recurring-payments-and-subscriptions). Implement P10.1–P10.8 in order. Record automated and browser results under each task as work lands.
+Follow [ADR-018](docs/adr.md#adr-018--recurring-payments-and-subscriptions). Implement P10.1–P10.8 in order. Record automated and browser results under each task as work lands.
 
 - [ ] **P10.1 Identify eligible payments.** Use all confirmed purchases in one report, including UPI purchases, regardless of table filters or merchant ranking. Use Phase 9 assignments or reliable exact merchant names. Keep known accounts separate. Preserve distinct transaction identities for inspection.
   - **Verify** that approved aliases match across payment methods. Exclude ambiguous names from automatic matching. Test overlapping imports, genuine repeats, separate accounts, refunds, income and internal transfers. Reconcile transaction counts, financial totals, Phase 8 comparisons and Phase 9 summaries before and after detection.
 
-- [ ] **P10.2 Detect fixed schedules.** Match exact amounts in integer paise on the six schedules in ADR-017. Label two matching occurrences **Possible** and three or more **Likely**. Count each scheduled occurrence once. Flag a different amount on schedule as a possible price change and require confirmation before including it.
+- [ ] **P10.2 Detect fixed schedules.** Match exact amounts in integer paise on the six schedules in ADR-018. Label two matching occurrences **Possible** and three or more **Likely**. Count each scheduled occurrence once. Flag a different amount on schedule as a possible price change and require confirmation before including it.
   - **Verify** all six frequencies at and just outside both window boundaries. Test one-off and irregular purchases, same-day repeats, two plans at one merchant and competing matches. Three monthly ₹499 payments followed by ₹599 must retain three matches pending review.
 
 - [ ] **P10.3 Estimate dates and explain gaps.** Anchor estimates to the original schedule. Use Phase 8 coverage for the entire payment window. Show Expected, Possibly stopped, Insufficient data or Resumed separately from confidence. Keep missed estimates visible with their status.
@@ -415,7 +415,7 @@ Follow [ADR-017](docs/adr.md#adr-017--recurring-payments-and-subscriptions). Imp
 
 **Planned · Medium priority · Backlog 4.3.** Let users set category limits in Settings and select **Compare budget** from a report to see how spending measured up over the dates covered.
 
-Follow [ADR-018](docs/adr.md#adr-018--retrospective-category-budgets). Implement P11.1–P11.7 in order. Record automated and browser results under each task as work lands.
+Follow [ADR-019](docs/adr.md#adr-019--retrospective-category-budgets). Implement P11.1–P11.7 in order. Record automated and browser results under each task as work lands.
 
 - [ ] **P11.1 Configure category limits in Settings.** Store only the current monthly, quarterly, half-yearly and yearly amounts for each category locally. Accept nonnegative amounts to two decimal places. Distinguish a zero limit from a blank field. Allow clearing individual values and resetting all limits after confirmation. Keep unmatched category names available for review after rule edits.
   - **Verify** independent limits across restarts. Test invalid amounts, failed saves, renamed categories and reset cancellation. Preserve prior values on failure. Confirm reset leaves rules, retention and reports unchanged.
@@ -423,7 +423,7 @@ Follow [ADR-018](docs/adr.md#adr-018--retrospective-category-budgets). Implement
 - [ ] **P11.2 Establish the statement period.** Use one report's confirmed rows and Phase 8 coverage evidence within the import date restrictions. Ignore transaction table filters. If dates are missing, suggest the first and last transaction dates for confirmation or correction once per active report session. Identify known gaps even after confirmation.
   - **Verify** quiet days at both ends, legacy reports, overlaps and a missing February. Reject reversed dates and confirmation ranges that omit included rows. Allow narrower ranges for comparison. Distinguish a covered month without transactions from a missing statement.
 
-- [ ] **P11.3 Build periods and prorate partial ranges.** Default to calendar months. When no full month fits, compare the whole short range once. Offer quarters, half years and years starting on the statement's first day, plus custom dates within the report. Use independent limits for complete standard periods. Show leftover dates separately. Apply the monthly proration rule in ADR-018 to partial and custom ranges.
+- [ ] **P11.3 Build periods and prorate partial ranges.** Default to calendar months. When no full month fits, compare the whole short range once. Offer quarters, half years and years starting on the statement's first day, plus custom dates within the report. Use independent limits for complete standard periods. Show leftover dates separately. Apply the monthly proration rule in ADR-019 to partial and custom ranges.
   - **Verify** three monthly results and one independent quarterly result for April–June. At ₹6,000 per month, April 1–15 gets ₹3,000 and April 16–May 15 gets ₹5,903.23. Test leap days, month ends, year boundaries, inclusive endpoints and missing limits.
 
 - [ ] **P11.4 Calculate category results.** Reuse Phase 8 spending rules. Show the limit, actual net spending, remaining amount, overspending and an under, met or over verdict. Include budgeted categories with no purchases. Cap remaining at the limit. For known gaps or unset limits, show available spending and the reason for withholding the balance and verdict.
@@ -442,7 +442,7 @@ Follow [ADR-018](docs/adr.md#adr-018--retrospective-category-budgets). Implement
 
 **Planned · Medium priority · Backlog 5.1.** Let users back up local settings and restore whole sections without changing unrelated preferences or rewriting saved reports.
 
-Follow [ADR-019](docs/adr.md#adr-019--selective-local-backup-and-restore). Implement P12.1–P12.7 in order once the settings from Phases 9–11 are available. Record automated and browser results under each task as work lands.
+Follow [ADR-020](docs/adr.md#adr-020--selective-local-backup-and-restore). Implement P12.1–P12.7 in order once the settings from Phases 9–11 are available. Record automated and browser results under each task as work lands.
 
 - [ ] **P12.1 Define the portable backup format.** Use a versioned local JSON file with five optional sections. Preserve effective rule order, category, pattern syntax, direction and merchant origin, including defaults on a fresh installation.
   - **Verify** Round-trip overlapping rules between two isolated installations. Check first-match priority, refunds, merchant undo and reset. Distinguish absent, empty and unreadable data.
@@ -469,7 +469,7 @@ Follow [ADR-019](docs/adr.md#adr-019--selective-local-backup-and-restore). Imple
 
 **Planned · Medium priority · Backlog 5.3.** Publish reviewed source history and the first standalone LedgerLens release for Windows x64, macOS on Apple Silicon and Linux x64.
 
-Follow [ADR-020](docs/adr.md#adr-020--public-repository-and-private-reporting), [ADR-021](docs/adr.md#adr-021--standalone-desktop-application) and [ADR-022](docs/adr.md#adr-022--release-verification-and-publication). Prepare privately through P13.9. P13.8 can run alongside desktop work after P13.3. Record evidence under each task using [Checks for every change](#checks-for-every-change).
+Follow [ADR-021](docs/adr.md#adr-021--public-repository-and-private-reporting), [ADR-022](docs/adr.md#adr-022--standalone-desktop-application) and [ADR-023](docs/adr.md#adr-023--release-verification-and-publication). Prepare privately through P13.9. P13.8 can run alongside desktop work after P13.3. Record evidence under each task using [Checks for every change](#checks-for-every-change).
 
 - [ ] **P13.1 Sanitize the public history.** Work in a separate copy. Inventory intended branches and tags. Remove local settings including tracked `data/rules.json`, temporary files, financial records and secrets from reachable history. Check the origin of fixtures and screenshots.
   - **Verify** Audit the proposed refs and their history in a fresh clone. Confirm built-in rules work, saving settings leaves Git clean and the original repository and local files remain intact.

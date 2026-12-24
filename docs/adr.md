@@ -220,7 +220,7 @@ Suggest new variations in the report. Let users preview and confirm suggestions 
 | Refresh one saved report | Recompute automatic matches. Restore original grouping for removed matches. Preserve manual assignments by group ID through renames. Leave rows with deleted manual targets ungrouped and flag them for review. Preserve retention age. |
 | Use Private mode | Start with saved groups. Keep edits and assignments in that report's memory only and discard them with the session under [ADR-007](#adr-007--standard-and-private-analysis-lifecycles). |
 
-**Financial semantics.** Grouping changes presentation only. Aggregate all eligible transactions across payment methods before ranking. Follow [ADR-010](#adr-010--separate-cash-flow-and-financial-treatment) for purchases and refunds. Exclude income and internal transfers. Calculate signed net spending in integer paise and show all three amounts by merchant and category. Rank by descending net spending by default. Keep ungrouped rows in totals and preserve [Phase 8 comparisons](#adr-015--calendar-month-comparisons-within-one-report).
+**Financial semantics.** Grouping changes presentation only. Aggregate all eligible transactions across payment methods before ranking. Follow [ADR-010](#adr-010--separate-cash-flow-and-financial-treatment) for purchases and refunds. Exclude income and internal transfers. Calculate signed net spending in integer paise and show all three amounts by merchant and category. Rank by descending net spending by default. Keep ungrouped rows in totals and preserve [Phase 8 comparisons](#adr-016--calendar-month-comparisons-within-one-report).
 
 **Rationale and alternatives.** Matching whole descriptions misses changing references. Automatically combining a brand's services can hide distinctions users care about. Confirmed aliases reduce repeat review. Keeping assignments with each report prevents a later mapping change from silently altering an export or a report regenerated after an unrelated correction. Updating every saved report automatically would lose that consistency.
 
@@ -233,7 +233,7 @@ Suggest new variations in the report. Let users preview and confirm suggestions 
 
 **Context.** A statement can show repeated charges without proving a subscription is active. One provider can collect several bills, and routine shopping can resemble a variable bill. Users need to inspect the evidence, correct matches and understand when a payment estimate is uncertain.
 
-**Decision.** Evaluate all confirmed purchases in one report locally under [ADR-010](#adr-010--separate-cash-flow-and-financial-treatment). Exclude income, refunds and internal transfers. Use the report's [Phase 9 merchant assignments](#adr-016--merchant-grouping-and-saved-report-assignments) or reliable exact merchant names. Keep known accounts separate and skip ambiguous merchant identities for automatic matching. Use distinct report rows for inspection. Never count one row in two series or multiple payments in one window as separate cycles.
+**Decision.** Evaluate all confirmed purchases in one report locally under [ADR-010](#adr-010--separate-cash-flow-and-financial-treatment). Exclude income, refunds and internal transfers. Use the report's [Phase 9 merchant assignments](#adr-017--merchant-grouping-and-saved-report-assignments) or reliable exact merchant names. Keep known accounts separate and skip ambiguous merchant identities for automatic matching. Use distinct report rows for inspection. Never count one row in two series or multiple payments in one window as separate cycles.
 
 **Fixed payments.** Require an exact amount in integer paise. Two matching scheduled occurrences are **Possible**, three or more are **Likely**. Keep user confirmation separate from confidence. Flag a different charge at the same merchant on schedule for price review. Only confirmation changes the amount used for future matches. Preserve previous amounts and dates.
 
@@ -250,7 +250,7 @@ Suggest new variations in the report. Let users preview and confirm suggestions 
 | Half-yearly | 6 calendar months | 3 |
 | Yearly | 12 calendar months | 3 |
 
-Keep month-end schedules at month-end. If a scheduled day is absent, use the last day of that month and restore the original day when available. Label dates as estimates. Apply [Phase 8 coverage evidence](#adr-015--calendar-month-comparisons-within-one-report) to the relevant account and full window, including any part in an adjacent month. Use the report period when assessing a gap. Transaction dates alone cannot establish full coverage.
+Keep month-end schedules at month-end. If a scheduled day is absent, use the last day of that month and restore the original day when available. Label dates as estimates. Apply [Phase 8 coverage evidence](#adr-016--calendar-month-comparisons-within-one-report) to the relevant account and full window, including any part in an adjacent month. Use the report period when assessing a gap. Transaction dates alone cannot establish full coverage.
 
 | Evidence | Report status |
 | --- | --- |
@@ -267,7 +267,7 @@ Apply Settings changes to future uploads. Preserve Standard report snapshots unt
 
 **Consequences.** Short histories can yield tentative suggestions. Users may need to resolve conflicts or upload more statements together. Matching changes no financial totals. Under [ADR-012](#adr-012--offline-and-filtered-report-exports), retain offline inspection and full-report printing. Omit editing controls and saved pattern collections from downloads. Filtered CSV contains actual transactions only.
 
-## ADR-018 — Retrospective category budgets
+## ADR-019 — Retrospective category budgets
 
 - Status: Accepted
 - Related tasks: [Phase 11, P11.1–P11.7](../roadmap.md#phase-11-retrospective-category-budgets) (backlog 4.3)
@@ -276,7 +276,7 @@ Apply Settings changes to future uploads. Preserve Standard report snapshots unt
 
 **Decision.** Store only the current independent monthly, quarterly, half-yearly and yearly limits per category in local Settings. A blank value means no limit. Zero is a valid limit. The running app's **Compare budget** action opens a dedicated Budgets page for one report. Calculate on demand from its confirmed transactions and current settings, independent of table filters. Never combine saved reports or persist budget revisions, effective dates or verdicts.
 
-**Coverage.** Reuse [ADR-015](#adr-015--calendar-month-comparisons-within-one-report) coverage evidence and respect import date restrictions. When statement dates are unavailable, suggest the first and last transaction dates and ask the user to confirm or correct them once per active report session. Keep the confirmation in memory. A narrower comparison range can be selected within those dates.
+**Coverage.** Reuse [ADR-016](#adr-016--calendar-month-comparisons-within-one-report) coverage evidence and respect import date restrictions. When statement dates are unavailable, suggest the first and last transaction dates and ask the user to confirm or correct them once per active report session. Keep the confirmation in memory. A narrower comparison range can be selected within those dates.
 
 An intentional short range qualifies for a verdict. Confirming the endpoints cannot fill a known gap inside them. Identify missing dates, show available spending and withhold balances and verdicts for affected periods. Offer a covered range instead. Days without transactions alone do not establish a gap.
 
@@ -296,7 +296,7 @@ For example, May 15 through August 14 is one quarter. The monthly view shows two
 
 **Consequences.** Changing Settings can change a later review of the same statement. Preserve the report, retention age and existing downloads. Under [ADR-007](#adr-007--standard-and-private-analysis-lifecycles), Private sessions can read saved limits but discard all temporary changes on exit or expiry. Keep the comparison action and settings out of standalone downloads and preserve print and filtered CSV behavior under [ADR-012](#adr-012--offline-and-filtered-report-exports).
 
-## ADR-019 — Selective local backup and restore
+## ADR-020 — Selective local backup and restore
 
 - Status: Accepted
 - Related tasks: [Phase 12, P12.1–P12.7](../roadmap.md#phase-12-rule-backup-and-restore) (backlog 5.1)
@@ -308,9 +308,9 @@ For example, May 15 through August 14 is one quarter. The monthly view shows two
 | Section | Export default | Preserve |
 | --- | --- | --- |
 | Categorization rules | Selected | Effective rules including defaults when applicable, first-match order, categories, pattern syntax, direction and merchant origin under [ADR-011](#adr-011--ordered-direction-scoped-merchant-rules-and-individual-corrections) |
-| Merchant groups | Selected | Stable group identities, names and approved aliases under ADR-016 |
-| Recurring payments | Selected | Confirmed and dismissed patterns, schedules, amounts where applicable and scoped references under ADR-017 |
-| Budgets | Selected | Current category limits for each period, distinguishing zero from unset under ADR-018 |
+| Merchant groups | Selected | Stable group identities, names and approved aliases under ADR-017 |
+| Recurring payments | Selected | Confirmed and dismissed patterns, schedules, amounts where applicable and scoped references under ADR-018 |
+| Budgets | Selected | Current category limits for each period, distinguishing zero from unset under ADR-019 |
 | Registered accounts | Unchecked | Local registration and ownership settings under ADR-009 |
 
 **Privacy.** Exclude drafts, temporary Private changes, statements, transaction evidence, reports, sessions and credentials. Use portable references that do not disclose omitted account details. Keep Private changes temporary under [ADR-007](#adr-007--standard-and-private-analysis-lifecycles).
@@ -325,7 +325,7 @@ For example, May 15 through August 14 is one quarter. The monthly view shows two
 
 **Consequences.** Users must reconnect unresolved patterns and keep their own recovery copy if they want to undo a successful replacement. Preserve saved report snapshots, retention age and prior downloads. Budget reviews use the current limits, so restoring budgets can change a later comparison of the same report.
 
-## ADR-020 — Public repository and private reporting
+## ADR-021 — Public repository and private reporting
 
 - Status: Accepted
 - Related tasks: [P13.1–P13.3 and P13.10](../roadmap.md#phase-13-open-source-readiness-and-public-launch)
@@ -338,7 +338,7 @@ For example, May 15 through August 14 is one quarter. The monthly view shows two
 
 **Consequences.** Rewritten commits and their descendants receive new IDs. Verify historical references against the published copy and review the final refs again after any changes. Maintainers must monitor private reports. License selection remains a publication prerequisite.
 
-## ADR-021 — Standalone desktop application
+## ADR-022 — Standalone desktop application
 
 - Status: Accepted
 - Related tasks: [P13.4–P13.7](../roadmap.md#phase-13-open-source-readiness-and-public-launch)
@@ -351,7 +351,7 @@ For example, May 15 through August 14 is one quarter. The monthly view shows two
 
 **Consequences.** Validate the runtime on each target before choosing packaging tools. Exercise PDF processing, native file dialogs, downloads, printing, read-only installations and upgrades. Preserve Private cleanup under [ADR-007](#adr-007--standard-and-private-analysis-lifecycles) and offline exports under [ADR-012](#adr-012--offline-and-filtered-report-exports). Intel Macs have a source installation path only.
 
-## ADR-022 — Release verification and publication
+## ADR-023 — Release verification and publication
 
 - Status: Accepted
 - Related tasks: [P13.7–P13.11](../roadmap.md#phase-13-open-source-readiness-and-public-launch)
