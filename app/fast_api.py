@@ -205,7 +205,7 @@ async def lifespan(_: FastAPI) -> AsyncIterator[None]:
         private_sessions.clear()
 
 
-app = FastAPI(title="Ledger Lens", lifespan=lifespan)
+app = FastAPI(title="KaasLens", lifespan=lifespan)
 
 
 class RequestSizeLimitMiddleware:
@@ -990,7 +990,7 @@ async def download_report(session_id: str):
         return HTMLResponse(
             html,
             headers={
-                "Content-Disposition": 'attachment; filename="ledgerlens-report.html"',
+                "Content-Disposition": 'attachment; filename="kaaslens-report.html"',
                 "Cache-Control": "no-store",
             },
         )

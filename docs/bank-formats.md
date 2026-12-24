@@ -1,6 +1,6 @@
 # Contributing a bank statement layout
 
-LedgerLens uses shared header matching and transaction normalization for CSV, Excel and text PDF statements. A layout may vary by bank, account type, download channel, file format and export version.
+KaasLens uses shared header matching and transaction normalization for CSV, Excel and text PDF statements. A layout may vary by bank, account type, download channel, file format and export version.
 
 ## Record the layout
 

@@ -1,1 +1,1 @@
-"""LedgerLens analysis modules."""
+"""KaasLens analysis modules."""

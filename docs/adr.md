@@ -1,4 +1,4 @@
-# LedgerLens architecture decision records
+# KaasLens architecture decision records
 
 These records capture the architectural decisions previously documented in the implementation roadmap. All entries were migrated from completed work. The [roadmap](../roadmap.md) retains task status, acceptance criteria, implementation history, and verification evidence.
 
@@ -9,7 +9,7 @@ Use stable ADR identifiers. Add a record for a significant new decision or chang
 - Status: Accepted
 - Related work: [Roadmap overview](../roadmap.md), [Phase 6](../roadmap.md#phase-6-dashboard-and-application-redesign)
 
-**Context and decision.** LedgerLens analyzes personal financial data on the user's computer. Keep processing local and categorization deterministic and rule based. Retain static HTML application pages with browser-side FastAPI calls, Jinja2 report rendering, and inline Plotly charts.
+**Context and decision.** KaasLens analyzes personal financial data on the user's computer. Keep processing local and categorization deterministic and rule based. Retain static HTML application pages with browser-side FastAPI calls, Jinja2 report rendering, and inline Plotly charts.
 
 **Rationale and alternatives.** The existing local stack supports the required workflow and offline reporting. Hosted accounts, remote analysis, paid APIs and LLMs are outside the chosen architecture.
 
@@ -161,3 +161,16 @@ Use stable ADR identifiers. Add a record for a significant new decision or chang
 **Rationale and alternatives.** Responsibility-based packages make the import and report pipeline easier to follow as formats and features expand. Keeping the existing server entry point preserves the documented startup commands. A flat layout becomes harder to navigate as new modules appear; splitting the API into separate routers would also require restructuring its shared state and route logic.
 
 **Consequences.** Internal Python imports and the PDF worker's module name use the new package paths. The application and examples are updated to use them. Saved sessions contain pandas dataframes and ordinary Python metadata, so the session format and existing rules, accounts and history locations are compatible with this relocation. No data migration or additional application dependency is needed.
+
+## ADR-015 — KaasLens branding and report compatibility
+
+- Status: Accepted
+- Related task: [M5](../roadmap.md#development-maintenance)
+
+**Context.** The previous name overlaps with other software. Saved HTML embeds the product name and users may retain reports across upgrades.
+
+**Decision.** Use KaasLens for the product and kaaslens for package and download names. Increment the report template version to 14 and retain the existing version marker, session format, storage paths relative to the project and launcher.
+
+**Rationale and alternatives.** Reusing the existing refresh mechanism avoids a bulk rewrite of private reports and preserves expiry times.
+
+**Consequences.** Reopening a stale report with a usable session refreshes its branding. Previously downloaded files remain unchanged.

@@ -1,8 +1,8 @@
-# LedgerLens
+# KaasLens
 
-LedgerLens turns bank statements into an interactive financial dashboard on your own computer. Transaction categorization is deterministic and rule based; financial data is not sent to an external analysis service.
+KaasLens turns bank statements into an interactive financial dashboard on your own computer. Transaction categorization is deterministic and rule based; financial data is not sent to an external analysis service.
 
-![LedgerLens statement import screen](docs/ledgerlens-import.jpg)
+![KaasLens statement import screen](docs/kaaslens-import.jpg)
 
 ## Get started
 
@@ -42,7 +42,7 @@ Standard reports and sessions are stored locally and expire after 180 days by de
 
 | Problem | What to do |
 | --- | --- |
-| Cannot open localhost | Keep the terminal running and check its startup message. If port 8000 is in use, stop the previous LedgerLens instance or run `uv run python -m app --port 8765` and open [http://127.0.0.1:8765](http://127.0.0.1:8765). |
+| Cannot open localhost | Keep the terminal running and check its startup message. If port 8000 is in use, stop the previous KaasLens instance or run `uv run python -m app --port 8765` and open [http://127.0.0.1:8765](http://127.0.0.1:8765). |
 | Incorrect columns or ambiguous debit/credit | Open the column mapping in Preview, select the correct headers and direction, then apply and review the reconciliation. |
 | Invalid or duplicate-looking transactions | Correct flagged rows, explicitly skip rows that should be excluded, or select only the confirmed overlap copies. Review the included count before confirming. |
 | Locked, scanned or unreadable file | Retry the PDF password if prompted; otherwise request a CSV, Excel or selectable-text PDF export from the bank. Replace or remove the failed file in Preview. |

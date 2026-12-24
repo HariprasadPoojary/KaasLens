@@ -1,1 +1,1 @@
-"""LedgerLens statements modules."""
+"""KaasLens statements modules."""
