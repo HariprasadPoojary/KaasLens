@@ -1110,7 +1110,7 @@ def test_private_and_standard_reports_have_equal_totals_and_explicit_downloads(c
     for url in (standard["report_url"], result["report_url"]):
         download = client.get(url + "/download")
         assert download.status_code == 200
-        assert "attachment" in download.headers["content-disposition"]
+        assert 'attachment; filename="kaaslens-report.html"' == download.headers["content-disposition"]
         assert download.headers["cache-control"] == "no-store"
         assert "₹58,750.10" in download.text
         assert "Download CSV" in download.text and "Download PDF" in download.text

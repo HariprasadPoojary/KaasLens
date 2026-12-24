@@ -1,1 +1,1 @@
-"""LedgerLens web modules."""
+"""KaasLens web modules."""

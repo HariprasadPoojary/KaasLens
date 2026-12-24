@@ -1,4 +1,4 @@
-# LedgerLens implementation roadmap
+# KaasLens implementation roadmap
 
 **First priority — import Excel statements from Indian banks.**
 Users should be able to upload an original `.xlsx` or `.xls` workbook, preview its transactions and generate an accurate report without converting it to CSV.
@@ -337,6 +337,10 @@ These items retain their original IDs. They can be scheduled separately after th
 - [x] **M2 Import and settings readability.** Present preview totals, detected columns and balance reconciliation as labeled figures; simplify row accounting and improve sample table separation. Separate rule conflicts into readable list items. Verification: 326 pytest tests and `uv lock --check --offline` passed after the asset changes. Browser checks covered synthetic private CSV preview, row breakdown, mapping controls, date filtering, invalid date feedback, cancellation, settings conflict results, narrow preview and settings layouts, and a generated private report; no console errors.
 
 - [x] **M1 Version bump enforcement.** The local pre-commit hook compares staged changes under `app/` and `main.py` with `HEAD`, requires a higher project version, and checks that staged `uv.lock` matches. Documentation and test-only changes do not trigger a bump. The hook requires installation per clone and can be bypassed. Verification: **324 pytest tests passed**, including temporary-Git-index regressions for missing and unstaged bumps, mismatched lockfiles, decreases and deletions; pre-commit `--all-files`, Ruff and mypy passed. No application browser workflow changed.
+
+- [x] **M5 Rebrand the analyzer as KaasLens.** Use KaasLens across the launcher, API, pages, reports, project metadata and documentation. Preserve local storage and refresh cached reports from saved sessions without extending retention. See [ADR-015](docs/adr.md#adr-015--kaaslens-branding-and-report-compatibility).
+  - Version **1.5.8**. All 334 pytest tests passed with one existing invalid-escape warning. Ruff, mypy (36 files) and uv lock validation passed.
+  - Playwright in Edge against an isolated copy confirmed that invalid synthetic rows blocked confirmation. A clean CSV opened the branded dashboard. Verified titles on import, report, review, treatment, accounts and settings, refreshed the import screenshot and opened the downloaded `kaaslens-report.html` offline. No console or page errors observed.
 
 ## Completed baseline
 

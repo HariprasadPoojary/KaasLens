@@ -1,1 +1,1 @@
-"""LedgerLens categorization modules."""
+"""KaasLens categorization modules."""

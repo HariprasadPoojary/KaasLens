@@ -30,9 +30,9 @@ def repository(tmp_path: Path) -> Path:
 
 
 def write_version(repo: Path, number: str, lock_number: str | None = None) -> None:
-    (repo / "pyproject.toml").write_text(f'[project]\nname = "ledgerlens"\nversion = "{number}"\n')
+    (repo / "pyproject.toml").write_text(f'[project]\nname = "kaaslens"\nversion = "{number}"\n')
     (repo / "uv.lock").write_text(
-        f'[[package]]\nname = "ledgerlens"\nversion = "{lock_number or number}"\nsource = {{ virtual = "." }}\n'
+        f'[[package]]\nname = "kaaslens"\nversion = "{lock_number or number}"\nsource = {{ virtual = "." }}\n'
     )
 
 
