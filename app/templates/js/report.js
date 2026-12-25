@@ -10,21 +10,56 @@ const money = (paise) =>
 let sortKey = "date",
 	ascending = false,
 	scope = {};
-let rows = [];
+const pageSize = 50;
+let rows = [], matches = [], page = 0;
+const searchText = new WeakMap();
+
+function goToPage(index) {
+	showPage(index);
+	$("#txn-table").focus({ preventScroll: true });
+	$("#txn-table").scrollIntoView();
+}
+
+function showPage(index) {
+	const pages = Math.ceil(matches.length / pageSize);
+	page = Math.max(0, Math.min(index, pages - 1));
+	const start = page * pageSize;
+	$("#txn-table tbody").replaceChildren(...matches.slice(start, start + pageSize));
+	for (const pager of all(".pager")) {
+		pager.hidden = pages <= 1;
+		const picker = pager.querySelector("select");
+		if (picker.length !== pages) {
+			picker.replaceChildren();
+			for (let i = 0; i < pages; i++)
+				picker.add(new Option(`Page ${i + 1} of ${pages}`, i));
+		}
+		picker.selectedIndex = page;
+		pager.querySelector(".previous").disabled = page === 0;
+		pager.querySelector(".next").disabled = page >= pages - 1;
+	}
+}
+
+// Printing always includes the complete report, independent of screen filters.
+window.addEventListener("beforeprint", () => {
+	const fragment = document.createDocumentFragment();
+	for (const row of rows) fragment.append(row);
+	$("#txn-table tbody").replaceChildren(fragment);
+});
+window.addEventListener("afterprint", () => showPage(page));
 const fields = () => all("#filters input, #filters select");
 const filters = () =>
 	Object.fromEntries(fields().map((f) => [f.id.slice(4), f.value]));
 
-function filterTable() {
+function filterTable(editedId) {
 	const f = filters();
 	const query = f.search.trim().toLowerCase();
 	const totals = { purchase: 0, refund: 0, income: 0 };
-	let count = 0;
+	matches = [];
 	for (const row of rows) {
 		const d = row.dataset;
 		const amount = Number(d.amount);
 		const match =
-			(!query || row.textContent.toLowerCase().includes(query)) &&
+			(!query || searchText.get(row).includes(query)) &&
 			(!f.cat || f.cat === d.cat) &&
 			(!f.direction ||
 				(f.direction === "in" ? amount > 0 : amount < 0)) &&
@@ -41,13 +76,17 @@ function filterTable() {
 			(!scope.categories || scope.categories.includes(d.cat)) &&
 			(!scope.description ||
 				scope.description === row.cells[1].textContent);
-		row.style.display = match ? "" : "none";
 		if (match) {
-			count++;
+			matches.push(row);
 			if (d.treatment in totals)
 				totals[d.treatment] += Math.round(Math.abs(amount) * 100);
 		}
 	}
+	const count = matches.length;
+	const active = fields().filter((field) => field.id !== "txn-search" && field.value).length;
+	$("#toggle-filters").textContent = active ? `Filters (${active})` : "Filters";
+	const position = editedId == null ? 0 : matches.findIndex(row => row.dataset.idx === editedId);
+	showPage(position < 0 ? page : Math.floor(position / pageSize));
 	$("#scope").textContent =
 		scope.description ||
 		scope.categories?.join(", ") ||
@@ -58,9 +97,9 @@ function filterTable() {
 		"";
 	const { purchase, refund } = totals;
 	$("#txn-count").textContent =
-		`Showing ${count} of ${rows.length} transactions` +
+		`${count} of ${rows.length} transactions` +
 		(purchase || refund
-			? `  /  Purchases ${money(purchase)} − refunds ${money(refund)} = ${money(purchase - refund)} net expenses`
+			? `\nPurchases ${money(purchase)} − refunds ${money(refund)} = ${money(purchase - refund)} net expenses`
 			: "");
 	$("#txn-empty").hidden = count !== 0;
 	$("#csv").disabled = count === 0;
@@ -94,20 +133,16 @@ function inspect(kind, options = {}) {
 function sortTable(key, asc) {
 	sortKey = key;
 	ascending = asc;
-	const value = (row) =>
-		key === "amount"
-			? Number(row.dataset.amount)
-			: key === "description"
-				? row.cells[1].textContent.toLowerCase()
-				: row.dataset[key === "category" ? "cat" : key].toLowerCase();
-	rows.sort((a, b) => {
-		const x = value(a),
-			y = value(b);
-		return (x < y ? -1 : x > y ? 1 : 0) * (asc ? 1 : -1);
-	});
-	const fragment = document.createDocumentFragment();
-	for (const row of rows) fragment.append(row);
-	$("#txn-table tbody").append(fragment);
+	// Read the sort key once per row instead of on every comparison.
+	const keyed = rows.map(row => ({
+		row,
+		value: key === "amount" ? Number(row.dataset.amount)
+			: key === "description" ? row.cells[1].textContent.toLowerCase()
+			: row.dataset[key === "category" ? "cat" : key].toLowerCase(),
+	}));
+	keyed.sort(({ value: x }, { value: y }) =>
+		(x < y ? -1 : x > y ? 1 : 0) * (asc ? 1 : -1));
+	rows = keyed.map(item => item.row);
 	for (const button of all(".sort")) {
 		const active = key === button.dataset.sort;
 		button.parentNode.setAttribute(
@@ -138,8 +173,7 @@ function downloadTransactionsCsv() {
 			"treatment",
 		],
 	];
-	for (const row of rows) {
-		if (row.style.display === "none") continue;
+	for (const row of matches) {
 		const d = row.dataset;
 		csv.push([
 			d.date,
@@ -220,7 +254,7 @@ async function drawCharts() {
 	}
 }
 
-function bindDashboard(state = {}) {
+function bindDashboard(state = {}, editedId) {
 	rows = all("#txn-table tbody tr");
 	for (const f of fields()) {
 		const value = state[f.id.slice(4)] || "";
@@ -232,7 +266,17 @@ function bindDashboard(state = {}) {
 			f.add(new Option(value, value));
 		f.value = value;
 	}
-	$("#filters").oninput = filterTable;
+	for (const row of rows) searchText.set(row, row.textContent.toLowerCase());
+	const toggle = $("#toggle-filters");
+	toggle.onclick = () => toggle.setAttribute("aria-expanded",
+		toggle.getAttribute("aria-expanded") !== "true");
+	for (const picker of all(".pager select")) {
+		picker.onchange = () => goToPage(picker.selectedIndex);
+	}
+	for (const button of all(".pager button")) {
+		button.onclick = () => goToPage(page + (button.matches(".next") ? 1 : -1));
+	}
+	$("#filters").oninput = () => filterTable();
 	$("#filters").onsubmit = (event) => event.preventDefault();
 	$("#filters").onreset = (event) => {
 		event.preventDefault();
@@ -242,11 +286,13 @@ function bindDashboard(state = {}) {
 		button.onclick = () =>
 			inspect(button.dataset.kind, JSON.parse(button.dataset.options));
 	for (const button of all(".sort"))
-		button.onclick = () =>
+		button.onclick = () => {
 			sortTable(
 				button.dataset.sort,
 				button.dataset.sort !== sortKey || !ascending,
 			);
+			filterTable();
+		};
 	$("#csv").onclick = downloadTransactionsCsv;
 	$("#pdf").onclick = downloadPdf;
 	if (isPrivate) {
@@ -256,10 +302,12 @@ function bindDashboard(state = {}) {
 			link.rel = "noopener";
 		}
 	}
-	for (const button of all(".edit"))
-		button.onclick = () => editCategory(button.closest("tr"));
+	$("#txn-table").onclick = event => {
+		const button = event.target.closest(".edit");
+		if (button) editCategory(button.closest("tr"));
+	};
 	sortTable(sortKey, ascending);
-	filterTable();
+	filterTable(editedId);
 	return drawCharts();
 }
 

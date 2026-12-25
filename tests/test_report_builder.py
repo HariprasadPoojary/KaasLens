@@ -145,6 +145,18 @@ class TestReportContent:
         assert 'data-date="2024-02-11"' in html
         assert '<option value="Other Income">Other Income</option>' in html
 
+    def test_paged_report_keeps_every_source_index(self, analysis_result, tmp_path):
+        rows = analysis_result.transactions.iloc[[0] * 53].reset_index(drop=True)
+        rows.index += 100
+        analysis_result.transactions = rows
+        out = tmp_path / "paged.html"
+        generate_report(analysis_result, str(out), session_id="example")
+        html = out.read_text(encoding="utf-8")
+        assert html.count('class="pager tools"') == 2
+        assert 'aria-controls="more-filters"' in html
+        for index in rows.index:
+            assert html.count(f'data-idx="{index}"') == 1
+
     def test_category_summary_present(self, report_html):
         assert "Category Summary" in report_html or "CATEGORY SUMMARY" in report_html
 

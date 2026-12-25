@@ -1,6 +1,6 @@
 [project]
 name = "kaaslens"
-version = "1.5.8"
+version = "1.5.120"
 description = "Local, rule-based bank statement analyzer with interactive HTML reports"
 readme = "README.md"
 requires-python = ">=3.14"

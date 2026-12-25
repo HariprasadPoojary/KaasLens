@@ -541,6 +541,24 @@ Item **5.3** moved to [Phase 13](#phase-13-open-source-readiness-and-public-laun
   - Version **1.5.8**. All 334 pytest tests passed with one existing invalid-escape warning. Ruff, mypy (36 files) and uv lock validation passed.
   - Playwright in Edge against an isolated copy confirmed that invalid synthetic rows blocked confirmation. A clean CSV opened the branded dashboard. Verified titles on import, report, review, treatment, accounts and settings, refreshed the import screenshot and opened the downloaded `kaaslens-report.html` offline. No console or page errors observed.
 
+- [x] **M6 Refresh the KaasLens logo and shared navigation.** Version **1.5.9** uses the same chart and lens for the header and favicon. Template 15 refreshes saved reports through the existing [ADR-015](docs/adr.md#adr-015--kaaslens-branding-and-report-compatibility) mechanism.
+  - All 334 tests passed with a fresh pytest temporary directory. Ruff, mypy and uv lock validation passed.
+  - Playwright in Edge checked widths from 320 to 1340 px, keyboard focus, Back, unsupported files, selection retention between Import and Recent reports, a synthetic CSV preview, report reopening, review, treatment, accounts, settings and offline HTML. No console or page errors.
+
+- [x] **M7 Support development reload in the launcher.** Version **1.5.10** adds optional `--reload` with either the default port or `--port`. Normal startup remains unchanged.
+  - 336 pytest tests passed. Ruff, mypy and uv lock checks passed. Background runs detected edits but stalled on restart. In a PowerShell terminal, changing a Python file in an isolated copy restarted the worker on the selected port. Edge opened Import and Accounts after restart without console or page errors.
+
+- [x] **M8 Speed up transaction exploration.** Version **1.5.11** and report template 16 show 50 rows per page with page selection, compact mobile filters and a summary of all matches. Sort, search and CSV span pages. Print includes every transaction per [ADR-012](docs/adr.md#adr-012--offline-and-filtered-report-exports).
+  - 337 tests passed, including preservation of nonzero source indices. Ruff, mypy and uv lock checks passed. Edge with an isolated synthetic import verified empty results, category correction on page two, dashboard drill-down, 62 filtered CSV rows, all 63 rows at print time, restored pagination, offline HTML and 320–1280 px layouts without console or page errors.
+  - Local 5,000-row synthetic standalone report, three Edge runs, measuring handler time through synchronous layout. Description sort fell from 313–405 ms to 11–18 ms and clearing a search from 256–337 ms to 11–15 ms. Warm Python rendering fell from about 1.0 s to 0.25 s. These measurements exclude import and analysis.
+- [x] **M9 Keep Settings drafts when reset fails.** Version **1.5.12** checks the reset response before replacing edits, distinguishes a reload failure and removes a duplicate conflict check.
+  - 337 tests passed. Ruff, mypy and uv lock checks passed. Isolated Edge testing reproduced false success on a simulated HTTP 500, then verified draft retention and a successful retry with one conflict check.
+
+### Performance follow-up
+
+- [ ] **M10 Profile large review queues.** Measure a synthetic import with thousands of uncategorized transactions. Reduce repeated category options and rendered rows while preserving pending edits across pages.
+- [ ] **M11 Profile offline report startup.** Measure HTML parsing and chart setup separately. Reduce initial work while retaining offline drill-down, filtered CSV and complete printing.
+
 ## Completed baseline
 
 These checks preserve the previous roadmap's recorded progress. Commit references identify the original changes.

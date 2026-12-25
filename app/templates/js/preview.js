@@ -1,4 +1,14 @@
-			async function deleteSession(sessionId) {
+			function updateSectionNavigation() {
+                const recent = location.hash === "#recent";
+                const links = document.querySelector(".destinations");
+                links.querySelector("[aria-current]")?.removeAttribute("aria-current");
+                links.querySelector(recent ? 'a[href="/#recent"]' : 'a[href="#top"]')
+                    .setAttribute("aria-current", "location");
+            }
+            window.addEventListener("hashchange", updateSectionNavigation);
+            updateSectionNavigation();
+
+            async function deleteSession(sessionId) {
 				if (
 					!window.confirm(
 						"Delete this report and its saved session? This cannot be undone.",
