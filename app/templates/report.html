@@ -173,6 +173,13 @@
     </section>
     {% endif %}
     {% endfor %}
+    {% macro pager() %}
+    <div class="pager tools" hidden>
+        <button class="previous" type="button">Previous</button>
+        <select aria-label="Transaction page"></select>
+        <button class="next" type="button">Next</button>
+    </div>
+    {% endmacro %}
     <section class="panel" id="transactions" tabindex="-1">
         <div class="line">
             <h2>Transactions</h2>
@@ -183,6 +190,8 @@
         <div class="tools">
             <form id="filters">
                 <label>Search<input id="txn-search" type="search" placeholder="Search rows"></label>
+                <button id="toggle-filters" type="button" aria-expanded="false" aria-controls="more-filters">Filters</button>
+                <div id="more-filters">
                 <label>From date<input id="txn-date-from" type="date"></label>
                 <label>To date<input id="txn-date-to" type="date"></label>
                 <label>Category<select id="txn-cat"><option value="">All categories</option>
@@ -195,16 +204,20 @@
                     {% for t in ["income","purchase","transfer","refund","neutral"] %}<option value="{{ t }}">{{ t|capitalize }}</option>{% endfor %}
                     <option value="expenses">Net expenses</option><option value="savings">Net savings</option>
                 </select></label>
+                </div>
                 <button type="reset">Clear filters</button>
             </form>
             <div id="scope"></div>
-            <p id="txn-count" aria-live="polite"></p>
+            <div class="results">
+                <div id="txn-count" aria-live="polite"></div>
+                {{ pager() }}
+            </div>
             {% if session_id %}<p class="sub">Select a category to correct one transaction. Editing requires the running app.</p>{% endif %}
             <div id="feedback" role="status"></div>
             <p id="txn-empty" hidden>No transactions match these filters. Check the dates or clear filters to see all transactions.</p>
         </div>
         <div class="scroll" tabindex="0">
-            <table id="txn-table">
+            <table id="txn-table" tabindex="-1">
                 <thead><tr>
                     {% for key,title in [('date','Date'),('description','Description'),('category','Category'),('type','Direction')] %}
                     <th aria-sort="none"><button class="sort" data-sort="{{ key }}">{{ title }} <span></span></button></th>
@@ -213,10 +226,10 @@
                     <th aria-sort="none"><button class="sort" data-sort="amount">Amount <span></span></button></th>
                 </tr></thead>
                 <tbody>
-                {% for idx, row in table_transactions.iterrows() %}
-                <tr data-idx="{{ idx }}" data-cat="{{ row.category }}" data-type="{{ row.type }}"
+                {% for row in table_transactions.itertuples() %}
+                <tr data-idx="{{ row.Index }}" data-cat="{{ row.category }}" data-type="{{ row.type }}"
                     data-date="{{ row.date_iso }}" data-amount="{{ '%.2f'|format(row.amount) }}"
-                    data-account="{{ row.account }}" data-group="{{ result.account_groups.get(idx,0) }}" data-treatment="{{ row.treatment }}">
+                    data-account="{{ row.account }}" data-group="{{ result.account_groups.get(row.Index,0) }}" data-treatment="{{ row.treatment }}">
                     <td>{{ row.date }}</td><td>{{ row.description }}</td>
                     <td>{% if session_id %}<button class="edit" aria-label="Edit category for {{ row.description }}">{{ row.category }}</button>{% else %}{{ row.category }}{% endif %}</td>
                     <td>{{ row.type|capitalize }}</td><td>{{ "Internal transfer" if row.treatment == "transfer" else row.treatment|capitalize }}</td>
@@ -226,6 +239,7 @@
                 </tbody>
             </table>
         </div>
+        {{ pager() }}
     </section>
         {% if result.import_review %}
         <div class="panel">

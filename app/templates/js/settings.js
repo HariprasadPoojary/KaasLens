@@ -191,19 +191,33 @@
 					s.textContent = "⚠ " + err.message;
 				}
 			}
-			async function resetRules() {
+			async function resetRules(button) {
 				if (
 					!confirm(
 						"Reset to defaults? This discards all custom rules.",
 					)
 				)
 					return;
-				await fetch("/api/rules/reset", { method: "POST" });
-				await loadRules();
 				const s = document.getElementById("status");
-				s.className = "ok";
-				s.textContent = "↺ Reset to defaults";
-				await checkRules();
+				button.disabled = true;
+				s.className = "";
+				s.textContent = "Resetting rules…";
+				let reset = false;
+				try {
+					const response = await fetch("/api/rules/reset", { method: "POST" });
+					if (!response.ok) throw new Error();
+					reset = true;
+					await loadRules();
+					s.className = "ok";
+					s.textContent = "Reset to defaults";
+				} catch {
+					s.className = "err";
+					s.textContent = reset
+						? "Rules reset, but defaults could not be loaded. Reload before editing."
+						: "Could not confirm the reset. Your draft is still here.";
+				} finally {
+					button.disabled = false;
+				}
 			}
 			function esc(s) {
 				return String(s)

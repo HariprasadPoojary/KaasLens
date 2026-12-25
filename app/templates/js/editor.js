@@ -59,13 +59,13 @@ async function refreshReport(row, result) {
     const fresh = new DOMParser().parseFromString(await response.text(), "text/html");
     for (const chart of all(".plotly-graph-div")) Plotly.purge(chart);
     $("main").replaceWith(fresh.querySelector("main"));
-    await bindDashboard(state);
+    await bindDashboard(state, row.dataset.idx);
     const updated = rows.find(r => r.dataset.idx === row.dataset.idx);
     const feedback = $("#feedback");
     feedback.className = "notice ok";
     feedback.textContent = result.notice || "Category saved. Only this transaction changed.";
     if (result.rules?.length) showRules(result.rules, feedback);
-    const visible = updated && updated.style.display !== "none";
+    const visible = updated?.isConnected;
     if (!visible) feedback.append(" The edited row no longer matches these filters.");
     const target = visible ? updated.querySelector("button") : $("#transactions");
     target.focus({preventScroll:true});

@@ -23,7 +23,7 @@ For development, see [Run with automatic reload](#run-with-automatic-reload).
 3. Preview the import, review mappings and warnings, correct or skip flagged rows, and resolve possible overlaps. Optionally assign registered accounts and review transfers.
 4. Confirm to open the dashboard. Explore financial and cash flow summaries, charts and transactions; correct categories or financial treatment as needed.
 
-The dashboard exports filtered transactions to CSV, the complete report as offline HTML, and the complete report to PDF through your browser's print dialog. Editing requires the running application. Accounts and categorization rules can be managed from the navigation bar.
+The transaction table shows 50 rows per page. Search, filters and sorting apply across all pages. On small screens, open **Filters** for date, category, direction and treatment. The dashboard exports all matching transactions to CSV, the complete report as offline HTML, and the complete report to PDF through your browser's print dialog. Editing requires the running application. Accounts and categorization rules can be managed from the navigation bar.
 
 ## Import and calculations
 
