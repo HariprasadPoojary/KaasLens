@@ -62,15 +62,23 @@ def test_default_paths_use_project_root():
     assert const.TEMPLATES_DIR == root / "app" / "templates"
 
 
-@pytest.mark.parametrize("arguments, expected_port", [([], 8000), (["--port", "8765"], 8765)])
-def test_release_launcher_local_port(monkeypatch, arguments, expected_port):
+@pytest.mark.parametrize(
+    "arguments, expected_port, expected_reload",
+    [
+        ([], 8000, False),
+        (["--port", "8765"], 8765, False),
+        (["--reload"], 8000, True),
+        (["--reload", "--port", "8765"], 8765, True),
+    ],
+)
+def test_launcher_options(monkeypatch, arguments, expected_port, expected_reload):
     from app import __main__ as launcher
 
     calls = []
     monkeypatch.setattr("sys.argv", ["app", *arguments])
     monkeypatch.setattr(launcher.uvicorn, "run", lambda *args, **kwargs: calls.append((args, kwargs)))
     launcher.main()
-    assert calls == [(('app.fast_api:app',), {"host": "127.0.0.1", "port": expected_port})]
+    assert calls == [(('app.fast_api:app',), {"host": "127.0.0.1", "port": expected_port, "reload": expected_reload})]
 
 
 @pytest.mark.parametrize(

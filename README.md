@@ -14,6 +14,8 @@ uv run python -m app
 
 `uv` prepares the project environment on the first run. To install the exact locked versions explicitly, run `uv sync --locked`. The first installation may need an internet connection to download dependencies. Open [http://127.0.0.1:8000](http://127.0.0.1:8000), and press Ctrl+C in the terminal to stop the server. The server listens only on this computer. It has no user authentication, so do not expose it to a network.
 
+For development, see [Run with automatic reload](#run-with-automatic-reload).
+
 ## Analyze statements
 
 1. Choose **Standard** to save a report locally, or **Private** for a temporary, memory-only analysis.
@@ -53,6 +55,24 @@ For implementation decisions, testing history, known limitations and planned wor
 
 ## Development
 
+### Run with automatic reload
+
+Automatic reload is off by default. To restart the server whenever a Python file changes, run this command from the project root in a terminal.
+
+```sh
+uv run python -m app --reload
+```
+
+To use a different port, add `--port`. This example serves KaasLens at [http://127.0.0.1:8765](http://127.0.0.1:8765).
+
+```sh
+uv run python -m app --reload --port 8765
+```
+
+Refresh the browser manually after the server restarts. Each restart clears unfinished import previews and private reports.
+
+### Setup and checks
+
 ```powershell
 uv sync --locked
 uv run pre-commit install
@@ -62,7 +82,7 @@ uv run mypy
 uv lock --check --offline
 ```
 
-For development with automatic reload, run `uv run uvicorn app.fast_api:app --reload --host 127.0.0.1 --port 8000` from the repository root. The synthetic CSV example is at `tests/fixtures/axis_reversed_columns.csv`; upload it through the browser or run `uv run python main.py` to inspect categorization. `uv run python test_pipeline.py` generates `reports/synthetic-example.html`.
+The synthetic CSV example is at `tests/fixtures/axis_reversed_columns.csv`; upload it through the browser or run `uv run python main.py` to inspect categorization. `uv run python test_pipeline.py` generates `reports/synthetic-example.html`.
 
 The Python modules are grouped into `app/statements/` (statement readers and import review), `app/categorization/` (rules and merchant matching), `app/analysis/` (financial summaries, accounts and treatments), and `app/web/` (page assets and report rendering). The server entry point is `app/fast_api.py`. See [AGENTS.md](AGENTS.md) for module responsibilities.
 

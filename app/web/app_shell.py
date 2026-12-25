@@ -15,9 +15,10 @@ def favicon() -> str:
 
 
 def navigation(current: str = "") -> str:
-    nav = asset("navigation.html")
+    home = "#top" if current == "/" else "/"
+    nav = asset("navigation.html").replace("__HOME__", home).replace("__FAVICON__", favicon())
     if current:
-        link = f'href="{current}"'
+        link = f'<a href="{home if current == "/" else current}"'
         nav = nav.replace(link, f'{link} aria-current="page"')
     return nav
 

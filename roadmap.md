@@ -541,6 +541,13 @@ Item **5.3** moved to [Phase 13](#phase-13-open-source-readiness-and-public-laun
   - Version **1.5.8**. All 334 pytest tests passed with one existing invalid-escape warning. Ruff, mypy (36 files) and uv lock validation passed.
   - Playwright in Edge against an isolated copy confirmed that invalid synthetic rows blocked confirmation. A clean CSV opened the branded dashboard. Verified titles on import, report, review, treatment, accounts and settings, refreshed the import screenshot and opened the downloaded `kaaslens-report.html` offline. No console or page errors observed.
 
+- [x] **M6 Refresh the KaasLens logo and shared navigation.** Version **1.5.9** uses the same chart and lens for the header and favicon. Template 15 refreshes saved reports through the existing [ADR-015](docs/adr.md#adr-015--kaaslens-branding-and-report-compatibility) mechanism.
+  - All 334 tests passed with a fresh pytest temporary directory. Ruff, mypy and uv lock validation passed.
+  - Playwright in Edge checked widths from 320 to 1340 px, keyboard focus, Back, unsupported files, selection retention between Import and Recent reports, a synthetic CSV preview, report reopening, review, treatment, accounts, settings and offline HTML. No console or page errors.
+
+- [x] **M7 Support development reload in the launcher.** Version **1.5.10** adds optional `--reload` with either the default port or `--port`. Normal startup remains unchanged.
+  - 336 pytest tests passed. Ruff, mypy and uv lock checks passed. Background runs detected edits but stalled on restart. In a PowerShell terminal, changing a Python file in an isolated copy restarted the worker on the selected port. Edge opened Import and Accounts after restart without console or page errors.
+
 ## Completed baseline
 
 These checks preserve the previous roadmap's recorded progress. Commit references identify the original changes.

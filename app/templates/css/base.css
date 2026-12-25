@@ -28,7 +28,7 @@ body {
 	overflow-wrap: anywhere;
 }
 .mast {
-	background: var(--ink);
+	background: #102f40;
 	color: white;
 }
 .mast nav,
@@ -36,7 +36,6 @@ main {
 	width: min(1220px, 93%);
 	margin: auto;
 }
-.mast nav,
 .line,
 .actions {
 	display: flex;
@@ -44,32 +43,59 @@ main {
 	align-items: center;
 	flex-wrap: wrap;
 }
+.mast nav,
+.mast a,
+.destinations {
+	display: flex;
+	align-items: center;
+}
 .mast nav {
-	min-height: 72px;
-	gap: clamp(10px, 2.6vw, 38px);
+	justify-content: space-between;
+	min-height: 80px;
 	padding-block: 12px;
 }
 .mast a {
-	color: #daeaef;
+	justify-content: center;
+	gap: 9px;
+	min-height: 44px;
+	padding: 0 clamp(12px, 1.35vw, 20px);
+	color: #d6e6ec;
 	text-decoration: none;
-	font-weight: 600;
-	font-size: 15px;
-	padding-block: 6px;
-}
-.mast a:hover,
-.mast [aria-current] {
-	color: #85f2ce;
-	box-shadow: 0 2px;
+	border-radius: 9px;
 }
 .mast .brand {
-	display: flex;
-	align-items: center;
-	gap: 10px;
-	margin-right: auto;
-	font-size: 23px;
-	letter-spacing: -0.045em;
+	padding: 0;
 	color: white;
-	box-shadow: none;
+	font: 700 28px/1.1 "Segoe UI", sans-serif;
+	letter-spacing: -0.055em;
+}
+.destinations {
+	gap: 5px;
+}
+.destinations svg {
+	width: 20px;
+	height: 20px;
+	fill: none;
+	stroke: currentColor;
+	stroke-width: 1.8;
+	stroke-linecap: round;
+	stroke-linejoin: round;
+}
+.destinations a:hover {
+	background: #22485a;
+	color: white;
+}
+.destinations [aria-current] {
+	background: #71edc2;
+	color: #102f40;
+	font-weight: 700;
+}
+.mast a:focus-visible {
+	outline-color: white;
+	outline-offset: 3px;
+}
+#recent {
+	scroll-margin-top: 16px;
 }
 main {
 	padding-block: clamp(24px, 3vw, 44px) 72px;
@@ -342,21 +368,43 @@ td select {
 .preview-actions {
 	padding-bottom: 0;
 }
-@media (max-width: 700px) {
+@media (max-width: 820px) {
 	.mast nav {
-		gap: 4px 14px;
+		flex-direction: column;
+		gap: 10px;
+		padding-block: 8px 12px;
 	}
 	.mast .brand {
-		width: 100%;
-		font-size: 21px;
+		font-size: 24px;
 	}
-	.mast a {
+	.brand img {
+		width: 36px;
+		height: 36px;
+	}
+	.destinations {
+		width: 100%;
+		display: grid;
+		grid-template-columns: repeat(4, minmax(0, 1fr));
+	}
+	.destinations a {
+		padding: 6px 1px;
+		font-size: 14px;
+	}
+}
+@media (max-width: 620px) {
+	.destinations a {
+		flex-direction: column;
+		gap: 3px;
 		font-size: 13px;
 	}
-	.mast svg {
-		width: 29px;
-		height: 29px;
+	.recent-label {
+		display: none;
 	}
+	.destinations a > span::first-letter {
+		text-transform: uppercase;
+	}
+}
+@media (max-width: 700px) {
 	main,
 	.mast nav {
 		width: 92%;

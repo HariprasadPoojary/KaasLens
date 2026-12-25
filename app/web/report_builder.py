@@ -12,7 +12,7 @@ from plotly.offline import get_plotlyjs
 from app.analysis.analyzer import AnalysisResult
 from app.web.app_shell import asset, favicon, navigation
 
-REPORT_VERSION = "14"
+REPORT_VERSION = "15"
 COLORS = ["#007c71", "#4268c1", "#d67634", "#8654a2", "#b94863", "#529bb7", "#b79631", "#647483"]
 INCOME, EXPENSE, SAVINGS = "#008570", "#d76237", "#284e9b"
 
