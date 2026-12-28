@@ -80,3 +80,16 @@ def test_review_accepts_valid_override_and_regenerates_report(tmp_path, monkeypa
     saved = fast_api._load_session(session_id)
     assert saved["df"].at[0, "category"] == "Dining"
     assert (tmp_path / "reports" / f"report_{session_id}.html").is_file()
+
+
+def test_review_shares_choices_across_pages(tmp_path, monkeypatch):
+    session_id = _setup_session(tmp_path, monkeypatch)
+    frame = pd.concat([_session_df("Shop")] * 103, ignore_index=True)
+    frame.index += 100
+    fast_api._save_session(session_id, {"df": frame})
+    monkeypatch.setattr(fast_api, "get_category_names", lambda: ["Dining"])
+    html = TestClient(fast_api.app).get(f"/review/{session_id}").text
+    assert html.count('data-idx="') == 103
+    assert 'data-idx="202"' in html
+    assert 1 <= html.count('<option value="Dining">') <= 2
+    assert 'id="review-search"' in html

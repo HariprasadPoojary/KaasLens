@@ -18,7 +18,17 @@ __NAV__
         <p>Choose a category for any of these __OTHER_COUNT__ transactions. Leave the others as they are.</p>
         <p id="mode-description"></p>
         __REMEMBER_CONTROL__
-        <div class="table-wrap panel" tabindex="0">
+        __RECORDS__
+        <div class="line review-tools">
+            <input id="review-search" type="search" aria-label="Search transactions" placeholder="Search descriptions">
+            <span id="review-count" role="status"></span>
+            <div class="line" id="pages">
+                <button id="prev">Previous</button>
+                <select id="page" aria-label="Review page"></select>
+                <button id="next">Next</button>
+            </div>
+        </div>
+        <div class="table-wrap panel" id="queue" tabindex="0">
             <table>
 				<thead>
 					<tr>
@@ -29,12 +39,10 @@ __NAV__
 						<th>Assign to</th>
 					</tr>
 				</thead>
-				<tbody>
-					__ROWS__
-				</tbody>
+				<tbody></tbody>
 			</table>
 		</div>
-		<div class="actions">
+		<div class="actions review-save">
 			<button class="primary" id="save-btn" onclick="saveChanges()">
 				Save categories
 			</button>
@@ -51,19 +59,77 @@ __NAV__
 				: "Standard analysis. Only recognized business names can be remembered here. Use the dashboard for other merchants.";
 			if (privateMode) window.addEventListener("pageshow", event => { if (event.persisted) window.location.reload(); });
 			const overrides = {};
-			document.querySelectorAll(".cat-select").forEach((sel) => {
-				sel.addEventListener("change", () => {
-					const idx = sel.dataset.idx;
-					if (sel.value) {
-						overrides[idx] = sel.value;
-						sel.classList.add("changed");
-					} else {
-						delete overrides[idx];
-						sel.classList.remove("changed");
-					}
-					updateCount();
-				});
-			});
+            const records = [...document.getElementById("records").content.children];
+            const search = document.getElementById("review-search");
+            const picker = document.getElementById("page");
+            const table = document.querySelector("#queue tbody");
+            const size = 50;
+            let results = records, current = 0, locked = false;
+            function showPage(index) {
+                const pages = Math.ceil(results.length / size);
+                current = Math.max(0, Math.min(index, pages - 1));
+                const start = current * size;
+                document.getElementById("pages").hidden = pages < 2;
+                document.getElementById("prev").disabled = current === 0;
+                document.getElementById("next").disabled = current >= pages - 1;
+                if (picker.length !== pages) {
+                    picker.replaceChildren();
+                    for (let i = 0; i < pages; i++)
+                        picker.add(new Option(`Page ${i+1} of ${pages}`, i));
+                }
+                picker.selectedIndex = current;
+                document.getElementById("review-count").textContent = results.length
+                    ? `${start+1}–${Math.min(start+size, results.length)} of ${results.length}`
+                    : "No matches. Try another description.";
+                table.replaceChildren();
+                for (const record of results.slice(start, start + size)) {
+                    const d = record.dataset;
+                    const row = table.insertRow();
+                    row.insertCell().textContent = d.date;
+                    row.insertCell().textContent = record.textContent;
+                    const amount = row.insertCell();
+                    amount.textContent = d.amount;
+                    amount.className = d.amount.startsWith("+") ? "pos" : "neg";
+                    row.insertCell().textContent = d.category;
+                    const select = document.getElementById(d.kind).content.firstElementChild.cloneNode(true);
+                    select.prepend(new Option("Keep " + d.category, ""));
+                    select.dataset.idx = d.idx;
+                    select.className = "cat-select";
+                    select.setAttribute("aria-label", "Category for " + record.textContent);
+                    select.value = overrides[d.idx] || "";
+                    select.disabled = locked;
+                    select.classList.toggle("changed", !!select.value);
+                    row.insertCell().append(select);
+                }
+            }
+            table.onchange = ({target}) => {
+                const key = target.dataset.idx;
+                if (target.value) overrides[key] = target.value;
+                else delete overrides[key];
+                target.classList.toggle("changed", !!target.value);
+                updateCount();
+            };
+            search.oninput = () => {
+                const q = search.value.trim().toLowerCase();
+                results = records.filter(record => record.textContent.toLowerCase().includes(q));
+                showPage(0);
+            };
+            function movePage(index) {
+                showPage(index);
+                const queue = document.getElementById("queue");
+                const controls = document.querySelector(".review-tools");
+                window.scrollBy(0, queue.getBoundingClientRect().top - controls.offsetHeight - 8);
+                queue.scrollLeft = 0;
+            }
+            picker.onchange = () => movePage(picker.selectedIndex);
+            document.getElementById("prev").onclick = () => movePage(current - 1);
+            document.getElementById("next").onclick = () => movePage(current + 1);
+            showPage(0);
+            window.addEventListener("beforeunload", event => {
+                if (locked || !Object.keys(overrides).length) return;
+                event.preventDefault();
+                event.returnValue = true;
+            });
 			function updateCount() {
 				const n = Object.keys(overrides).length;
 				const el = document.getElementById("change-count");
@@ -80,7 +146,8 @@ __NAV__
 				}
 				const btn = document.getElementById("save-btn");
 				const status = document.getElementById("status");
-				btn.disabled = true;
+				btn.disabled = locked = true;
+                showPage(current);
 				status.innerHTML =
 					'<span class="spinner"></span>Regenerating...';
 				try {
@@ -101,11 +168,12 @@ __NAV__
                         link.href = data.report_url;
                         link.textContent = "Open updated dashboard";
                         status.append(" ",link);
-                        document.querySelectorAll(".cat-select").forEach(select => select.disabled = true);
+                        document.getElementById("change-count").textContent = "";
                     } else window.location.href = data.report_url;
 				} catch (err) {
 					status.textContent = "⚠ " + err.message;
-					btn.disabled = false;
+					btn.disabled = locked = false;
+                    showPage(current);
 				}
 			}
 		</script>

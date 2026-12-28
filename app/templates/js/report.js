@@ -10,21 +10,81 @@ const money = (paise) =>
 let sortKey = "date",
 	ascending = false,
 	scope = {};
-let rows = [];
+const pageSize = 50;
+let rows = [], matches = [], page = 0;
+// Only visible transactions need table cells and editing controls.
+function transaction(record) {
+	const d = record.dataset;
+	const capitalize = value => value.charAt(0).toUpperCase() + value.slice(1);
+	const description = record.textContent;
+	const values = [d.label, description, d.cat, capitalize(d.type),
+		d.treatment === "transfer" ? "Internal transfer" : capitalize(d.treatment),
+		d.account, d.money];
+	return {dataset: {...d}, description, values, search: values.join(" ").toLowerCase()};
+}
+
+function rowElement(record) {
+	const row = document.createElement("tr");
+	Object.assign(row.dataset, record.dataset);
+	for (const text of record.values) row.insertCell().textContent = text;
+	row.cells[6].className = Number(record.dataset.amount) > 0 ? "pos" : "neg";
+	if (session) {
+		const edit = document.createElement("button");
+		edit.className = "edit";
+		edit.textContent = record.dataset.cat;
+		edit.setAttribute("aria-label", "Edit category for " + record.description);
+		row.cells[2].replaceChildren(edit);
+	}
+	return row;
+}
+
+function goToPage(index) {
+	showPage(index);
+	$("#txn-table").focus({ preventScroll: true });
+	$("#txn-table").scrollIntoView();
+}
+
+function showPage(index) {
+	const pages = Math.ceil(matches.length / pageSize);
+	page = Math.max(0, Math.min(index, pages - 1));
+	const start = page * pageSize;
+	$("#txn-table tbody").replaceChildren(...matches.slice(start, start + pageSize).map(rowElement));
+	for (const pager of all(".pager")) {
+		pager.hidden = pages <= 1;
+		const picker = pager.querySelector("select");
+		if (picker.length !== pages) {
+			picker.replaceChildren();
+			for (let i = 0; i < pages; i++)
+				picker.add(new Option(`Page ${i + 1} of ${pages}`, i));
+		}
+		picker.selectedIndex = page;
+		pager.querySelector(".previous").disabled = page === 0;
+		pager.querySelector(".next").disabled = page >= pages - 1;
+	}
+}
+
+// Printing always includes the complete report, independent of screen filters.
+window.addEventListener("beforeprint", () => {
+	renderAllCharts();
+	const fragment = document.createDocumentFragment();
+	for (const row of rows) fragment.append(rowElement(row));
+	$("#txn-table tbody").replaceChildren(fragment);
+});
+window.addEventListener("afterprint", () => showPage(page));
 const fields = () => all("#filters input, #filters select");
 const filters = () =>
 	Object.fromEntries(fields().map((f) => [f.id.slice(4), f.value]));
 
-function filterTable() {
+function filterTable(editedId) {
 	const f = filters();
 	const query = f.search.trim().toLowerCase();
 	const totals = { purchase: 0, refund: 0, income: 0 };
-	let count = 0;
+	matches = [];
 	for (const row of rows) {
 		const d = row.dataset;
 		const amount = Number(d.amount);
 		const match =
-			(!query || row.textContent.toLowerCase().includes(query)) &&
+			(!query || row.search.includes(query)) &&
 			(!f.cat || f.cat === d.cat) &&
 			(!f.direction ||
 				(f.direction === "in" ? amount > 0 : amount < 0)) &&
@@ -40,14 +100,18 @@ function filterTable() {
 				String(scope.account) === d.group) &&
 			(!scope.categories || scope.categories.includes(d.cat)) &&
 			(!scope.description ||
-				scope.description === row.cells[1].textContent);
-		row.style.display = match ? "" : "none";
+				scope.description === row.description);
 		if (match) {
-			count++;
+			matches.push(row);
 			if (d.treatment in totals)
 				totals[d.treatment] += Math.round(Math.abs(amount) * 100);
 		}
 	}
+	const count = matches.length;
+	const active = fields().filter((field) => field.id !== "txn-search" && field.value).length;
+	$("#toggle-filters").textContent = active ? `Filters (${active})` : "Filters";
+	const position = editedId == null ? 0 : matches.findIndex(row => row.dataset.idx === editedId);
+	showPage(position < 0 ? page : Math.floor(position / pageSize));
 	$("#scope").textContent =
 		scope.description ||
 		scope.categories?.join(", ") ||
@@ -58,9 +122,9 @@ function filterTable() {
 		"";
 	const { purchase, refund } = totals;
 	$("#txn-count").textContent =
-		`Showing ${count} of ${rows.length} transactions` +
+		`${count} of ${rows.length} transactions` +
 		(purchase || refund
-			? `  /  Purchases ${money(purchase)} − refunds ${money(refund)} = ${money(purchase - refund)} net expenses`
+			? `\nPurchases ${money(purchase)} − refunds ${money(refund)} = ${money(purchase - refund)} net expenses`
 			: "");
 	$("#txn-empty").hidden = count !== 0;
 	$("#csv").disabled = count === 0;
@@ -94,20 +158,16 @@ function inspect(kind, options = {}) {
 function sortTable(key, asc) {
 	sortKey = key;
 	ascending = asc;
-	const value = (row) =>
-		key === "amount"
-			? Number(row.dataset.amount)
-			: key === "description"
-				? row.cells[1].textContent.toLowerCase()
-				: row.dataset[key === "category" ? "cat" : key].toLowerCase();
-	rows.sort((a, b) => {
-		const x = value(a),
-			y = value(b);
-		return (x < y ? -1 : x > y ? 1 : 0) * (asc ? 1 : -1);
-	});
-	const fragment = document.createDocumentFragment();
-	for (const row of rows) fragment.append(row);
-	$("#txn-table tbody").append(fragment);
+	// Read the sort key once per row instead of on every comparison.
+	const keyed = rows.map(row => ({
+		row,
+		value: key === "amount" ? Number(row.dataset.amount)
+			: key === "description" ? row.description.toLowerCase()
+			: row.dataset[key === "category" ? "cat" : key].toLowerCase(),
+	}));
+	keyed.sort(({ value: x }, { value: y }) =>
+		(x < y ? -1 : x > y ? 1 : 0) * (asc ? 1 : -1));
+	rows = keyed.map(item => item.row);
 	for (const button of all(".sort")) {
 		const active = key === button.dataset.sort;
 		button.parentNode.setAttribute(
@@ -138,12 +198,11 @@ function downloadTransactionsCsv() {
 			"treatment",
 		],
 	];
-	for (const row of rows) {
-		if (row.style.display === "none") continue;
+	for (const row of matches) {
 		const d = row.dataset;
 		csv.push([
 			d.date,
-			safe(row.cells[1].textContent),
+			safe(row.description),
 			d.amount,
 			safe(d.type),
 			safe(d.cat),
@@ -166,6 +225,7 @@ function downloadTransactionsCsv() {
 async function downloadPdf() {
 	$("#pdf").disabled = true;
 	try {
+		await renderAllCharts();
 		for (const chart of all(".plotly-graph-div")) {
 			const img = new Image();
 			img.className = "print-chart";
@@ -190,38 +250,74 @@ async function downloadPdf() {
 	}
 }
 
-async function drawCharts() {
-	const charts = JSON.parse($("#figures").textContent);
-	for (const [id, fig] of Object.entries(charts)) {
-		const el = $("#" + id);
-		if (el.clientWidth < 430) fig.layout.xaxis.nticks = 3;
-		if (id === "daily" && el.clientWidth < 430) fig.layout.height = 268;
-		await Plotly.newPlot(el, fig.data, fig.layout, {
-			responsive: true,
-			displayModeBar: false,
-		});
-		el.on("plotly_click", (event) => {
-			const point = event.points[0];
-			if (!point) return;
-			const i = point.pointNumber;
-			if (id === "share") all(".slice-key button")[i].click();
-			if (id === "net")
-				all("#categories tbody tr")
-					[i].querySelector('[data-kind="expenses"]')
-					.click();
-			if (id === "daily") inspect("expenses", { day: point.data.x[i] });
-			if (id === "monthly") {
-				const month = all("#monthly-summary tbody tr")[i];
-				month
-					.querySelectorAll("button")
-					[[0, 3, 4][point.curveNumber]].click();
-			}
-		});
-	}
+// The same embedded library powers local and file:// reports.
+let chartObserver;
+let figures;
+const pendingCharts = new WeakMap();
+
+function renderChart(el) {
+	if (!pendingCharts.has(el)) pendingCharts.set(el, drawChart(el));
+	return pendingCharts.get(el);
 }
 
-function bindDashboard(state = {}) {
-	rows = all("#txn-table tbody tr");
+async function drawChart(el) {
+	if (!window.Plotly) {
+		const source = $("#plotly-source");
+		const script = document.createElement("script");
+		script.textContent = source.textContent;
+		source.replaceWith(script);
+	}
+	const id = el.id, fig = figures[id];
+	if (el.clientWidth < 430) fig.layout.xaxis.nticks = 3;
+	if (id === "daily" && el.clientWidth < 430) fig.layout.height = 268;
+	el.style.minHeight = fig.layout.height + "px";
+	await Plotly.newPlot(el, fig.data, fig.layout, {
+		responsive: true,
+		displayModeBar: false,
+	});
+	if (!el.isConnected) return;
+	el.on("plotly_click", (event) => {
+		const point = event.points[0];
+		if (!point) return;
+		const i = point.pointNumber;
+		if (id === "share") all(".slice-key button")[i].click();
+		if (id === "net")
+			all("#categories tbody tr")
+				[i].querySelector('[data-kind="expenses"]')
+				.click();
+		if (id === "daily") inspect("expenses", { day: point.data.x[i] });
+		if (id === "monthly") {
+			const month = all("#monthly-summary tbody tr")[i];
+			month
+				.querySelectorAll("button")
+				[[0, 3, 4][point.curveNumber]].click();
+		}
+	});
+}
+
+function renderAllCharts() {
+	return Promise.all(all(".plotly-graph-div").map(renderChart));
+}
+
+function observeCharts() {
+	figures = JSON.parse($("#figures").textContent);
+	if (!window.IntersectionObserver) return renderAllCharts();
+	chartObserver = new IntersectionObserver(entries => {
+		for (const {target, isIntersecting} of entries) {
+			if (!isIntersecting || !target.isConnected) continue;
+			chartObserver.unobserve(target);
+			renderChart(target).catch(() => {
+				target.textContent = "Chart unavailable. See the report tables for exact values.";
+			});
+		}
+	}, {rootMargin: "100px"});
+	for (const chart of all(".plotly-graph-div")) chartObserver.observe(chart);
+}
+
+function bindDashboard(state = {}, editedId) {
+	const source = $("#transaction-source");
+	rows = Array.from(source.content.children, transaction);
+	source.remove();
 	for (const f of fields()) {
 		const value = state[f.id.slice(4)] || "";
 		if (
@@ -232,7 +328,16 @@ function bindDashboard(state = {}) {
 			f.add(new Option(value, value));
 		f.value = value;
 	}
-	$("#filters").oninput = filterTable;
+	const toggle = $("#toggle-filters");
+	toggle.onclick = () => toggle.setAttribute("aria-expanded",
+		toggle.getAttribute("aria-expanded") !== "true");
+	for (const picker of all(".pager select")) {
+		picker.onchange = () => goToPage(picker.selectedIndex);
+	}
+	for (const button of all(".pager button")) {
+		button.onclick = () => goToPage(page + (button.matches(".next") ? 1 : -1));
+	}
+	$("#filters").oninput = () => filterTable();
 	$("#filters").onsubmit = (event) => event.preventDefault();
 	$("#filters").onreset = (event) => {
 		event.preventDefault();
@@ -242,11 +347,13 @@ function bindDashboard(state = {}) {
 		button.onclick = () =>
 			inspect(button.dataset.kind, JSON.parse(button.dataset.options));
 	for (const button of all(".sort"))
-		button.onclick = () =>
+		button.onclick = () => {
 			sortTable(
 				button.dataset.sort,
 				button.dataset.sort !== sortKey || !ascending,
 			);
+			filterTable();
+		};
 	$("#csv").onclick = downloadTransactionsCsv;
 	$("#pdf").onclick = downloadPdf;
 	if (isPrivate) {
@@ -256,11 +363,13 @@ function bindDashboard(state = {}) {
 			link.rel = "noopener";
 		}
 	}
-	for (const button of all(".edit"))
-		button.onclick = () => editCategory(button.closest("tr"));
+	$("#txn-table").onclick = event => {
+		const button = event.target.closest(".edit");
+		if (button) editCategory(button.closest("tr"));
+	};
 	sortTable(sortKey, ascending);
-	filterTable();
-	return drawCharts();
+	filterTable(editedId);
+	return observeCharts();
 }
 
 bindDashboard();

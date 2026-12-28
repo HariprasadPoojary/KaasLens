@@ -1,4 +1,69 @@
 			let rules = [];
+            let savedRules = null;
+            let checkId = 0;
+            const search = document.getElementById("rule-search");
+            const list = document.getElementById("cat-list");
+            const dirty = document.getElementById("dirty");
+            const expanded = new Set();
+
+            function setBusy(value) {
+                for (const el of document.querySelectorAll(".toolbar, .add-cat-row, #cat-list"))
+                    el.inert = value;
+            }
+            function updateDraft() {
+                const changed = savedRules !== null && JSON.stringify(rules) !== savedRules;
+                dirty.hidden = !changed;
+                document.getElementById("save-rules").disabled = !changed;
+                if (changed) {
+                    document.getElementById("status").textContent = "";
+                    checkId++;
+                    document.getElementById("matches").textContent = "Draft edited. Check matches to refresh results.";
+                    document.getElementById("matches").className = "sub";
+                }
+            }
+            function filterRules() {
+                const q = search.value.trim().toLowerCase();
+                let count = 0;
+                rules.forEach((rule, i) => {
+                    const match = [rule.category, ...rule.patterns].some(v => v.toLowerCase().includes(q));
+                    list.children[i].hidden = !match;
+                    if (match) count++;
+                });
+                document.getElementById("rule-count").textContent = `${count} of ${rules.length} rules`;
+                document.getElementById("no-rules").hidden = !rules.length || count > 0;
+                updateExpand();
+            }
+            function updateExpand() {
+                const button = document.getElementById("expand");
+                const visible = list.querySelectorAll(".cat-card:not([hidden])");
+                button.disabled = !visible.length;
+                button.textContent = [...visible].some(card => !card.querySelector(".open"))
+                    ? "Expand all" : "Collapse all";
+            }
+            function toggleMatches() {
+                const open = !!list.querySelector(".cat-card:not([hidden]) .cat-body:not(.open)");
+                rules.forEach((rule, i) => {
+                    if (!list.children[i].hidden) setOpen(i, open);
+                });
+                updateExpand();
+            }
+            search.oninput = filterRules;
+            list.addEventListener("input", updateDraft);
+            list.addEventListener("change", updateDraft);
+            window.addEventListener("beforeunload", event => {
+                if (dirty.hidden) return;
+                event.preventDefault();
+                event.returnValue = true;
+            });
+            async function reloadRules() {
+                if (!dirty.hidden && !confirm("Discard unsaved edits and reload saved rules?")) return;
+                setBusy(true);
+                try {
+                    await loadRules();
+                    document.getElementById("status").textContent = "";
+                } catch (error) { showError(error); }
+                finally { setBusy(false); }
+            }
 			let savedRetention;
 			async function loadRetention() {
 				const status = document.getElementById("retention-status");
@@ -30,20 +95,23 @@
 				const res = await fetch("/api/rules");
 				if (!res.ok) throw new Error("Could not load rules. Try Reload.");
                 rules = await res.json();
+                expanded.clear();
+                savedRules = JSON.stringify(rules);
                 render();
                 await checkRules();
                 const rule = location.hash.match(/^#rule-(\d+)$/);
                 if (rule && rules[rule[1]]) {
                     openCard(Number(rule[1]));
-                    document.querySelector(`#body-${rule[1]} input`)?.focus();
+                    requestAnimationFrame(() => document.querySelector(`#body-${rule[1]} input`)?.focus());
                 }
 			}
 
 			function render() {
-				const list = document.getElementById("cat-list");
+				updateDraft();
 				if (!rules.length) {
 					list.innerHTML =
 						'<div style="color:var(--muted);font-size:.82rem">No rules. Add a category below.</div>';
+                    filterRules();
 					return;
 				}
 				list.innerHTML = rules
@@ -64,7 +132,7 @@
           </div>
           <button aria-label="Raise priority" onclick="moveRule(${ri},-1)" ${!ri?'disabled':''}>↑</button>
           <button aria-label="Lower priority" onclick="moveRule(${ri},1)" ${ri===rules.length-1?'disabled':''}>↓</button>
-          <button class="cat-del" onclick="event.stopPropagation();delCat(${ri})" title="Delete">✕</button>
+          <button aria-label="Delete rule ${ri+1}" class="cat-del" onclick="event.stopPropagation();delCat(${ri})" title="Delete">✕</button>
         </div>
         <div class="cat-body" id="body-${ri}">
           <div class="patterns" id="pats-${ri}">
@@ -88,6 +156,8 @@
       </div>`,
 					)
 					.join("");
+                rules.forEach((rule, i) => { if (expanded.has(rule)) setOpen(i, true); });
+                filterRules();
 			}
 
 			function moveRule(i, delta) {
@@ -101,6 +171,7 @@
                 return rules.map(r => ({ ...r, patterns:r.patterns.filter(p => p.trim()) }));
             }
             async function checkRules() {
+                const id = ++checkId;
                 const target = document.getElementById("matches");
                 const description = document.getElementById("example").value;
                 const direction = document.getElementById("example-direction").value;
@@ -110,6 +181,7 @@
                         body: JSON.stringify({rules:draft(),description,direction})
                     });
                     const result = await response.json();
+                    if (id !== checkId) return;
                     if (!response.ok) throw new Error(result.error);
                     const matches = description ? (result.matches.length ?
                         "First match wins. " + result.matches.join(" then ") : "No matching rule.") : "";
@@ -124,18 +196,25 @@
                     } else if (!matches) target.textContent = "No obvious conflicts. Try an example to check overlapping patterns.";
                     target.className = result.conflicts.length ? "notice" : "notice ok";
                 } catch (error) {
+                    if (id !== checkId) return;
                     target.className = "notice";
                     target.textContent = error.message;
                 }
             }
-            function toggleCard(ri) {
-				document.getElementById(`body-${ri}`).classList.toggle("open");
-				document.getElementById(`tog-${ri}`).setAttribute("aria-expanded",document.getElementById(`body-${ri}`).classList.contains("open"));
-			}
-			function openCard(ri) {
-				document.getElementById(`body-${ri}`)?.classList.add("open");
-				document.getElementById(`tog-${ri}`)?.setAttribute("aria-expanded","true");
-			}
+            function setOpen(i, open) {
+                if (open) expanded.add(rules[i]);
+                else expanded.delete(rules[i]);
+                document.getElementById("body-"+i).classList.toggle("open", open);
+                document.getElementById("tog-"+i).setAttribute("aria-expanded", open);
+            }
+            function toggleCard(i) {
+                setOpen(i, !expanded.has(rules[i]));
+                updateExpand();
+            }
+            function openCard(i) {
+                setOpen(i, true);
+                updateExpand();
+            }
 			function addPat(ri) {
 				rules[ri].patterns.push("");
 				render();
@@ -152,6 +231,7 @@
 			}
 			function delCat(ri) {
 				if (!confirm(`Delete "${rules[ri].category}"?`)) return;
+				expanded.delete(rules[ri]);
 				rules.splice(ri, 1);
 				render();
 			}
@@ -162,12 +242,15 @@
 					input.focus();
 					return;
 				}
+				search.value = "";
 				rules.push({ category: name, patterns: [], txn_type: "both" });
 				input.value = "";
 				render();
-				setTimeout(() => openCard(rules.length - 1), 50);
+				openCard(rules.length - 1);
+                document.querySelector("#body-" + (rules.length - 1) + " .add-pat").focus();
 			}
 			async function saveRules() {
+				setBusy(true);
 				const cleaned = draft();
 				const s = document.getElementById("status");
 				try {
@@ -183,27 +266,47 @@
 					const data = await res.json();
 					s.className = "ok";
 					s.textContent = `Saved ${data.count} rules`;
-					rules = cleaned;
+					const open = rules.map(rule => expanded.has(rule));
+                    expanded.clear();
+                    rules = cleaned;
+                    savedRules = JSON.stringify(rules);
+                    rules.forEach((rule, i) => { if (open[i]) expanded.add(rule); });
 					render();
 					await checkRules();
 				} catch (err) {
 					s.className = "err";
 					s.textContent = "⚠ " + err.message;
-				}
+				} finally { setBusy(false); }
 			}
-			async function resetRules() {
+			async function resetRules(button) {
 				if (
 					!confirm(
 						"Reset to defaults? This discards all custom rules.",
 					)
 				)
 					return;
-				await fetch("/api/rules/reset", { method: "POST" });
-				await loadRules();
 				const s = document.getElementById("status");
-				s.className = "ok";
-				s.textContent = "↺ Reset to defaults";
-				await checkRules();
+				setBusy(true);
+				button.disabled = true;
+				s.className = "";
+				s.textContent = "Resetting rules…";
+				let reset = false;
+				try {
+					const response = await fetch("/api/rules/reset", { method: "POST" });
+					if (!response.ok) throw new Error();
+					reset = true;
+					await loadRules();
+					s.className = "ok";
+					s.textContent = "Reset to defaults";
+				} catch {
+					s.className = "err";
+					s.textContent = reset
+						? "Rules reset, but defaults could not be loaded. Reload before editing."
+						: "Could not confirm the reset. Your draft is still here.";
+				} finally {
+					button.disabled = false;
+                    setBusy(false);
+				}
 			}
 			function esc(s) {
 				return String(s)
@@ -213,5 +316,5 @@
 					.replace(/"/g, "&quot;");
 			}
             function showError(e) { document.getElementById("status").textContent = e.message; }
-            loadRules().catch(showError);
+            reloadRules();
 		

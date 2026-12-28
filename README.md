@@ -2,7 +2,7 @@
 
 KaasLens turns bank statements into an interactive financial dashboard on your own computer. Transaction categorization is deterministic and rule based; financial data is not sent to an external analysis service.
 
-![KaasLens statement import screen](docs/kaaslens-import.jpg)
+![Import screen and recent reports with two synthetic statements](docs/kaaslens-import.jpg)
 
 ## Get started
 
@@ -14,6 +14,8 @@ uv run python -m app
 
 `uv` prepares the project environment on the first run. To install the exact locked versions explicitly, run `uv sync --locked`. The first installation may need an internet connection to download dependencies. Open [http://127.0.0.1:8000](http://127.0.0.1:8000), and press Ctrl+C in the terminal to stop the server. The server listens only on this computer. It has no user authentication, so do not expose it to a network.
 
+For development, see [Run with automatic reload](#run-with-automatic-reload).
+
 ## Analyze statements
 
 1. Choose **Standard** to save a report locally, or **Private** for a temporary, memory-only analysis.
@@ -21,7 +23,13 @@ uv run python -m app
 3. Preview the import, review mappings and warnings, correct or skip flagged rows, and resolve possible overlaps. Optionally assign registered accounts and review transfers.
 4. Confirm to open the dashboard. Explore financial and cash flow summaries, charts and transactions; correct categories or financial treatment as needed.
 
-The dashboard exports filtered transactions to CSV, the complete report as offline HTML, and the complete report to PDF through your browser's print dialog. Editing requires the running application. Accounts and categorization rules can be managed from the navigation bar.
+The transaction table shows 50 rows per page. Search, filters and sorting apply across all pages. On small screens, open **Filters** for date, category, direction and treatment. The dashboard exports all matching transactions to CSV, the complete report as offline HTML, and the complete report to PDF through your browser's print dialog. Editing requires the running application. Accounts and categorization rules can be managed from the navigation bar.
+
+### Find and review reports
+
+- Open **Recent reports** to compare income, net expenses and net savings for saved Standard reports. The ten most recent appear first. Search by filename, displayed date or session ID to include older reports, or choose **Show all reports**. Private reports never appear here.
+- Open **Review uncategorized** on a dashboard to assign categories. Search descriptions and move between pages of 50 transactions. **Save categories** applies all pending changes, including those hidden by your search. Save before leaving the page.
+- Charts load as you scroll. Downloaded HTML includes the chart library and all transactions, so search, chart selections and CSV export work offline. Use **Download PDF** to prepare every chart and transaction for printing. Download a fresh HTML copy to get improvements in new versions.
 
 ## Import and calculations
 
@@ -33,6 +41,8 @@ The dashboard exports filtered transactions to CSV, the complete report as offli
 - Cash flow follows transaction signs and includes transfers. Financial summaries exclude confirmed internal transfers. Net expenses equal gross purchases less refunds in the refund receipt period; savings equal income less net expenses. Amounts are rounded to paise, and dates default to day-first when ambiguous. Check source balances and warnings before relying on totals.
 
 ## Rules and privacy
+
+Search **Settings → Category rules** by category or pattern. **Expand all** opens the matching rules. Search preserves the full priority order. Use the arrows to change priority, then check an example payment and select **Save changes**. The unsaved indicator stays visible while your draft differs from the saved rules. **Reload** offers to discard pending edits.
 
 Rules are evaluated in order; the first match wins. In Settings, use plain text for a case-insensitive literal, `case:` for a case-sensitive literal, `re:` for a case-insensitive regular expression, or `re:case:` for a case-sensitive regular expression. Rules can apply to credits, debits or both. Standard-mode merchant corrections can be remembered for future imports; private corrections are temporary.
 
@@ -53,6 +63,24 @@ For implementation decisions, testing history, known limitations and planned wor
 
 ## Development
 
+### Run with automatic reload
+
+Automatic reload is off by default. To restart the server whenever a Python file changes, run this command from the project root in a terminal.
+
+```sh
+uv run python -m app --reload
+```
+
+To use a different port, add `--port`. This example serves KaasLens at [http://127.0.0.1:8765](http://127.0.0.1:8765).
+
+```sh
+uv run python -m app --reload --port 8765
+```
+
+Refresh the browser manually after the server restarts. Each restart clears unfinished import previews and private reports.
+
+### Setup and checks
+
 ```powershell
 uv sync --locked
 uv run pre-commit install
@@ -62,7 +90,7 @@ uv run mypy
 uv lock --check --offline
 ```
 
-For development with automatic reload, run `uv run uvicorn app.fast_api:app --reload --host 127.0.0.1 --port 8000` from the repository root. The synthetic CSV example is at `tests/fixtures/axis_reversed_columns.csv`; upload it through the browser or run `uv run python main.py` to inspect categorization. `uv run python test_pipeline.py` generates `reports/synthetic-example.html`.
+The synthetic CSV example is at `tests/fixtures/axis_reversed_columns.csv`; upload it through the browser or run `uv run python main.py` to inspect categorization. `uv run python test_pipeline.py` generates `reports/synthetic-example.html`.
 
 The Python modules are grouped into `app/statements/` (statement readers and import review), `app/categorization/` (rules and merchant matching), `app/analysis/` (financial summaries, accounts and treatments), and `app/web/` (page assets and report rendering). The server entry point is `app/fast_api.py`. See [AGENTS.md](AGENTS.md) for module responsibilities.
 

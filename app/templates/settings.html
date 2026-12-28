@@ -33,16 +33,23 @@ __NAV__
         </div>
         <div id="matches" role="status"></div>
 		<div class="toolbar">
-			<button class="primary" onclick="saveRules()">
+            <div class="rule-search">
+                <input type="search" id="rule-search" aria-label="Find rules" placeholder="Search categories or patterns">
+                <span id="rule-count" role="status"></span>
+                <button id="expand" onclick="toggleMatches()">Expand all</button>
+            </div>
+            <span id="dirty" role="status" hidden>Unsaved changes</span>
+			<button id="save-rules" class="primary" disabled onclick="saveRules()">
 				Save changes
 			</button>
-			<button class="btn" onclick="loadRules().catch(showError)">Reload</button>
-			<button class="btn btn-danger" onclick="resetRules()">
+			<button class="btn" onclick="reloadRules()">Reload</button>
+			<button class="btn btn-danger" onclick="resetRules(this)">
 				Reset to defaults
 			</button>
 			<span id="status" role="status"></span>
 		</div>
-		<div class="syntax-legend">
+		<div id="no-rules" class="notice" hidden>No matches. Try a different category or pattern.</div>
+        <div class="syntax-legend">
 			<span class="legend-title">Patterns</span>
 			<span class="legend-item"
 				><code>zomato</code> substring, case-insensitive</span
@@ -65,7 +72,7 @@ __NAV__
 		</div>
 		<div class="add-cat-row">
 			<input
-				class="new-cat-input"
+				class="new-cat-input" aria-label="New category name"
 				id="new-cat-name"
 				placeholder="New category name..."
 				onkeydown="if (event.key === 'Enter') addCategory();"
