@@ -1,0 +1,33 @@
+<!doctype html>
+<html lang="en">
+	<head>
+		<meta charset="UTF-8" />
+		<meta name="viewport" content="width=device-width, initial-scale=1.0" />
+		<title>KaasLens — Reports</title>
+		<style>
+__STYLES__
+__PAGE_STYLES__
+</style>
+<link rel="icon" type="image/svg+xml" href="__FAVICON__">
+</head>
+<body>
+__NAV__
+<main>
+    <h1>Reports</h1>
+    <section id="recent" class="panel" aria-labelledby="recent-reports-title">
+        <div class="line history-heading">
+            <div class="line">
+                <h2 id="recent-reports-title">Saved reports</h2>
+                __TOTALS_TOGGLE__
+            </div>
+            <input type="search" id="history-search" aria-label="Search saved reports" placeholder="Search by file, date or ID">
+        </div>
+        <div class="sub" role="status" id="history-status"></div>
+        <div id="recent-sessions">__RECENT_SESSIONS__</div>
+    </section>
+</main>
+<script>
+__PAGE_SCRIPT__
+</script>
+	</body>
+</html>

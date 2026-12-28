@@ -1,9 +1,6 @@
 # KaasLens implementation roadmap
 
-**Next priority — [Phase 8. Resumable imports and reports](#phase-8-resumable-imports-and-reports).**
-Return to a statement review after visiting another page and find saved dashboards under Reports.
-
-[Phase 9. Spending comparisons](#phase-9-spending-comparisons) follows Phase 8.
+**Next priority — [Phase 9. Spending comparisons](#phase-9-spending-comparisons).**
 Users will upload all relevant statements together, compare two calendar months and inspect the transactions behind each change.
 
 [Phase 10. Merchant grouping](#phase-10-merchant-grouping) follows Phase 9. Users will see one spending total per merchant while retaining original bank descriptions.
@@ -16,7 +13,7 @@ Users will upload all relevant statements together, compare two calendar months 
 
 [Phase 14. Open-source readiness and public launch](#phase-14-open-source-readiness-and-public-launch) prepares the public GitHub repository and the first desktop downloads for Windows, macOS and Linux.
 
-Phases 1A–7 are complete. Their verification records remain below.
+Phases 1A–8 are complete. [Phase 8](#phase-8-resumable-imports-and-reports) added resumable statement reviews and a dedicated Reports page. Verification records appear below.
 The [completed baseline](#completed-baseline) records the previous roadmap through item 3.3.
 The [later backlog](#later-backlog) keeps additional ideas separate from this release.
 Architectural decisions and their rationale are recorded in [docs/adr.md](docs/adr.md).
@@ -336,12 +333,21 @@ Use isolated upload, session, report and settings directories for tests. Cover s
 
 ## Phase 8. Resumable imports and reports
 
-Follow [ADR-028](docs/adr.md#adr-028--resumable-imports-and-reports). Keep a single active review per tab. Persistent drafts across restarts are out of scope.
+**Completed in version 1.6.0.** Follow [ADR-028](docs/adr.md#adr-028--resumable-imports-and-reports). Keep a single active review per tab. Persistent drafts across restarts are out of scope.
 
-- [ ] **P8.1 Resume statement reviews.** Restore the current revision after navigation, Back and refresh. Show progress in Import, refresh available accounts and distinguish expiration from a retryable error. Keep Standard and Private previews in memory for 15 idle minutes.
-- [ ] **P8.2 Protect work in progress.** Protect unapplied fields, restore scroll position and expanded sections, confirm discard and clear the preview on successful confirmation. Preserve work on failed requests.
-- [ ] **P8.3 Give Reports a permanent home.** Link Reports to a searchable saved-report library at /report. Highlight Reports on dashboards and related review pages. Keep the latest three on Import with a View all reports link. Preserve masking, deletion, Private exclusions and offline downloads.
-- [ ] **P8.4 Verify and document Phase 8.** Exercise navigation, account creation, corrections, refresh, discard, expiry, confirmation, search, deletion, exports and privacy with synthetic statements. Record automated checks and browser results here.
+- [x] **P8.1 Resume statement reviews.** Restore the current revision after navigation, Back and refresh. Show progress in Import, refresh available accounts and distinguish expiration from a retryable error. Keep Standard and Private previews in memory for 15 idle minutes.
+- [x] **P8.2 Protect work in progress.** Protect unapplied fields, restore scroll position and expanded sections, confirm discard and clear the preview on successful confirmation. Preserve work on failed requests.
+- [x] **P8.3 Give Reports a permanent home.** Link Reports to a searchable saved-report library at /report. Highlight Reports on dashboards and related review pages. Keep the latest three on Import with a View all reports link. Preserve masking, deletion, Private exclusions and offline downloads.
+- [x] **P8.4 Verify and document Phase 8.** Exercise navigation, account creation, corrections, refresh, discard, expiry, confirmation, search, deletion, exports and privacy with synthetic statements. Record automated checks and browser results here.
+
+### Phase 8 verification record
+
+- **P8.1** In Edge with isolated synthetic data, left Import for Accounts, registered an account and resumed the same preview. Checked Settings, Reports, Back and refresh. A simulated 503 offered a retry and a cleared preview returned to file selection. Automated tests cover 15-minute expiry, removed accounts and both modes.
+- **P8.2** Returning through the original menu lost the scroll position because reaching it required scrolling to the top. Kept navigation visible during review and verified exact vertical position and open sections after navigation and refresh. Restored a partially typed correction and simultaneous mapping and date edits. Tested an interrupted save, retry, undo, discard cancellation, discard, stale revisions and confirmation. A request with pending edits returned 422. Confirmation cleared the preview.
+- **P8.3** Created twelve Standard reports. Verified three on Import, ten initially on Reports, older search matches, no matches, full history, deletion, masking and Private exclusion. Checked Reports selection on the dashboard and both review pages. Downloaded standalone HTML omitted the application menu and tab state. Checked the menu and review controls at 390 px.
+- **P8.3 (1.6.1)** Aligned the red Delete button beside the filename on mobile. Tested long filenames and button placement in Edge at 320, 390, 453, 620, 621 and 1200 px. Verified cancellation and keyboard confirmation with synthetic reports. All 347 tests passed.
+- **P8.3 (1.6.2)** Softened the default Delete button color. Verified the pale red background, darker hover, solid red press and return to the default state in Edge at 453 and 1200 px. The button stayed 44 px tall on mobile and 40 px on desktop.
+- **P8.4** All 347 pytest cases passed using a fresh temporary directory. Ruff, mypy, JavaScript syntax, offline lockfile validation and Git whitespace checks passed. No unexpected application console errors. Refreshed the README workflow and screenshots using synthetic statements. Verified the phase links and task references in the roadmap and ADRs.
 
 ## Phase 9. Spending comparisons
 

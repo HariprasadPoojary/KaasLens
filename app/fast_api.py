@@ -225,7 +225,7 @@ class RequestSizeLimitMiddleware:
             await self.app(scope, receive, send)
             return
 
-        max_bytes = const.MAX_REQUEST_SIZE_BYTES
+        max_bytes = 128 * 1024 if scope["path"].endswith("/drafts") else const.MAX_REQUEST_SIZE_BYTES
         headers = {key.lower(): value for key, value in scope.get("headers", [])}
         content_length = headers.get(b"content-length")
         if content_length:
@@ -385,7 +385,7 @@ def _save_session(session_id: str, data: dict, result: AnalysisResult | None = N
         pickle.dump(data, f)
 
 
-def _recent_sessions_html(limit: int | None = 10) -> str:
+def _recent_sessions_html(limit: int | None = 10, *, compact: bool = False) -> str:
     """Render links for reports whose session data is still available."""
     cleanup_expired_artifacts()
     cutoff = time.time() - retention_days() * 86400
@@ -410,6 +410,8 @@ def _recent_sessions_html(limit: int | None = 10) -> str:
 
     items: list[str] = []
     for modified, session_id in reports:
+        if compact and limit is not None and len(items) >= limit:
+            break
         updated = datetime.fromtimestamp(modified).strftime("%b %d, %Y · %I:%M %p")
         try:
             session = _read_saved_session(session_id, cutoff)
@@ -442,17 +444,18 @@ def _recent_sessions_html(limit: int | None = 10) -> str:
             source_files = []
         filenames = [escape(name) for name in source_files if isinstance(name, str)]
         label = ", ".join(filenames) if filenames else "Filename unavailable"
+        delete_button = "" if compact else (
+            f'<button class="session-delete" type="button" '
+            f'aria-label="Delete report {escape(session_id)}" '
+            f"onclick=\"deleteSession('{escape(session_id)}')\">Delete</button>"
+        )
         items.append(
             f'<div class="session-entry" data-session-id="{escape(session_id)}">'
             f'<a class="session-item" href="/report/{escape(session_id)}">'
             f'<span class="session-info"><strong>{label}</strong>'
             f"<small>{period} · {count:,} transactions</small>"
             f"<small>Session {escape(session_id)} · <time>{escape(updated)}</time></small></span>"
-            f'<span class="history-metrics">{metrics}</span></a>'
-            f'<button class="session-delete" type="button" '
-            f'aria-label="Delete report {escape(session_id)}" '
-            f"onclick=\"deleteSession('{escape(session_id)}')\">Delete</button>"
-            "</div>"
+            f'<span class="history-metrics">{metrics}</span></a>{delete_button}</div>'
         )
     return "".join(items) or (
         '<p class="recent-empty">' "No saved reports yet" "</p>"
@@ -593,8 +596,26 @@ async def current_preview(identifier: str):
             status_code=410,
             content={"error": "This preview has expired. Upload the statements again."},
         )
+    preview.refresh_accounts(load_accounts(DATA_DIR))
     data, _ = preview.snapshot()
     return JSONResponse(content=data, headers={"Cache-Control": "no-store"})
+
+
+@app.post("/preview/{identifier}/drafts")
+async def save_preview_drafts(identifier: str, request: Request):
+    """Update temporary fields without rebuilding the transaction dataframe."""
+    try:
+        body = await request.json()
+        if not isinstance(body, dict):
+            raise ValueError("Invalid pending edits.")
+        preview, error = _review_error(identifier, body.get("revision"))
+        if error is not None:
+            return error
+        assert preview is not None
+        preview.save_drafts(body.get("drafts"))
+        return {"revision": preview.revision}
+    except ValueError:
+        return JSONResponse(status_code=400, content={"error": "Could not save pending edits."})
 
 
 @app.post("/preview/{identifier}")
@@ -655,6 +676,7 @@ async def replace_preview_file(identifier: str, index: int, request: Request):
         if replacement.error and replacement.locked_content is None:
             return JSONResponse(status_code=422, content={"error": replacement.error})
         preview.check_size(replacement, index)
+        preview.forget_file_drafts(index)
         preview.files[index] = replacement
         preview.decisions.clear()
         preview.transfer_decisions.clear()
@@ -721,6 +743,11 @@ def _confirm_review(identifier: str, revision: object):
         return error
     assert preview is not None
     data, df = preview.snapshot()
+    if data["drafts"]:
+        return JSONResponse(
+            status_code=422,
+            content={"error": "Apply or undo pending edits before confirming this preview."},
+        )
     if not data["can_confirm"]:
         return JSONResponse(
             status_code=422,
@@ -1101,7 +1128,7 @@ async def review_page(session_id: str):
         )
 
     return HTMLResponse(
-        page("review.html")
+        page("review.html", "/report")
         .replace("__RULE_ACTIONS__", asset("js/rule_actions.js"))
         .replace("__SESSION_ID__", json.dumps(session_id))
         .replace("__REVIEW_MODE__", "private" if private else "standard")
@@ -1268,7 +1295,7 @@ async def treatment_page(session_id: str):
         return HTMLResponse("Session not found.", status_code=404)
     frame = ensure_treatments(data["df"])
     template = Environment(autoescape=select_autoescape(["html"])).from_string(
-        page("treatment.html")
+        page("treatment.html", "/report")
     )
     rows = [
         {
@@ -1483,6 +1510,11 @@ def reset_rules_api():
 # ── Upload UI ─────────────────────────────────────────────────────────────────
 
 
+@app.get("/report", response_class=HTMLResponse)
+def reports_page():
+    return page("reports.html", "/report").replace("__RECENT_SESSIONS__", _recent_sessions_html())
+
+
 @app.get("/api/history", response_class=HTMLResponse)
 def saved_history():
     return _recent_sessions_html(limit=None)
@@ -1494,7 +1526,7 @@ def index():
     template = page("index.html", "/")
     mib = 1024 * 1024
     return (
-        template.replace("__RECENT_SESSIONS__", _recent_sessions_html())
+        template.replace("__RECENT_SESSIONS__", _recent_sessions_html(limit=3, compact=True))
         .replace("__MAX_UPLOAD_FILES__", str(const.MAX_UPLOAD_FILES))
         .replace("__MAX_FILE_SIZE__", f"{const.MAX_FILE_SIZE_BYTES / mib:g} MiB")
         .replace("__MAX_REQUEST_SIZE__", f"{const.MAX_REQUEST_SIZE_BYTES / mib:g} MiB")

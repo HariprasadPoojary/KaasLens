@@ -13,7 +13,7 @@ from plotly.offline import get_plotlyjs
 from app.analysis.analyzer import AnalysisResult
 from app.web.app_shell import asset, favicon, navigation, totals_toggle
 
-REPORT_VERSION = "22"
+REPORT_VERSION = "23"
 COLORS = ["#007c71", "#4268c1", "#d67634", "#8654a2", "#b94863", "#529bb7", "#b79631", "#647483"]
 INCOME, EXPENSE, SAVINGS = "#008570", "#d76237", "#284e9b"
 
@@ -126,7 +126,7 @@ def render_report(
         styles=asset("css/base.css") + asset("css/report.css"), script=asset("js/report.js"),
         editor=asset("js/rule_actions.js") + asset("js/editor.js") if session_id else "",
         totals_toggle=totals_toggle("report"),
-        navigation=navigation(), favicon=favicon(), table_transactions=rows,
+        navigation=navigation("/report"), favicon=favicon(), table_transactions=rows,
         table_categories=sorted(rows["category"].dropna().unique()),
         charts=_charts(result, slices), slices=slices, colors=COLORS,
         review_url=f"/review/{session_id}" if session_id and uncategorized else None,

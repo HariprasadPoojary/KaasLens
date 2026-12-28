@@ -13,6 +13,10 @@ __PAGE_STYLES__
 <body>
 __NAV__
 <main>
+    <div id="resume-panel" class="panel" hidden>
+        <p role="status" id="resume-status"></p>
+        <button type="button" id="resume-retry" onclick="resumePreview()">Retry</button>
+    </div>
     <div id="selection-panel">
         <div class="line import-heading">
             <h1>Import statements</h1>
@@ -54,7 +58,7 @@ __NAV__
                     <legend>Report storage</legend>
                     <label class="choice">
                         <input type="radio" name="mode" value="standard" checked>
-                        <span><strong>Standard</strong><small>Save on this device in Recent reports</small></span>
+                        <span><strong>Standard</strong><small>Save on this device in Reports</small></span>
                     </label>
                     <label class="choice">
                         <input type="radio" name="mode" value="private">
@@ -64,7 +68,7 @@ __NAV__
                 <details class="sub privacy">
                     <summary>Privacy details</summary>
                     <p>Standard can remember merchant corrections. Private keeps the report in memory until you end it, close the app or leave it idle for 15 minutes. It saves no new rules.</p>
-                    <p>Unfinished reviews are temporary. Downloads stay where you save them.</p>
+                    <p>Unfinished reviews expire after 15 minutes of inactivity or when the app stops. Downloads stay where you save them.</p>
                 </details>
                 <details class="date-options">
                     <summary>Date range <span id="date-label">All dates</span></summary>
@@ -80,7 +84,10 @@ __NAV__
     <section id="preview-panel" class="preview-card" hidden aria-live="polite" tabindex="-1">
         <div id="preview-content"></div>
         <div class="preview-actions">
-            <button type="button" onclick="backToFiles()">Back to files</button>
+            <span class="sub" role="status" id="draft-status"></span>
+            <button type="button" id="retry-save" onclick="flushDrafts()" hidden>Retry save</button>
+            <button type="button" id="reset-drafts" onclick="resetDrafts()" hidden>Undo pending edits</button>
+            <button type="button" onclick="discardPreview()">Discard preview</button>
             <button id="refresh-preview" type="button" onclick="reloadPreview()" hidden>Reload preview</button>
             <button class="primary" id="confirm-btn" type="button" onclick="submitFiles()">Confirm and open report</button>
         </div>
@@ -93,13 +100,13 @@ __NAV__
                 <h2 id="recent-reports-title">Recent reports</h2>
                 __TOTALS_TOGGLE__
             </div>
-            <input type="search" id="history-search" aria-label="Search saved reports" placeholder="Search by file, date or ID">
+            <a href="/report">View all reports →</a>
         </div>
-        <div class="sub" role="status" id="history-status"></div>
         <div id="recent-sessions">__RECENT_SESSIONS__</div>
     </section>
 </main>
 <script>
+__RESUME_SCRIPT__
 __PAGE_SCRIPT__
 </script>
 	</body>

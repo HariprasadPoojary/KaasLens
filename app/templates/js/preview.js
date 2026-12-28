@@ -1,91 +1,3 @@
-			function updateSectionNavigation() {
-                const recent = location.hash === "#recent";
-                const links = document.querySelector(".destinations");
-                links.querySelector("[aria-current]")?.removeAttribute("aria-current");
-                links.querySelector(recent ? 'a[href="/#recent"]' : 'a[href="#top"]')
-                    .setAttribute("aria-current", "location");
-            }
-            window.addEventListener("hashchange", updateSectionNavigation);
-            updateSectionNavigation();
-
-            const historySearch = document.getElementById("history-search");
-            const historyStatus = document.getElementById("history-status");
-            const historyList = document.getElementById("recent-sessions");
-            let loadingHistory = false;
-            function filterHistory() {
-                const query = historySearch.value.trim().toLowerCase();
-                let count = 0;
-                for (const item of historyList.querySelectorAll(".session-entry")) {
-                    item.hidden = !item.querySelector(".session-info").textContent.toLowerCase().includes(query);
-                    if (!item.hidden) count++;
-                }
-                historyStatus.textContent = query
-                    ? (count ? `${count} matching report${count === 1 ? "" : "s"}` : "No matching reports. Try a different filename or date.")
-                    : "";
-            }
-            async function loadHistory() {
-                const button = document.getElementById("more-reports");
-                if (!button) return filterHistory();
-                if (loadingHistory) return;
-                loadingHistory = true;
-                historyList.inert = true;
-                button.disabled = true;
-                historyStatus.textContent = "Loading saved reports…";
-                try {
-                    const response = await fetch("/api/history");
-                    if (!response.ok) throw new Error();
-                    const fresh = document.createElement("template");
-                    fresh.innerHTML = await response.text();
-                    historyList.replaceChildren(fresh.content);
-                    filterHistory();
-                } catch {
-                    historyStatus.textContent = "Could not load older reports. Select Show all reports to retry.";
-                    button.disabled = false;
-                } finally {
-                    historyList.inert = false;
-                    loadingHistory = false;
-                }
-            }
-            historySearch.oninput = loadHistory;
-
-            async function deleteSession(sessionId) {
-				if (
-					!window.confirm(
-						"Delete this report and its saved session? This cannot be undone.",
-					)
-				)
-					return;
-				let response;
-				try {
-					response = await fetch(
-						`/api/sessions/${encodeURIComponent(sessionId)}`,
-						{ method: "DELETE" },
-					);
-				} catch {
-					window.alert("Could not reach the app to delete the session.");
-					return;
-				}
-				if (!response.ok) {
-					const error = await response.json();
-					window.alert(error.error || "Could not delete the session.");
-					return;
-				}
-				document
-					.querySelector(`[data-session-id="${sessionId}"]`)
-					?.remove();
-				if (document.getElementById("more-reports") && !historyList.querySelector(".session-entry")) {
-                    await loadHistory();
-                    return;
-                }
-                filterHistory();
-                if (!document.querySelector(".session-entry")) {
-                    historySearch.value = "";
-                    historyStatus.textContent = "";
-					document.getElementById("recent-sessions").innerHTML =
-						'<p class="recent-empty">No saved reports yet</p>';
-				}
-			}
-
 			let selectedFiles = [];
 			let activePreview = null;
 			let reviewBusy = false;
@@ -208,21 +120,9 @@
                 box.style.display = message ? "block" : "none";
                 if (message) box.scrollIntoView({block:'nearest'});
             }
-            async function backToFiles() {
-                if (reviewBusy) return;
-                if (activePreview) {
-                    try { await fetch(`/preview/${activePreview.preview_id}`, {method: "DELETE"}); }
-                    catch { reportError("Could not cancel the preview. Try again."); return; }
-                    activePreview = null;
-                }
-                document.getElementById("preview-panel").hidden = true;
-                document.getElementById("selection-panel").hidden = false;
-                document.getElementById("file-input").focus({preventScroll: true});
-                window.scrollTo(0, 0);
-                reportError("");
-            }
             function renderMapping(parent, file, table, detected) {
                 const group = node("details", undefined, "review-item");
+                group.dataset.section = group.dataset.draft = "mapping:" + file.index + ":" + table.table;
                 group.open = table.mapping_required;
                 group.append(node("summary", table.mapping_required ? "Confirm column mapping" : "Column mapping"));
                 if (detected) group.append(detected);
@@ -267,6 +167,7 @@
             }
             function renderFlagged(parent, file, table, row) {
                 const item = node("div", undefined, "review-item");
+                item.dataset.draft = ["row", file.index, table.table, row.row].join(":");
                 const position = `File ${file.index + 1} · ${file.name}${table.name ? ` / ${table.name}` : ""} · ${row.location || `row ${row.row}${row.end_row !== row.row ? `–${row.end_row}` : ""}`}`;
                 item.append(node("strong", position), node("p", row.skipped ? "Skipped" : row.corrected ? "Corrected" : row.issues.join(", "), "preview-warning"));
                 if (row.raw.length) item.append(node("p", row.raw.join(" | "), "preview-file"));
@@ -281,7 +182,7 @@
                 if (row.corrected || row.skipped) item.append(control("Restore original", () => updateReview({...base, action: "restore"})));
                 parent.append(item);
             }
-            function renderPreview(data) {
+            function renderPreview(data, state = activePreview && viewState()) {
                 activePreview = data;
                 document.getElementById("confirm-btn").disabled = !data.can_confirm;
                 document.getElementById("refresh-preview").hidden = true;
@@ -301,6 +202,7 @@
                 else if (!data.can_confirm) content.append(node("p", "No transactions are included. Change the date filter, sheet selection or files.", "preview-summary"));
                 const counts = data.counts;
                 const breakdown = node("details", undefined, "summary-counts");
+                breakdown.dataset.section = "counts";
                 breakdown.append(node("summary", `${counts.final} included from ${counts.candidates} rows · Details`), node("p", `Imported: ${counts.imported} · Corrected: ${counts.corrected} · Skipped: ${counts.skipped} · Unresolved: ${counts.unresolved}`), node("p", `Valid: ${counts.imported + counts.corrected} · Duplicate rows excluded: ${counts.duplicates} · Outside date filter: ${counts.filtered} · Included: ${counts.final}`));
                 content.append(breakdown);
                 const dates = node("div", undefined, "review-grid");
@@ -308,6 +210,7 @@
                 const to = inputField(dates, "To date", "date", data.date_to);
                 dates.append(control("Apply date filter", () => updateReview({action: "dates", date_from: from.value, date_to: to.value})));
                 const dateOptions = node("details", undefined, "preview-dates");
+                dateOptions.dataset.section = dateOptions.dataset.draft = "dates";
                 dateOptions.append(node("summary", "Date range · " + dateSummary(data.date_from, data.date_to)), dates);
                 dateOptions.open = !data.can_confirm && !data.review_required;
                 content.append(dateOptions);
@@ -372,6 +275,7 @@
                             const check = table.reconciliation;
                             if (check?.status && check.status !== "unavailable") {
                                 const balance = node("details", undefined, "review-item");
+                                balance.dataset.section = "balance:" + file.index + ":" + table.table;
                                 balance.open = check.status !== "reconciled";
                                 balance.append(node("summary", `Full statement balance · ${check.status}`),
                                     node("p", `${check.matching_transitions} of ${check.checked_transitions} balance changes matched`),
@@ -388,6 +292,7 @@
                 }
                 for (const group of data.transfers) {
                     const block = node("div", undefined, "review-item");
+                    block.dataset.draft = "transfer:" + group.id;
                     block.append(node("h3", group.certain ? "Matched internal transfer" : "Possible internal transfer"),
                         node("p", group.decision === null ? "Select transfers between your accounts. Leave other payments unchecked." : "Saved. Uncheck a payment to undo its transfer status."));
                     const choices = [];
@@ -404,6 +309,7 @@
                 }
                 for (const group of data.overlaps) {
                     const block = node("div", undefined, "review-item");
+                    block.dataset.draft = "overlap:" + group.id;
                     block.append(node("h3", group.decision === null ? "Possible overlapping transactions" : "Overlap decision saved"), node("p", "Select copies to exclude. Leave unchecked to keep all payments.", "preview-file"));
                     const choices = [];
                     for (const row of group.rows) {
@@ -417,12 +323,14 @@
                 }
                 if (data.duplicate_rows.length) {
                     const block = node("details", undefined, "review-item");
+                    block.dataset.section = "excluded";
                     block.append(node("summary", `Excluded copies (${data.duplicate_rows.length})`));
                     for (const row of data.duplicate_rows) block.append(node("p", `File ${row.file_index + 1} · ${row.source_file}${row.sheet ? ` / ${row.sheet}` : ""} · ${row.location || `row ${row.row}`} · ${row.description} · ${money(row.amount)}`, "preview-file"));
                     content.append(block);
                 }
                 if (data.warnings.length) {
                     const block = node("details", undefined, "review-item");
+                    block.dataset.section = "warnings";
                     block.append(node("summary", `Import warnings (${data.warnings.length})`));
                     for (const warning of data.warnings) block.append(node("p", warning, "preview-warning"));
                     content.append(block);
@@ -438,33 +346,40 @@
                     for (const value of [readableDate(row.date), row.description, money(row.amount), row.type, `File ${row.file_index + 1} · ${row.source_file}${row.sheet ? ` / ${row.sheet}` : ""} · ${row.location || `row ${row.row}`}`]) tr.insertCell().textContent = value;
                 }
                 wrap.append(table); content.append(wrap);
+                finishRender(data, state);
             }
-            async function reviewRequest(url, options) {
+            async function reviewRequest(url, options, action) {
                 if (reviewBusy) return;
                 reviewBusy = true;
                 const panel = document.getElementById("preview-panel");
                 panel.inert = true;
                 reportError("");
                 try {
+                    if (options.method === "POST") {
+                        if (!await flushDrafts()) return;
+                        if (action) options.body = JSON.stringify({...action, revision: activePreview.revision});
+                        else options.body.set("revision", activePreview.revision);
+                    }
                     const response = await fetch(url, options);
                     const data = await response.json();
-                    if (!response.ok) {
-                        if (response.status === 409) document.getElementById("refresh-preview").hidden = false;
-                        if (response.status === 410) document.getElementById("confirm-btn").disabled = true;
-                        throw new Error(data.error);
-                    }
+                    if (!response.ok) previewError(response, data);
                     renderPreview(data);
                 } catch (error) { reportError(error.message); }
                 finally { reviewBusy = false; panel.inert = false; }
             }
             function updateReview(action) {
-                return reviewRequest(`/preview/${activePreview.preview_id}`, {method: "POST", headers: {"Content-Type": "application/json"}, body: JSON.stringify({...action, revision: activePreview.revision})});
+                return reviewRequest(`/preview/${activePreview.preview_id}`, {method: "POST", headers: {"Content-Type": "application/json"}}, action);
             }
             function replaceFile(index, file) {
-                const form = new FormData(); form.append("file", file); form.append("revision", activePreview.revision);
+                const form = new FormData(); form.append("file", file);
                 return reviewRequest(`/preview/${activePreview.preview_id}/files/${index}`, {method: "POST", body: form});
             }
-            function reloadPreview() { return reviewRequest(`/preview/${activePreview.preview_id}`, {method: "GET"}); }
+            function reloadPreview() {
+                if (saving) return;
+                if (dirty && !confirm("Reload the latest preview and discard unsaved changes?")) return;
+                clearTimeout(debounce);
+                return reviewRequest(`/preview/${activePreview.preview_id}`, {method: "GET"});
+            }
             async function previewFiles() {
                 if (!selectedFiles.length || reviewBusy) return;
                 if (dateFrom.value && dateTo.value && dateFrom.value > dateTo.value) {
@@ -485,32 +400,29 @@
                     const data = await response.json();
                     if (!data.preview_id) throw new Error(data.error || "Could not preview statements.");
                     renderPreview(data);
-                    document.getElementById("selection-panel").hidden = true;
-                    document.getElementById("preview-panel").hidden = false;
+                    selectedFiles = [];
+                    renderFileList();
                     document.getElementById("preview-panel").focus({preventScroll:true});
                     window.scrollTo(0,0);
                 } catch (error) { reportError(error.message); }
                 finally { zone.parentElement.inert = false; btn.disabled = !selectedFiles.length; progress.style.display = "none"; reviewBusy = false; }
             }
             async function submitFiles() {
-                if (!activePreview?.can_confirm || reviewBusy) return;
+                if (!activePreview?.can_confirm || reviewBusy || Object.keys(drafts).length) return;
                 reviewBusy = true;
                 const panel = document.getElementById("preview-panel"); panel.inert = true;
                 const progress = document.getElementById("progress"); progress.style.display = "block";
                 reportError("");
                 try {
+                    if (!await flushDrafts()) return;
                     const form = new FormData(); form.append("preview_id", activePreview.preview_id); form.append("revision", activePreview.revision);
                     const response = await fetch("/analyze", {method: "POST", body: form});
                     const data = await response.json();
-                    if (!response.ok) {
-                        if (response.status === 409) document.getElementById("refresh-preview").hidden = false;
-                        if (response.status === 410) document.getElementById("confirm-btn").disabled = true;
-                        throw new Error(data.error);
-                    }
-                    activePreview = null;
+                    if (!response.ok) previewError(response, data);
+                    clearPreview();
                     window.location.href = data.report_url;
                 } catch (error) { reportError(error.message); }
                 finally { reviewBusy = false; panel.inert = false; progress.style.display = "none"; }
             }
 			window.addEventListener("pageshow", event => { if (event.persisted) location.reload(); });
-        
+            resumePreview();

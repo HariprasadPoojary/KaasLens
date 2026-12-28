@@ -27,10 +27,18 @@ For development, see [Run with automatic reload](#run-with-automatic-reload).
 
 The transaction table shows 50 rows per page. Search, filters and sorting apply across all pages. On small screens, open **Filters** for date, category, direction and treatment. Editing requires the running application. Accounts and categorization rules can be managed from the navigation bar.
 
+### Resume an import
+
+During preview, open **Accounts**, **Settings** or **Reports** in the same tab. Select **Import** to return to the same position and expanded sections. Newly registered accounts are available when you return. Refreshing the page also restores the review.
+
+KaasLens keeps pending corrections, date filters, column mappings and transfer or overlap selections temporarily in memory. Apply them before confirmation, or select **Undo pending edits** to keep only applied changes. Wait for saving to finish before refreshing. PDF passwords and unsubmitted file selections are excluded.
+
+Select **Discard preview** to start over. Confirmation, 15 minutes of inactivity or stopping the app clears the preview in both modes. Closing the tab loses its link to the review.
+
 ### Find and review reports
 
-- **Show amounts** and **Hide amounts** control Recent reports and each dashboard independently. Amounts start hidden. Transaction rows remain visible on screen.
-- Open **Recent reports** to compare income, net expenses and net savings for saved Standard reports. The ten most recent appear first. Search by filename, displayed date or session ID to include older reports, or choose **Show all reports**. Private reports never appear here.
+- **Show amounts** and **Hide amounts** control Recent reports, the Reports page and each dashboard independently. Amounts start hidden. Transaction rows remain visible on screen.
+- Import shows the three most recent Standard reports. Open **Reports** or **View all reports** to compare income, net expenses and net savings or delete a saved report. The ten most recent appear first. Search by filename, displayed date or session ID to include older reports, or choose **Show all reports**. Private reports never appear here.
 - Open **Review uncategorized** on a dashboard to assign categories. Search descriptions and move between pages of 50 transactions. **Save categories** applies all pending changes, including those hidden by your search. Save before leaving the page.
 - Select an underlined amount or a chart item to see matching transactions. Charts load as you scroll.
 
@@ -65,7 +73,7 @@ Standard reports and sessions are stored locally and expire after 180 days by de
 | Incorrect columns or ambiguous debit/credit | Open the column mapping in Preview, select the correct headers and direction, then apply and review the reconciliation. |
 | Invalid or duplicate-looking transactions | Correct flagged rows, explicitly skip rows that should be excluded, or select only the confirmed overlap copies. Review the included count before confirming. |
 | Locked, scanned or unreadable file | Retry the PDF password if prompted; otherwise request a CSV, Excel or selectable-text PDF export from the bank. Replace or remove the failed file in Preview. |
-| Missing history after an upgrade | Keep the original `sessions/`, `reports/` and `data/` folders when replacing the application. Check retention and reopen from Recent reports. If a report is unavailable, re-import the original statement. Only restore pickle sessions created by your own local application. |
+| Missing history after an upgrade | Keep the original `sessions/`, `reports/` and `data/` folders when replacing the application. Check retention and reopen from Reports. If a report is unavailable, re-import the original statement. Only restore pickle sessions created by your own local application. |
 | Invalid categorization rule | Correct the reported pattern in Settings and save again. Use `re:` only for a raw regular expression. |
 
 For implementation decisions, testing history, known limitations and planned work, see [roadmap.md](roadmap.md) and [docs/adr.md](docs/adr.md).

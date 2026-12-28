@@ -249,8 +249,7 @@ button:disabled:hover {
 	cursor: not-allowed;
 }
 .danger,
-.neg,
-.session-delete {
+.neg {
 	color: var(--orange);
 }
 .pos,
@@ -403,6 +402,10 @@ td select {
 .preview-actions {
 	padding-bottom: 0;
 }
+#import-progress { color: #93f1d2; font-weight: 400 }
+@media (min-width: 821px) and (max-width: 960px) {
+	.destinations a { padding-inline: 8px }
+}
 @media (max-width: 820px) {
 	.mast nav {
 		flex-direction: column;
@@ -426,17 +429,23 @@ td select {
 		font-size: 14px;
 	}
 }
-@media (max-width: 620px) {
+@media (max-width: 720px) {
 	.destinations a {
 		flex-direction: column;
 		gap: 4px;
 		font-size: 13px;
 	}
-	.recent-label {
-		display: none;
+	#import-progress {
+		font-size: 0;
 	}
-	.destinations a > span::first-letter {
-		text-transform: uppercase;
+	#import-progress::before {
+		content: "";
+		display: inline-block;
+		width: 6px;
+		height: 6px;
+		margin: 0 0 2px 4px;
+		border-radius: 50%;
+		background: currentColor;
 	}
 }
 @media (max-width: 700px) {
