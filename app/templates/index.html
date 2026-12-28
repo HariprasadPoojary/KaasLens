@@ -13,9 +13,18 @@ __PAGE_STYLES__
 <body>
 __NAV__
 <main>
+    <div id="resume-panel" class="panel" hidden>
+        <p role="status" id="resume-status"></p>
+        <div class="actions">
+            <button type="button" id="resume-retry" hidden>Retry</button>
+            <button type="button" id="resume-new" hidden>Start a new import</button>
+        </div>
+    </div>
     <div id="selection-panel">
-        <h1>Import statements</h1>
-        <p>Combine your bank statements in one report. All processing stays on this device.</p>
+        <div class="line import-heading">
+            <h1>Import statements</h1>
+            <span class="sub">Processed on this device</span>
+        </div>
         <section class="panel import-layout">
             <div class="source">
                 <label class="dropzone" id="dropzone">
@@ -34,54 +43,74 @@ __NAV__
                         <circle cx="135" cy="100" r="24" fill="#00745f" stroke="#edf9f5" stroke-width="4"/>
                         <path d="M135 111V90m-9 9 9-9 9 9" stroke="white" stroke-width="3" stroke-linecap="round" stroke-linejoin="round"/>
                     </svg>
-                    <strong>Drop statements here</strong>
-                    <span>CSV, Excel or text-based PDF</span>
-                    <span class="button">Choose files</span>
+                    <strong id="drop-title">Drop bank statements here</strong>
+                    <span class="sub">CSV, Excel or text-based PDF</span>
+                    <span class="button primary" id="choose-files">Choose files</span>
                     <input type="file" id="file-input" aria-label="Choose files" accept=".csv,.xlsx,.xls,.pdf" multiple>
                 </label>
-                <div id="file-list"></div>
-                <small>Choose up to __MAX_UPLOAD_FILES__ CSV, Excel or PDF files, __MAX_FILE_SIZE__ per file
-                    and __MAX_REQUEST_SIZE__ total per upload including form data.</small>
+                <div id="file-list" aria-live="polite"></div>
+                <details class="sub upload-limits">
+                    <summary>File limits</summary>
+                    <p>Choose up to __MAX_UPLOAD_FILES__ CSV, Excel or PDF files.
+                        __MAX_FILE_SIZE__ per file · __MAX_REQUEST_SIZE__ total per upload including form data</p>
+                </details>
+                <small id="pdf-note" hidden>PDF passwords don’t protect reports or downloads</small>
             </div>
             <div class="options">
                 <fieldset>
-                    <legend>How should we keep this report?</legend>
-                    <label class="choice"><input type="radio" name="mode" value="standard" checked>
-                        <span><strong>Standard</strong><small>Save locally and reopen from Recent reports. Merchant corrections can guide future imports.</small></span>
+                    <legend>Report storage</legend>
+                    <label class="choice">
+                        <input type="radio" name="mode" value="standard" checked>
+                        <span><strong>Standard</strong><small>Save on this device in Reports</small></span>
                     </label>
-                    <label class="choice"><input type="radio" name="mode" value="private">
-                        <span><strong>Private</strong><small>Keep in memory until you end the session, the app stops or 15 minutes pass without activity. No history or new rules.</small></span>
+                    <label class="choice">
+                        <input type="radio" name="mode" value="private">
+                        <span><strong>Private</strong><small>No history · Expires after 15 minutes of inactivity</small></span>
                     </label>
                 </fieldset>
-                <div class="review-grid">
-                    <label class="review-field">From date (optional)<input type="date" id="date-from"></label>
-                    <label class="review-field">To date (optional)<input type="date" id="date-to"></label>
-                </div>
+                <details class="sub privacy">
+                    <summary>Privacy details</summary>
+                    <p>Standard can remember merchant corrections. Private keeps the report in memory until you end it, close the app or leave it idle for 15 minutes. It saves no new rules.</p>
+                    <p>Unfinished reviews expire after 15 minutes of inactivity or when the app stops. Downloads stay where you save them.</p>
+                </details>
+                <details class="date-options">
+                    <summary>Date range <span id="date-label">All dates</span></summary>
+                    <div class="review-grid">
+                        <label class="review-field">From<input type="date" id="date-from"></label>
+                        <label class="review-field">To<input type="date" id="date-to"></label>
+                    </div>
+                </details>
                 <button class="primary" id="analyze-btn" onclick="previewFiles()" disabled>Preview statements</button>
-                <p class="sub">Unfinished reviews are temporary. Downloads stay where you save them. PDF passwords don’t protect reports or downloads.</p>
             </div>
         </section>
     </div>
     <section id="preview-panel" class="preview-card" hidden aria-live="polite" tabindex="-1">
         <div id="preview-content"></div>
         <div class="preview-actions">
-            <button type="button" onclick="backToFiles()">Cancel review and choose files</button>
-            <button id="refresh-preview" type="button" onclick="reloadPreview()" hidden>Reload current preview</button>
-            <button class="primary" id="confirm-btn" type="button" onclick="submitFiles()">Confirm and open dashboard</button>
+            <span class="sub" role="status" id="draft-status"></span>
+            <button type="button" id="retry-selection" hidden>Retry selection</button>
+            <button type="button" id="retry-save" onclick="flushDrafts()" hidden>Retry save</button>
+            <button type="button" id="reset-drafts" onclick="resetDrafts()" hidden>Undo pending edits</button>
+            <button type="button" onclick="discardPreview()">Discard preview</button>
+            <button id="refresh-preview" type="button" onclick="reloadPreview()" hidden>Reload preview</button>
+            <button class="primary" id="confirm-btn" type="button" onclick="submitFiles()">Confirm and open report</button>
         </div>
     </section>
     <div id="progress" role="status">Processing statements on this device…</div>
     <div id="error-box" role="alert"></div>
     <section id="recent" class="panel" aria-labelledby="recent-reports-title">
         <div class="line history-heading">
-            <h2 id="recent-reports-title">Recent reports</h2>
-            <input type="search" id="history-search" aria-label="Search saved reports" placeholder="Search files, dates or session IDs">
+            <div class="line">
+                <h2 id="recent-reports-title">Recent reports</h2>
+                __TOTALS_TOGGLE__
+            </div>
+            <a href="/report">View all reports →</a>
         </div>
-        <div class="sub" role="status" id="history-status"></div>
         <div id="recent-sessions">__RECENT_SESSIONS__</div>
     </section>
 </main>
 <script>
+__RESUME_SCRIPT__
 __PAGE_SCRIPT__
 </script>
 	</body>

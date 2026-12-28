@@ -1,8 +1,8 @@
 #matches ul { margin: 8px 0 0; padding-left: 22px }
-#matches li { margin: 6px 0; line-height: 1.5 }
+#matches li { margin: 8px 0; line-height: 1.5 }
 #matches p { margin: 0; line-height: 1.5 }
-.toolbar, .add-cat-row, .pattern-row, .cat-header, .cat-name-wrap, .syntax-legend { display: flex; align-items: center; gap: 8px; flex-wrap: wrap }
-.cat-card { scroll-margin-top: 100px; margin-block: 10px; background: white; padding: 12px; border: 1px solid var(--line); border-radius: 10px }
+.toolbar, .add-cat-row, .pattern-row, .cat-header, .cat-name-wrap { display: flex; align-items: center; gap: 8px; flex-wrap: wrap }
+.cat-card { scroll-margin-top: 100px; margin-block: 8px; background: white; padding: 12px; border: 1px solid var(--line); border-radius: 10px }
 .cat-name-wrap, .pattern-input, .new-cat-input, .cat-name-input { flex: 1 1 170px; min-width: 0 }
 .cat-name-input { font-weight: 600 }
 .cat-toggle, .cat-pattern-count { flex: none; white-space: nowrap }
@@ -10,12 +10,12 @@
 .cat-pattern-count { width: 7.5rem }
 .cat-body { display: none; margin-top: 12px }
 .cat-body.open { display: block }
-.pattern-row { margin: 6px 0 }
+.pattern-row { margin: 8px 0 }
 .syntax-legend { margin: 12px 0; color: var(--muted) }
-.retention { margin: 16px 0 }
-.retention h2 { font-size: 1rem; margin: 0 }
-.retention label { display: block; font-weight: 600; margin-bottom: 6px }
-.retention-controls { display: flex; align-items: center; gap: 10px; flex-wrap: wrap }
+.retention { margin: 20px 0 32px }
+.retention h2 { margin: 0 }
+.retention label { display: block; font-weight: 600 }
+.retention-controls { display: flex; align-items: center; gap: 8px; flex-wrap: wrap }
 #retention-days { width: 8rem }
 .cat-toggle::before {
     content: "";
@@ -38,8 +38,31 @@ code { color: var(--ink); font-weight: 600 }
 .toolbar { position: sticky; top: 0; background: var(--fog); padding: 8px 0; z-index: 1 }
 .toolbar #status { margin: 0 }
 .cat-del, .del-pat, .btn-danger { color: var(--orange) }
+.cat-header > button:not(.cat-toggle), .del-pat {
+    border-color: transparent;
+    padding: 8px;
+    width: 40px;
+}
+.cat-header button:disabled { background: transparent }
+.cat-pattern-count { border-color: transparent }
+.cat-name-input:not(:focus, :hover), .type-select:not(:focus, :hover) { border-color: var(--line) }
+.syntax-legend dl { display: grid; grid-template-columns: auto 1fr; gap: 8px 16px }
+.syntax-legend dd { margin: 0 }
+.test-rules { margin: 12px 0 }
+.test-rules #example { flex: 1 1 160px }
+.test-rules:not([open]) + #matches.ok { display: none }
+#matches:empty { display: none }
+#matches summary { color: inherit }
+#matches p + details { margin-top: 8px }
+.cat-header svg, .del-pat svg { display: block; margin: auto }
+.add-cat-row { margin-top: 16px }
+@media (max-width: 480px) {
+    .cat-pattern-count { width: auto; padding-inline: 4px }
+    .retention-controls { align-items: center }
+    #retention-days { width: 96px }
+}
 
-.rule-search { display: flex; flex-wrap: wrap; align-items: center; width: 100%; gap: 10px }
+.rule-search { display: flex; flex-wrap: wrap; align-items: center; width: 100%; gap: 8px }
 #rule-search { flex: 1 1 240px; min-width: 0 }
 #rule-count { color: var(--muted); font-size: 14px }
 #dirty { font-weight: 600; color: var(--orange); margin-right: auto }
@@ -52,7 +75,7 @@ code { color: var(--ink); font-weight: 600 }
     .toolbar button { padding: 8px }
     #rule-search { flex-basis: 100% }
     #expand { margin-left: auto }
-    .cat-header { gap: 5px }
-    .cat-header > button { padding-inline: 9px; width: auto }
+    .cat-header { gap: 8px }
+    .cat-header > button { padding-inline: 8px; width: auto }
     .type-select { min-width: 0 }
 }

@@ -15,22 +15,26 @@ __NAV__
 <main class="narrow">
 <h1>Settings</h1>
         <section class="retention panel">
-			<h2>Saved report retention</h2>
-			<p>Standard reports and sessions expire after the configured number of days since they were last saved. Reducing the period can immediately delete expired reports.</p>
-			<label for="retention-days">Days to keep saved reports</label>
-			<div class="retention-controls">
+			<h2>Saved reports</h2>
+            <p>Shortening this period can delete expired reports immediately</p>
+            <div class="retention-controls">
+                <label for="retention-days">Keep reports for</label>
 				<input id="retention-days" type="number" min="1" max="36500" step="1" value="180" />
-				<button class="btn" id="save-retention" onclick="saveRetention()" disabled>Save retention</button>
+				<span>days after the last save</span>
+                <button class="btn" id="save-retention" onclick="saveRetention()" disabled>Save period</button>
 				<span id="retention-status" role="status"></span>
 			</div>
 		</section>
 		<h2>Category rules</h2>
-        <p>The first matching rule for the payment direction wins. Move a rule up to give it priority. Changes apply to future imports.</p>
-        <div class="line">
-            <input id="example" aria-label="Example payment" placeholder="Example payment, e.g. Swiggy">
+        <p>Future imports use the first matching rule for each payment direction</p>
+        <details class="test-rules">
+            <summary>Test a payment</summary>
+            <div class="actions">
+            <input id="example" aria-label="Example payment" placeholder="e.g. Swiggy">
             <select id="example-direction" aria-label="Payment direction"><option value="debit">Debit</option><option value="credit">Credit</option></select>
-            <button onclick="checkRules()">Check matches and conflicts</button>
+            <button onclick="checkRules()">Check rules</button>
         </div>
+        </details>
         <div id="matches" role="status"></div>
 		<div class="toolbar">
             <div class="rule-search">
@@ -49,23 +53,16 @@ __NAV__
 			<span id="status" role="status"></span>
 		</div>
 		<div id="no-rules" class="notice" hidden>No matches. Try a different category or pattern.</div>
-        <div class="syntax-legend">
-			<span class="legend-title">Patterns</span>
-			<span class="legend-item"
-				><code>zomato</code> substring, case-insensitive</span
-			>
-			<span class="legend-sep">·</span>
-			<span class="legend-item"
-				><code>case:Zomato</code> case-sensitive</span
-			>
-			<span class="legend-sep">·</span>
-			<span class="legend-item"><code>re:\bword\b</code> raw regex</span>
-			<span class="legend-sep">·</span>
-			<span class="legend-item"
-				><code>re:case:ABC</code> regex + case-sensitive</span
-			>
-		</div>
-		<div class="categories" id="cat-list">
+        <details class="syntax-legend">
+            <summary>Pattern examples</summary>
+            <dl>
+                <dt><code>zomato</code></dt><dd>Contains this text, ignoring case</dd>
+                <dt><code>case:Zomato</code></dt><dd>Match the exact case</dd>
+                <dt><code>re:\bword\b</code></dt><dd>Regular expression</dd>
+                <dt><code>re:case:ABC</code></dt><dd>Case-sensitive regular expression</dd>
+            </dl>
+        </details>
+        <div class="categories" id="cat-list">
 			<div style="color: var(--muted); font-size: 0.82rem">
 				Loading...
 			</div>
@@ -74,10 +71,10 @@ __NAV__
 			<input
 				class="new-cat-input" aria-label="New category name"
 				id="new-cat-name"
-				placeholder="New category name..."
+				placeholder="New category name"
 				onkeydown="if (event.key === 'Enter') addCategory();"
 			/>
-			<button class="btn" onclick="addCategory()">+ Add Category</button>
+			<button class="btn" onclick="addCategory()">Add category</button>
 		</div>
 		</main>
 <script>

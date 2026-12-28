@@ -13,17 +13,19 @@ __STYLES__
 <body>
 __NAV__
 <main class="narrow">
-<h1>Owned accounts</h1>
-<p>Register accounts you own using only masked numbers. Assign them to statements during preview when you want account totals and internal transfer detection.</p>
-<p>Registrations are saved locally. Editing or deleting one does not change previously generated reports.</p>
-<section class="panel"><h2 id="form-title">Register an account</h2>
+<h1>Your accounts</h1>
+<p>Link statements to your accounts during preview to identify internal transfers</p>
+<section class="panel">
+<h2 id="form-title">Add account</h2>
 <form id="account-form">
 <label>Nickname <input id="nickname" required maxlength="80"></label>
 <label>Bank <input id="bank" required maxlength="80"></label>
-<label>Masked number <input id="masked_number" required maxlength="16" placeholder="****1234" autocomplete="off"></label>
+<label>Masked account number <input id="masked_number" required maxlength="16" placeholder="****1234" autocomplete="off"></label>
 <button type="submit">Save account</button><button type="button" id="cancel" hidden>Cancel edit</button>
-</form><p id="status" role="status"></p></section>
-<section class="panel"><h2>Registered accounts</h2><ul id="accounts"></ul></section>
+</form>
+<small>Saved on this device · Changes won’t affect existing reports</small>
+<p id="status" role="status"></p></section>
+<section class="panel"><h2>Saved accounts</h2><ul id="accounts"></ul></section>
 </main>
 <script>
 const form = document.getElementById("account-form"); 
@@ -32,12 +34,12 @@ const status = document.getElementById("status");
 let editing = null;
 function resetForm() {
     form.reset(); editing = null;
-    document.getElementById("form-title").textContent = "Register an account";
+    document.getElementById("form-title").textContent = "Add account";
     document.getElementById("cancel").hidden = true;
 }
 function render(accounts) {
     const list = document.getElementById("accounts"); list.replaceChildren();
-    if (!accounts.length) { list.textContent = "No accounts registered."; return; }
+    if (!accounts.length) { list.textContent = "No saved accounts yet"; return; }
     for (const account of accounts) {
         const item = document.createElement("li");
         item.textContent = [account.nickname, account.bank, account.masked_number].join(" · ");
@@ -50,7 +52,7 @@ function render(accounts) {
             document.getElementById("cancel").hidden = false;
             document.getElementById("nickname").focus();
         };
-        const remove = document.createElement("button"); remove.textContent = "Remove";
+        const remove = document.createElement("button"); remove.textContent = "Remove"; remove.className = "danger";
         remove.onclick = async () => {
             if (!confirm("Remove this account registration?")) return;
             if (await request("/api/accounts/" + account.id, {method:"DELETE"})) {

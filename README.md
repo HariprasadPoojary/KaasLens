@@ -2,7 +2,7 @@
 
 KaasLens turns bank statements into an interactive financial dashboard on your own computer. Transaction categorization is deterministic and rule based; financial data is not sent to an external analysis service.
 
-![Import screen and recent reports with two synthetic statements](docs/kaaslens-import.jpg)
+![KaasLens dashboard with synthetic spending trends, hidden amounts and the masked PDF option](docs/kaaslens-dashboard.jpg)
 
 ## Get started
 
@@ -18,18 +18,39 @@ For development, see [Run with automatic reload](#run-with-automatic-reload).
 
 ## Analyze statements
 
-1. Choose **Standard** to save a report locally, or **Private** for a temporary, memory-only analysis.
-2. Add one or more CSV, Excel (`.xlsx`, `.xls`), or selectable-text PDF statements. Optionally select a date range.
-3. Preview the import, review mappings and warnings, correct or skip flagged rows, and resolve possible overlaps. Optionally assign registered accounts and review transfers.
-4. Confirm to open the dashboard. Explore financial and cash flow summaries, charts and transactions; correct categories or financial treatment as needed.
+![Import screen with two synthetic statements and hidden totals in Recent reports](docs/kaaslens-import.jpg)
 
-The transaction table shows 50 rows per page. Search, filters and sorting apply across all pages. On small screens, open **Filters** for date, category, direction and treatment. The dashboard exports all matching transactions to CSV, the complete report as offline HTML, and the complete report to PDF through your browser's print dialog. Editing requires the running application. Accounts and categorization rules can be managed from the navigation bar.
+1. Select **Choose files** or drop one or more CSV, Excel (`.xlsx`, `.xls`), or selectable-text PDF statements.
+2. Keep **Standard** to save locally or choose **Private** for a temporary, memory-only report. **Date range** defaults to all dates.
+3. Preview the import, review mappings and warnings, correct or skip flagged rows, and resolve possible overlaps. Optionally assign registered accounts and review transfers.
+4. Select **Confirm and open report** to open the dashboard. Explore financial and cash flow summaries, charts and transactions; correct categories or financial treatment as needed.
+
+The transaction table shows 50 rows per page. Search, filters and sorting apply across all pages. On small screens, open **Filters** for date, category, direction and treatment. Editing requires the running application. Accounts and categorization rules can be managed from the navigation bar.
+
+### Resume an import
+
+During preview, open **Accounts**, **Settings** or **Reports** in the same tab. Select **Import** to return to the same position and expanded sections. Newly registered accounts are available when you return. Refreshing the page also restores the review.
+
+KaasLens keeps pending corrections, date filters, column mappings and transfer or overlap selections temporarily in memory. Apply visible edits before confirmation or select **Undo pending edits**. Unchecking a worksheet keeps its pending corrections and mappings for when you reselect it. Removing or replacing the file clears them. Wait for saving to finish before refreshing. PDF passwords and unsubmitted file selections are excluded.
+
+If a worksheet or account change fails, the last confirmed selection stays visible. Choose **Retry selection** to try again or **Reload preview** to check the saved state. When the draft is full, apply corrections individually until saving resumes. Keep the tab open while any edits are unsaved.
+
+If KaasLens can't restore your preview, check that the app is running and choose **Retry**. After two failed attempts, you can also choose **Start a new import**. Confirming gives up the current preview even if the app is offline. Choose **Discard preview** to start over during a review.
+
+Both modes clear the preview after confirmation, 15 minutes of inactivity or an app restart. With two minutes left, choose **Keep reviewing** on Import or **Return to Import** from another page in the same tab. The warning alone doesn't reset the timer. Closing the tab loses its link to the review.
 
 ### Find and review reports
 
-- Open **Recent reports** to compare income, net expenses and net savings for saved Standard reports. The ten most recent appear first. Search by filename, displayed date or session ID to include older reports, or choose **Show all reports**. Private reports never appear here.
+- **Show amounts** and **Hide amounts** control Recent reports, the Reports page and each dashboard independently. Amounts start hidden. Transaction rows remain visible on screen.
+- Import shows the three most recent Standard reports. Open **Reports** or **View all reports** to compare income, net expenses and net savings or delete a saved report. The ten most recent appear first. Search by filename, displayed date or session ID to include older reports, or choose **Show all reports**. Private reports never appear here.
 - Open **Review uncategorized** on a dashboard to assign categories. Search descriptions and move between pages of 50 transactions. **Save categories** applies all pending changes, including those hidden by your search. Save before leaving the page.
-- Charts load as you scroll. Downloaded HTML includes the chart library and all transactions, so search, chart selections and CSV export work offline. Use **Download PDF** to prepare every chart and transaction for printing. Download a fresh HTML copy to get improvements in new versions.
+- Select an underlined amount or a chart item to see matching transactions. Charts load as you scroll.
+
+### Share or export a report
+
+- With amounts hidden, choose **Download PDF · Masked** to share charts and category shares without monetary amounts or the transaction table. KaasLens masks common currency formats in merchant descriptions and notes. Check the preview for names, account labels and any sensitive free text, including amounts without currency markers, before sharing.
+- Select **Show amounts** and then **Download PDF · Full** to include all transactions, even when a filter is active. Printing from the browser follows the same setting.
+- CSV includes the matching transaction rows. Offline HTML includes every transaction, and anyone with the file can reveal amounts. Download a fresh copy to get the latest print behavior.
 
 ## Import and calculations
 
@@ -42,7 +63,7 @@ The transaction table shows 50 rows per page. Search, filters and sorting apply 
 
 ## Rules and privacy
 
-Search **Settings → Category rules** by category or pattern. **Expand all** opens the matching rules. Search preserves the full priority order. Use the arrows to change priority, then check an example payment and select **Save changes**. The unsaved indicator stays visible while your draft differs from the saved rules. **Reload** offers to discard pending edits.
+Search **Settings → Category rules** by category or pattern. **Expand all** opens the matching rules. Search preserves the full priority order. Use the arrows to change priority, then open **Test a payment** to check a match before selecting **Save changes**. The unsaved indicator stays visible while your draft differs from the saved rules. **Reload** offers to discard pending edits.
 
 Rules are evaluated in order; the first match wins. In Settings, use plain text for a case-insensitive literal, `case:` for a case-sensitive literal, `re:` for a case-insensitive regular expression, or `re:case:` for a case-sensitive regular expression. Rules can apply to credits, debits or both. Standard-mode merchant corrections can be remembered for future imports; private corrections are temporary.
 
@@ -56,7 +77,7 @@ Standard reports and sessions are stored locally and expire after 180 days by de
 | Incorrect columns or ambiguous debit/credit | Open the column mapping in Preview, select the correct headers and direction, then apply and review the reconciliation. |
 | Invalid or duplicate-looking transactions | Correct flagged rows, explicitly skip rows that should be excluded, or select only the confirmed overlap copies. Review the included count before confirming. |
 | Locked, scanned or unreadable file | Retry the PDF password if prompted; otherwise request a CSV, Excel or selectable-text PDF export from the bank. Replace or remove the failed file in Preview. |
-| Missing history after an upgrade | Keep the original `sessions/`, `reports/` and `data/` folders when replacing the application. Check retention and reopen from Recent reports. If a report is unavailable, re-import the original statement. Only restore pickle sessions created by your own local application. |
+| Missing history after an upgrade | Keep the original `sessions/`, `reports/` and `data/` folders when replacing the application. Check retention and reopen from Reports. If a report is unavailable, re-import the original statement. Only restore pickle sessions created by your own local application. |
 | Invalid categorization rule | Correct the reported pattern in Settings and save again. Use `re:` only for a raw regular expression. |
 
 For implementation decisions, testing history, known limitations and planned work, see [roadmap.md](roadmap.md) and [docs/adr.md](docs/adr.md).
@@ -90,7 +111,16 @@ uv run mypy
 uv lock --check --offline
 ```
 
-The synthetic CSV example is at `tests/fixtures/axis_reversed_columns.csv`; upload it through the browser or run `uv run python main.py` to inspect categorization. `uv run python test_pipeline.py` generates `reports/synthetic-example.html`.
+The [browser regression suite](tests/browser/test_workflows.py) uses a temporary local server, isolated folders and synthetic statements. Run it separately with the optional Playwright dependency.
+
+```powershell
+uv run --locked --group browser playwright install --only-shell chromium
+uv run --locked --group browser pytest tests/browser
+```
+
+To use an existing Microsoft Edge installation, skip the install command and set `$env:KAASLENS_BROWSER_CHANNEL = "msedge"` before running the browser tests. The [Checks workflow](.github/workflows/checks.yml) runs both test suites, Ruff, mypy and lockfile validation on pull requests and pushes to `main`.
+
+To try KaasLens with synthetic data, upload `tests/fixtures/axis_reversed_columns.csv` on the Import page.
 
 The Python modules are grouped into `app/statements/` (statement readers and import review), `app/categorization/` (rules and merchant matching), `app/analysis/` (financial summaries, accounts and treatments), and `app/web/` (page assets and report rendering). The server entry point is `app/fast_api.py`. See [AGENTS.md](AGENTS.md) for module responsibilities.
 

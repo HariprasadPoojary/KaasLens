@@ -10,6 +10,9 @@ import pytest
 import app.categorization.rules_store as rules_store
 from app.categorization.categorizer import categorize_dataframe
 
+# Playwright is optional. Collect these tests only when pytest targets tests/browser.
+collect_ignore = ["browser"]
+
 # ── CSV helpers ───────────────────────────────────────────────────────────────
 
 

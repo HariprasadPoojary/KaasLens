@@ -3,7 +3,7 @@ const all = (selector) => [...document.querySelectorAll(selector)];
 const session = $("main").dataset.session;
 const isPrivate = $("main").dataset.private === "yes";
 const money = (paise) =>
-	(paise / 100).toLocaleString("en-IN", {
+	(paise / 100).toLocaleString("en-US", {
 		style: "currency",
 		currency: "INR",
 	});
@@ -63,17 +63,30 @@ function showPage(index) {
 	}
 }
 
-// Printing always includes the complete report, independent of screen filters.
+// Only full reports print transaction rows, independent of filters or pagination.
+const amountsVisible = () => $("#report").classList.contains("totals-visible");
 window.addEventListener("beforeprint", () => {
 	renderAllCharts();
+	if (!amountsVisible()) return;
 	const fragment = document.createDocumentFragment();
 	for (const row of rows) fragment.append(rowElement(row));
 	$("#txn-table tbody").replaceChildren(fragment);
 });
-window.addEventListener("afterprint", () => showPage(page));
+window.addEventListener("afterprint", () => {
+	if (amountsVisible()) showPage(page);
+});
 const fields = () => all("#filters input, #filters select");
 const filters = () =>
 	Object.fromEntries(fields().map((f) => [f.id.slice(4), f.value]));
+
+function maskedAmount(paise) {
+	const wrapper = document.createElement("span");
+	wrapper.className = "total";
+	const value = document.createElement("span");
+	value.textContent = money(paise);
+	wrapper.append(value);
+	return wrapper;
+}
 
 function filterTable(editedId) {
 	const f = filters();
@@ -121,11 +134,12 @@ function filterTable(editedId) {
 			: "") ||
 		"";
 	const { purchase, refund } = totals;
-	$("#txn-count").textContent =
-		`${count} of ${rows.length} transactions` +
-		(purchase || refund
-			? `\nPurchases ${money(purchase)} − refunds ${money(refund)} = ${money(purchase - refund)} net expenses`
-			: "");
+	const counter = $("#txn-count");
+	counter.textContent = `${count} of ${rows.length} transactions`;
+	if (purchase || refund) {
+		counter.append("\nPurchases ", maskedAmount(purchase), " − refunds ", maskedAmount(refund),
+			" = ", maskedAmount(purchase - refund), " net expenses");
+	}
 	$("#txn-empty").hidden = count !== 0;
 	$("#csv").disabled = count === 0;
 }
@@ -223,14 +237,24 @@ function downloadTransactionsCsv() {
 }
 
 async function downloadPdf() {
+	// Keep the chart images and printed sections in the same privacy state.
 	$("#pdf").disabled = true;
+	$("#toggle-totals").disabled = true;
 	try {
 		await renderAllCharts();
 		for (const chart of all(".plotly-graph-div")) {
 			const img = new Image();
 			img.className = "print-chart";
 			img.alt = chart.getAttribute("aria-label");
-			img.src = await Plotly.toImage(chart, {
+			// Plotly exports a separate SVG outside the report, beyond the reach of its CSS.
+			const layout = {...chart.layout};
+			if (!amountsVisible()) {
+				for (const axis of ["xaxis", "yaxis"]) {
+					if (layout[axis]?.tickprefix === "₹")
+						layout[axis] = {...layout[axis], showticklabels: false};
+				}
+			}
+			img.src = await Plotly.toImage({data: chart.data, layout}, {
 				format: "png",
 				width: chart.id === "share" ? 260 : 690,
 				height: chart.layout.height,
@@ -247,6 +271,7 @@ async function downloadPdf() {
 		document.body.classList.remove("print-ready");
 		all(".print-chart").forEach((i) => i.remove());
 		$("#pdf").disabled = false;
+		$("#toggle-totals").disabled = false;
 	}
 }
 

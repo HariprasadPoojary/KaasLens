@@ -127,7 +127,7 @@ Use stable ADR identifiers. Add a record for a significant new decision or chang
 
 ## ADR-012 — Offline and filtered report exports
 
-- Status: Accepted
+- Status: Superseded for printing by [ADR-027](#adr-027--masked-and-full-pdf-exports)
 - Related tasks: [P5.6](../roadmap.md#phase-5-accounts-transfers-and-refunds), [P6.7](../roadmap.md#phase-6-dashboard-and-application-redesign)
 
 **Context and decision.** Support filtered CSV, standalone interactive HTML with inline Plotly, and full-report print-to-PDF. CSV retains signed two-decimal amounts and escapes spreadsheet formulas. Standalone reports retain charts and drill-downs. Printing covers the full report even when the on-screen transaction table is filtered.
@@ -178,7 +178,7 @@ Use stable ADR identifiers. Add a record for a significant new decision or chang
 ## ADR-016 — Calendar month comparisons within one report
 
 - Status: Accepted
-- Related tasks: [Phase 8, P8.1–P8.6](../roadmap.md#phase-8-spending-comparisons) (backlog 4.1)
+- Related tasks: [Phase 9, P9.1–P9.6](../roadmap.md#phase-9-spending-comparisons) (backlog 4.1)
 
 **Context.** Users need to understand why spending changed between months. The first and last transactions describe activity, but they cannot establish statement coverage. A date filter can explicitly exclude part of a month. Reports must retain that distinction after corrections, reopening and offline download.
 
@@ -204,7 +204,7 @@ An absent category contributes zero in an available month. Where changes are all
 ## ADR-017 — Merchant grouping and saved report assignments
 
 - Status: Accepted
-- Related tasks: [Phase 9, P9.1–P9.7](../roadmap.md#phase-9-merchant-grouping) (backlog 4.5)
+- Related tasks: [Phase 10, P10.1–P10.7](../roadmap.md#phase-10-merchant-grouping) (backlog 4.5)
 
 **Context.** Different payment methods and reference numbers can split one merchant across many descriptions. A shared brand can also cover distinct services. Users need to review matches and reproduce a saved report after their preferred grouping changes.
 
@@ -220,7 +220,7 @@ Suggest new variations in the report. Let users preview and confirm suggestions 
 | Refresh one saved report | Recompute automatic matches. Restore original grouping for removed matches. Preserve manual assignments by group ID through renames. Leave rows with deleted manual targets ungrouped and flag them for review. Preserve retention age. |
 | Use Private mode | Start with saved groups. Keep edits and assignments in that report's memory only and discard them with the session under [ADR-007](#adr-007--standard-and-private-analysis-lifecycles). |
 
-**Financial semantics.** Grouping changes presentation only. Aggregate all eligible transactions across payment methods before ranking. Follow [ADR-010](#adr-010--separate-cash-flow-and-financial-treatment) for purchases and refunds. Exclude income and internal transfers. Calculate signed net spending in integer paise and show all three amounts by merchant and category. Rank by descending net spending by default. Keep ungrouped rows in totals and preserve [Phase 8 comparisons](#adr-016--calendar-month-comparisons-within-one-report).
+**Financial semantics.** Grouping changes presentation only. Aggregate all eligible transactions across payment methods before ranking. Follow [ADR-010](#adr-010--separate-cash-flow-and-financial-treatment) for purchases and refunds. Exclude income and internal transfers. Calculate signed net spending in integer paise and show all three amounts by merchant and category. Rank by descending net spending by default. Keep ungrouped rows in totals and preserve [Phase 9 comparisons](#adr-016--calendar-month-comparisons-within-one-report).
 
 **Rationale and alternatives.** Matching whole descriptions misses changing references. Automatically combining a brand's services can hide distinctions users care about. Confirmed aliases reduce repeat review. Keeping assignments with each report prevents a later mapping change from silently altering an export or a report regenerated after an unrelated correction. Updating every saved report automatically would lose that consistency.
 
@@ -229,11 +229,11 @@ Suggest new variations in the report. Let users preview and confirm suggestions 
 ## ADR-018 — Recurring payments and subscriptions
 
 - Status: Accepted
-- Related tasks: [Phase 10, P10.1–P10.8](../roadmap.md#phase-10-recurring-payments-and-subscriptions) (backlog 4.2)
+- Related tasks: [Phase 11, P11.1–P11.8](../roadmap.md#phase-11-recurring-payments-and-subscriptions) (backlog 4.2)
 
 **Context.** A statement can show repeated charges without proving a subscription is active. One provider can collect several bills, and routine shopping can resemble a variable bill. Users need to inspect the evidence, correct matches and understand when a payment estimate is uncertain.
 
-**Decision.** Evaluate all confirmed purchases in one report locally under [ADR-010](#adr-010--separate-cash-flow-and-financial-treatment). Exclude income, refunds and internal transfers. Use the report's [Phase 9 merchant assignments](#adr-017--merchant-grouping-and-saved-report-assignments) or reliable exact merchant names. Keep known accounts separate and skip ambiguous merchant identities for automatic matching. Use distinct report rows for inspection. Never count one row in two series or multiple payments in one window as separate cycles.
+**Decision.** Evaluate all confirmed purchases in one report locally under [ADR-010](#adr-010--separate-cash-flow-and-financial-treatment). Exclude income, refunds and internal transfers. Use the report's [Phase 10 merchant assignments](#adr-017--merchant-grouping-and-saved-report-assignments) or reliable exact merchant names. Keep known accounts separate and skip ambiguous merchant identities for automatic matching. Use distinct report rows for inspection. Never count one row in two series or multiple payments in one window as separate cycles.
 
 **Fixed payments.** Require an exact amount in integer paise. Two matching scheduled occurrences are **Possible**, three or more are **Likely**. Keep user confirmation separate from confidence. Flag a different charge at the same merchant on schedule for price review. Only confirmation changes the amount used for future matches. Preserve previous amounts and dates.
 
@@ -250,7 +250,7 @@ Suggest new variations in the report. Let users preview and confirm suggestions 
 | Half-yearly | 6 calendar months | 3 |
 | Yearly | 12 calendar months | 3 |
 
-Keep month-end schedules at month-end. If a scheduled day is absent, use the last day of that month and restore the original day when available. Label dates as estimates. Apply [Phase 8 coverage evidence](#adr-016--calendar-month-comparisons-within-one-report) to the relevant account and full window, including any part in an adjacent month. Use the report period when assessing a gap. Transaction dates alone cannot establish full coverage.
+Keep month-end schedules at month-end. If a scheduled day is absent, use the last day of that month and restore the original day when available. Label dates as estimates. Apply [Phase 9 coverage evidence](#adr-016--calendar-month-comparisons-within-one-report) to the relevant account and full window, including any part in an adjacent month. Use the report period when assessing a gap. Transaction dates alone cannot establish full coverage.
 
 | Evidence | Report status |
 | --- | --- |
@@ -270,7 +270,7 @@ Apply Settings changes to future uploads. Preserve Standard report snapshots unt
 ## ADR-019 — Retrospective category budgets
 
 - Status: Accepted
-- Related tasks: [Phase 11, P11.1–P11.7](../roadmap.md#phase-11-retrospective-category-budgets) (backlog 4.3)
+- Related tasks: [Phase 12, P12.1–P12.7](../roadmap.md#phase-12-retrospective-category-budgets) (backlog 4.3)
 
 **Context.** Users review statements after spending has occurred. They need to compare a short upload or several months of transactions against category limits without entering transactions regularly or maintaining a history of budgets.
 
@@ -299,7 +299,7 @@ For example, May 15 through August 14 is one quarter. The monthly view shows two
 ## ADR-020 — Selective local backup and restore
 
 - Status: Accepted
-- Related tasks: [Phase 12, P12.1–P12.7](../roadmap.md#phase-12-rule-backup-and-restore) (backlog 5.1)
+- Related tasks: [Phase 13, P13.1–P13.7](../roadmap.md#phase-13-rule-backup-and-restore) (backlog 5.1)
 
 **Context.** Users may want to move their preferences to another installation or recover a single collection while keeping newer work elsewhere. Rule order affects categorization. Recurring payment patterns can depend on merchant groups and registered accounts.
 
@@ -328,7 +328,7 @@ For example, May 15 through August 14 is one quarter. The monthly view shows two
 ## ADR-021 — Public repository and private reporting
 
 - Status: Accepted
-- Related tasks: [P13.1–P13.3 and P13.10](../roadmap.md#phase-13-open-source-readiness-and-public-launch)
+- Related tasks: [P14.1–P14.3 and P14.10](../roadmap.md#phase-14-open-source-readiness-and-public-launch)
 
 **Context.** Git tracks local rule settings despite an ignore entry. Earlier commits can retain files removed from the latest tree. Backlog 5.3 mentioned MIT, but the repository lacks a license file and the owner has deferred license selection.
 
@@ -341,7 +341,7 @@ For example, May 15 through August 14 is one quarter. The monthly view shows two
 ## ADR-022 — Standalone desktop application
 
 - Status: Accepted
-- Related tasks: [P13.4–P13.7](../roadmap.md#phase-13-open-source-readiness-and-public-launch)
+- Related tasks: [P14.4–P14.7](../roadmap.md#phase-14-open-source-readiness-and-public-launch)
 
 **Context.** The source launcher in [ADR-013](#adr-013--local-application-launcher) requires Python and uv. Packaged users need the same local analysis, reports and privacy controls on Windows x64, macOS Apple Silicon and Linux x64.
 
@@ -354,7 +354,7 @@ For example, May 15 through August 14 is one quarter. The monthly view shows two
 ## ADR-023 — Release verification and publication
 
 - Status: Accepted
-- Related tasks: [P13.7–P13.11](../roadmap.md#phase-13-open-source-readiness-and-public-launch)
+- Related tasks: [P14.7–P14.11](../roadmap.md#phase-14-open-source-readiness-and-public-launch)
 
 **Context.** Contributors need repeatable checks. Users downloading packaged software need a way to verify its origin and the exact files reviewed by maintainers.
 
@@ -366,11 +366,88 @@ For example, May 15 through August 14 is one quarter. The monthly view shows two
 
 ## ADR-024 — Saved report summaries
 
-- Status: Accepted
+- Status: Superseded for the home page limit by [ADR-028](#adr-028--resumable-imports-and-reports)
 - Related task: [M13](../roadmap.md#review-reporting-and-settings)
 
 **Context.** Comparing saved statements requires consistent income, net expenses and net savings. Parsing generated HTML for those figures would tie history to the report template.
 
 **Decision.** Save an optional period and summary with each Standard session using the same analysis result as the report. Refresh it on category and treatment corrections. Calculate missing summaries from older session data in memory, preserving the original retention date. Display ten entries initially and fetch the complete history on demand. Exclude Private analyses.
 
-**Consequences.** No separate index needs deletion or migration. Full history still reads eligible saved sessions and may take longer for large collections of older reports. The import page displays financial totals, so users sharing their screen should take the same precautions as on a dashboard.
+**Consequences.** No separate index needs deletion or migration. Full history still reads eligible saved sessions and may take longer for large collections of older reports. For the visibility of these totals, see [ADR-026](#adr-026--report-amount-visibility).
+
+## ADR-025 — On-screen summary privacy
+
+- Status: Superseded by [ADR-026](#adr-026--report-amount-visibility)
+- Related task: [M15](../roadmap.md#review-reporting-and-settings)
+
+**Context.** Opening Recent reports or a dashboard can expose financial information to bystanders.
+
+**Decision.** Mask history totals and dashboard summary figures with a fixed number of dots from first paint. Include the breakdowns and savings rate because they can reveal the totals. Allow an independent reveal on each page and clear it when leaving the page. Keep the same control in standalone HTML.
+
+**Consequences.** The display choice stays in memory for the current page. Charts and transaction details remain visible. This control provides visual privacy only. The underlying HTML and explicit exports retain the figures under [ADR-012](#adr-012--offline-and-filtered-report-exports). Session storage and retention remain unchanged.
+
+## ADR-026 — Report amount visibility
+
+- Status: Superseded for printing by [ADR-027](#adr-027--masked-and-full-pdf-exports)
+- Related task: [M16](../roadmap.md#review-reporting-and-settings)
+- Supersedes [ADR-025](#adr-025--on-screen-summary-privacy)
+
+**Context.** Masking only the summary leaves exact values in chart axes, tooltips, report tables, notes and filter totals during screen sharing.
+
+**Decision.** Start Recent reports and each dashboard with monetary amounts hidden. Use one control per page. Show fixed dots for amounts and savings rates, suppress monetary chart labels and tooltips, and retain chart shapes, category shares, dates and counts. Preserve the choice through inline corrections and clear it on navigation. Printed dashboards follow the current choice.
+
+**Consequences.** Individual transaction rows always show amounts, including in print. CSV and self-contained HTML still contain the original data under [ADR-012](#adr-012--offline-and-filtered-report-exports). Anyone with the file can read the transactions or reveal the amounts. This feature supports screen sharing and leaves storage and retention unchanged.
+
+## ADR-027 — Masked and full PDF exports
+
+- Status: Accepted
+- Related task: [M17](../roadmap.md#review-reporting-and-settings)
+- Supersedes the print behavior in [ADR-012](#adr-012--offline-and-filtered-report-exports) and [ADR-026](#adr-026--report-amount-visibility)
+
+**Context.** A PDF containing transaction rows exposes exact amounts even when dashboard values are masked. On-screen rows must remain available for review.
+
+**Decision.** Keep the visibility controls and screen behavior of ADR-026. Apply the same choice to PDF downloads and browser printing. Hidden amounts produce a masked report with charts and no transaction section. Revealed amounts produce the full report with every transaction regardless of pagination and filters. Show the active mode on the PDF button and hold the selection while preparing chart images.
+
+**Consequences.** Masked PDFs retain dates, names, category shares and report notes. Review these before sharing. CSV retains matching rows, and standalone HTML retains all data and offline controls. Older standalone copies need a fresh download to use this print behavior.
+
+## ADR-028 — Resumable imports and reports
+
+- Status: Accepted
+- Related tasks: [P8.1–P8.4](../roadmap.md#phase-8-resumable-imports-and-reports)
+- Supersedes the home page limit in [ADR-024](#adr-024--saved-report-summaries)
+
+**Context.** Leaving Import used to lose the browser's reference to an active review. A generated dashboard also had no selected destination in the menu.
+
+**Decision.** Use Import for the active review and Reports for confirmed dashboards. Keep three saved summaries on Import and load older Standard reports on demand in Reports. Reuse the revisioned preview and its idle limit from [ADR-005](#adr-005--revisioned-memory-backed-import-review). Keep only an opaque reference and nonfinancial view state in tab session storage. Never persist draft statements or passwords. Resume on demand without polling. Save pending field groups after 300 ms of inactivity or before following an in-app link. The draft endpoint checks the preview revision and accepts up to 512 groups per request within 128 KiB. This avoids parsing statements or recalculating totals while typing. Require users to apply or undo visible edits before confirmation. Exclude PDF passwords and pending file selections.
+
+**Consequences.** Returning to Import can restore the review without parsing uploads again. Discard, successful confirmation, idle expiration and application restart end it. Private reports remain outside history. This avoids keeping inactive pages mounted or adding a disk-backed draft store.
+
+## ADR-029 — Protect temporary edits and masked exports
+
+- Status: Accepted
+- Related task: [P8.5](../roadmap.md#phase-8-resumable-imports-and-reports)
+- Extends [ADR-027](#adr-027--masked-and-full-pdf-exports) and [ADR-028](#adr-028--resumable-imports-and-reports)
+
+**Context.** A visible-only autosave could erase edits on unchecked worksheets. A full draft could also prevent the user from applying a single correction. Merchant descriptions sometimes include currency amounts written with letters.
+
+**Decision.** Count hidden worksheet corrections and mappings against the same 512-group, 128 KiB budget as visible edits. Keep them in the temporary preview until the worksheet returns or its file is removed or replaced. Require server acknowledgement of worksheet and account changes before confirmation. Allow individual edits to use the existing revision-checked review endpoint when the remaining draft is too large to save. Lock treatment controls during submission.
+
+Mask currency-marked amounts in merchant descriptions, skipped rows and notes using the same visibility control as dashboard totals. Escape all text segments. Regenerate saved reports with template 24 on access when session data is available.
+
+**Consequences.** The memory and idle limits stay in place. Excess edits remain in the open tab until they fit. Users should check free text before sharing because unmarked numbers can be references, dates or amounts. Existing offline copies need a fresh download.
+
+## ADR-030 — Preview recovery and browser regression tests
+
+- Status: Accepted
+- Related task: [P8.6](../roadmap.md#phase-8-resumable-imports-and-reports)
+- Extends [ADR-028](#adr-028--resumable-imports-and-reports) and [ADR-029](#adr-029--protect-temporary-edits-and-masked-exports)
+
+**Context.** A failed restore could leave Import stuck on Retry. A user reading another page could miss the 15-minute deadline. Route tests alone cannot exercise tab navigation, browser timers or printed content.
+
+**Decision.** After two consecutive restore failures, offer a confirmed fresh start alongside Retry. Forget the tab reference immediately on confirmation and request deletion of that preview. A server response of 410 already establishes that the preview is gone, so return directly to file selection.
+
+Schedule the warning from the existing tab deadline. Recheck it when the page becomes visible. Leave the idle limit unchanged and let the user resume explicitly. Include the shared navigation in report template 25. Keep the review and treatment scripts in the page asset directory and embed them through the existing loader.
+
+Use [Playwright for Python](https://playwright.dev/python/) in an optional dependency group. Run the app on a temporary loopback port with isolated directories and synthetic statements. Run both pytest suites in a read-only GitHub Actions workflow alongside lint, type and lockfile checks.
+
+**Consequences.** Preview data stays in memory. If deletion cannot reach the app, the abandoned preview expires normally. Background tabs may delay timers. The server remains authoritative. Browser installation is needed only for browser tests. The regular test suite stays independent of browser availability.

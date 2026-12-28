@@ -12,7 +12,8 @@ async function editCategory(row) {
     const save = $("#editor button[type=submit]");
     save.disabled = true;
     $("#edit-error").textContent = "";
-    $("#detail").textContent = row.cells[1].textContent + "  /  " + row.cells[6].textContent;
+    $("#detail").textContent = row.cells[1].textContent;
+    $("#edit-amount").textContent = row.cells[6].textContent;
     $("#category").replaceChildren();
     if (!isPrivate) $("#future").hidden = true;
     dialog.showModal();
@@ -59,6 +60,9 @@ async function refreshReport(row, result) {
     const fresh = new DOMParser().parseFromString(await response.text(), "text/html");
     chartObserver?.disconnect();
     for (const chart of all(".js-plotly-plot")) Plotly.purge(chart);
+    // Keep the current page's privacy choice across an inline category correction.
+    fresh.querySelector("#toggle-totals").replaceWith($("#toggle-totals"));
+    fresh.querySelector("main").classList.toggle("totals-visible", $("main").classList.contains("totals-visible"));
     $("main").replaceWith(fresh.querySelector("main"));
     await bindDashboard(state, row.dataset.idx);
     const updated = all("#txn-table tbody tr").find(r => r.dataset.idx === row.dataset.idx);

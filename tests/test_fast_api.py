@@ -1492,12 +1492,174 @@ def test_full_history_and_corrected_summary(client, tmp_path):
         fast_api._save_session(key, {**session, "source_files": [f"test<{i}>.csv"]})
         (tmp_path / "reports" / f"report_{key}.html").write_text("report")
     home = client.get("/").text
-    assert home.count('class="session-entry"') == 10
-    assert 'id="more-reports"' in home
+    assert home.count('class="session-entry"') == 3
+    assert 'id="more-reports"' not in home
+    assert 'href="/report">View all reports' in home
+    assert 'class="session-delete"' not in home
+    library = client.get("/report")
+    assert library.headers["cache-control"] == "no-store"
+    assert library.text.count('class="session-entry"') == 10
+    assert 'id="more-reports"' in library.text
+    assert 'href="/report" aria-current="page"' in library.text
+    assert 'id="history-search"' in library.text
+    assert library.text.count('<strong class="total"><span>₹') == 30
+    assert 'aria-expanded="false" aria-controls="recent-sessions"' in home
+    assert home.count('<strong class="total"><span>₹') == 9
     assert client.post(f"/treatment/{sid}", json={"overrides": {"1": "transfer"}}).is_success
     history = client.get("/api/history")
     assert history.headers["cache-control"] == "no-store"
     assert history.text.count('class="session-entry"') == 12
     assert "test&lt;0&gt;.csv" in history.text
-    assert "Net savings<strong>₹150.25" in history.text
-    assert "Net savings<strong>₹125.15" in history.text
+    assert history.text.count('<strong class="total"><span>₹') == 36
+    assert 'Net savings<strong class="total"><span>₹150.25' in history.text
+    assert 'Net savings<strong class="total"><span>₹125.15' in history.text
+
+
+@pytest.mark.parametrize("mode", ["standard", "private"])
+def test_resume_pending_review_and_expiration(client, tmp_path, mode):
+    data = client.post("/preview", data={"mode": mode}, files={
+        "files": ("draft.csv", "Date,Description,Amount\n2026-01-01,Pay,120\nbad,Store,-10")
+    }).json()
+    route = f"/preview/{data['preview_id']}"
+    fields = {"row:0:0:3": ["2026-01-03", "Edited", "-15"]}
+    request = {"revision": data["revision"], "drafts": fields}
+    saved = client.post(route + "/drafts", json=request)
+    assert saved.is_success
+    assert client.post(route + "/drafts", json=request).status_code == 409
+    for url in ("/settings", "/accounts", "/report", "/"):
+        response = client.get(url)
+        assert response.is_success
+        assert "draft.csv" not in response.text
+        assert "Edited" not in response.text
+    resumed = client.get(route).json()
+    assert resumed["mode"] == mode and resumed["drafts"] == fields
+    assert resumed["transaction_count"] == 1
+    assert resumed["revision"] == saved.json()["revision"]
+    assert resumed["idle_seconds"] == 900
+    corrected = client.post(route, json={
+        "revision": resumed["revision"], "action": "correct", "file": 0,
+        "table": 0, "row": 3, "date": "2026-01-03", "description": "Edited", "amount": "-15",
+    })
+    assert corrected.is_success
+    restored = client.get(route).json()
+    assert restored["drafts"] == {}
+    assert restored["transaction_count"] == 2
+    assert restored["debit_total"] == 15
+    assert restored["sample"][1]["description"] == "Edited"
+    assert not any((tmp_path / "sessions").iterdir())
+    assert not any((tmp_path / "reports").iterdir())
+    fast_api.previews[data["preview_id"]].touched -= 901
+    assert client.get(route).status_code == 410
+    assert client.post(route + "/drafts", json=request).status_code == 410
+
+
+def test_resume_accounts_and_discard(client):
+    data = client.post("/preview", files={"files": ("review.csv", VALID_CSV)}).json()
+    route = f"/preview/{data['preview_id']}"
+    account = client.post("/api/accounts", json={
+        "nickname": "Test", "bank": "Example", "masked_number": "****2345",
+    }).json()["accounts"][0]
+    updated = client.get(route).json()
+    assert updated["accounts"] == [account]
+    assert updated["revision"] > data["revision"]
+    assert client.get(route).json()["revision"] == updated["revision"]
+    assigned = client.post(route, json={
+        "action": "account", "file": 0, "table": 0, "account_id": account["id"],
+        "revision": updated["revision"],
+    }).json()
+    assert assigned["files"][0]["tables"][0]["account_id"] == account["id"]
+    client.delete(f"/api/accounts/{account['id']}")
+    removed = client.get(route).json()
+    assert removed["accounts"] == []
+    assert removed["files"][0]["tables"][0]["account_id"] == ""
+    assert client.delete(route).is_success
+    assert client.get(route).status_code == 410
+
+
+def test_draft_limits_and_confirmation(client):
+    data = client.post("/preview", files={"files": ("review.csv", VALID_CSV)}).json()
+    route = f"/preview/{data['preview_id']}"
+    for invalid in ({"password": ["secret"]}, {"dates": [{}]}, []):
+        assert client.post(route + "/drafts", json={
+            "revision": data["revision"], "drafts": invalid
+        }).status_code == 400
+    assert client.post(route + "/drafts", json={
+        "revision": data["revision"], "drafts": {"dates": ["x" * 140000]}
+    }).status_code == 413
+    assert client.get(route).json()["drafts"] == {}
+    draft = client.post(route + "/drafts", json={
+        "revision": data["revision"], "drafts": {"dates": ["2024-01-01", ""]}
+    }).json()
+    assert client.post("/analyze", json={
+        "preview_id": data["preview_id"], "revision": data["revision"]
+    }).status_code == 409
+    pending = client.post("/analyze", json={
+        "preview_id": data["preview_id"], "revision": draft["revision"]
+    })
+    assert pending.status_code == 422 and "pending edits" in pending.json()["error"]
+    applied = client.post(route, json={
+        "revision": draft["revision"], "action": "dates", "date_from": "2024-01-01"
+    }).json()
+    assert applied["drafts"] == {}
+    result = client.post("/analyze", json={
+        "preview_id": data["preview_id"], "revision": applied["revision"]
+    }).json()
+    assert client.get(route).status_code == 410
+    assert "review.csv" in client.get("/report").text
+    assert "drafts" not in fast_api._load_session(result["report_url"].split("/")[-1])
+
+
+@pytest.mark.parametrize("mode", ["standard", "private"])
+@pytest.mark.parametrize("operation", ["remove", "replace"])
+def test_hidden_sheet_drafts_survive_visible_saves(client, tmp_path, mode, operation):
+    book = write_workbook(tmp_path / "pending.xlsx", {
+        "First": [["Date", "Description", "Amount"], ["bad", "Memo", -10], ["2026-01-01", "Pay", 20]],
+        "Second": [["Date", "Description", "Amount"], ["2026-02-01", "Store", -2]],
+    })
+    data = client.post("/preview", data={"mode": mode}, files={"files": (book.name, book.read_bytes())}).json()
+    path = f"/preview/{data['preview_id']}"
+    edits = {"row:0:0:2": ["2026-01-02", "Correction", "-10"], "mapping:0:0": ["1", "0", "1", "2"]}
+    sheet = {"action": "select", "file": 0, "table": 0}
+    saved = client.post(path + "/drafts", json={"revision": data["revision"], "drafts": edits}).json()
+    hidden = client.post(path, json={**sheet, "selected": False, "revision": saved["revision"]}).json()
+    assert hidden["drafts"] == {} and hidden["can_confirm"]
+    assert hidden["draft_limits"]["groups"] == 510
+    # Each request fits on its own, but the hidden edits count against both limits.
+    for overflow in (
+        {f"row:0:1:{i}": ["x"] for i in range(511)},
+        {"row:0:1:2": ["x" * (hidden["draft_limits"]["bytes"] - 5)]},
+    ):
+        response = client.post(path + "/drafts", json={"revision": hidden["revision"], "drafts": overflow})
+        assert response.status_code == 413 and "Apply or undo" in response.json()["error"]
+    dates = {"dates": ["2025-01-01", ""]}
+    changed = client.post(path + "/drafts", json={"revision": hidden["revision"], "drafts": dates}).json()
+    assert client.get(path).json()["drafts"] == dates
+    restored = client.post(path, json={**sheet, "selected": True, "revision": changed["revision"]}).json()
+    assert restored["drafts"] == edits | dates
+    revision = client.post(path, json={**sheet, "selected": False, "revision": restored["revision"]}).json()["revision"]
+    if operation == "remove":
+        response = client.post(path, json={"revision": revision, "action": "remove", "file": 0})
+    else:
+        response = client.post(path + "/files/0", data={"revision": revision}, files={
+            "file": ("new.csv", VALID_CSV),
+        })
+    assert response.is_success and response.json()["drafts"] == dates
+    assert fast_api.previews[data["preview_id"]].drafts == dates
+
+
+def test_draft_limit_keeps_revision_and_allows_single_correction(client):
+    csv = "Date,Description,Amount\n2026-01-01,Salary,100\nbad,Shop,-5\nbad,Food,-20"
+    data = client.post("/preview", files={"files": ("pending.csv", csv)}).json()
+    path = f"/preview/{data['preview_id']}"
+    fields = {"row:0:0:4": ["2026-02-01", "Meal", "-20"]}
+    saved = client.post(path + "/drafts", json={"revision": data["revision"], "drafts": fields}).json()
+    for drafts in ({"dates": ["x" * 140000]}, {f"row:0:0:{i}": ["x"] for i in range(513)}):
+        response = client.post(path + "/drafts", json={"revision": saved["revision"], "drafts": drafts})
+        assert response.status_code == 413
+        assert client.get(path).json()["drafts"] == fields
+    applied = client.post(path, json={
+        "revision": saved["revision"], "action": "correct", "file": 0, "table": 0, "row": 3,
+        "date": "2026-01-02", "description": "Market", "amount": "-5",
+    }).json()
+    assert applied["counts"]["corrected"] == 1
+    assert applied["drafts"] == fields

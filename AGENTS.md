@@ -33,10 +33,10 @@ The application is aimed at personal bank statements, including Indian bank form
 - Install the Git hooks with `uv run pre-commit install`; the configured pre-commit hooks run both checks and validate the staged application version.
 - Start the web application from the repository root with `uv run python -m app`. For development reload, use `uv run python -m app --reload`. Install locked dependencies with `uv sync --locked`.
 - `app/` is organized into `statements/` (imports and review), `categorization/` (rules and matching), `analysis/` (accounts, treatments and financial summaries), and `web/` (page assets and report rendering). Use `from app.<package>.<module> import ...` for these modules.
-- `main.py` and `test_pipeline.py` are CLI/example scripts, not the FastAPI entry point. The web entry point is `app/fast_api.py`.
+- `app/__main__.py` launches the FastAPI application in `app/fast_api.py`.
 - `app/templates/index.html`, `settings.html`, and `review.html` are plain HTML pages read directly from disk. Their JavaScript calls the JSON/API routes for dynamic behavior. `report.html` is the report template rendered by Jinja2 in `app/web/report_builder.py`.
 - `data/rules.json` stores user-edited rules when present. `uploads/`, `reports/`, and `sessions/` hold temporary uploads, generated reports, and session state; these directories are ignored by Git. Do not treat their contents as source code or overwrite user data casually.
-- `tests/` contains pytest tests for parser, categorizer, rules store, analyzer, report builder, and integration flow. Pytest configuration is in `pyproject.toml`.
+- `tests/` contains pytest tests for parser, categorizer, rules store, analyzer, report builder, and integration flow. Run the optional Playwright suite in `tests/browser/` separately with `uv run --locked --group browser pytest tests/browser`. See the README for browser setup. Pytest configuration is in `pyproject.toml`.
 
 ## Request flow and module responsibilities
 
@@ -93,7 +93,7 @@ Preview identifiers are unrelated to saved sessions. Previews are process-local,
 
 - `review_page()` uses `app/templates/review.html` via the shared page loader. Keep review-specific placeholders and page assets aligned with its route.
 - `app/web/report_builder.py` currently loads `app/templates/report.html` using `Environment.from_string()`. It does not use a `FileSystemLoader` for app pages.
-- The README documents the rule pattern syntax, and the root-level `main.py` and `test_pipeline.py` examples use the synthetic CSV in `tests/fixtures/`. The latter writes a standalone report to `reports/synthetic-example.html`.
+- The README documents the rule pattern syntax and the synthetic statement in `tests/fixtures/axis_reversed_columns.csv`.
 
 ## Change guidance
 

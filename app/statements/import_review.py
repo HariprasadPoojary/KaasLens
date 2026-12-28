@@ -3,7 +3,9 @@
 from dataclasses import dataclass, field
 from datetime import date
 from io import BytesIO
+import json
 from pathlib import Path
+import re
 import time
 import uuid
 
@@ -31,10 +33,20 @@ from app.statements.statement_rows import (
 
 PREVIEW_IDLE_SECONDS = 15 * 60
 MAX_PREVIEWS = 4
+MAX_DRAFT_BYTES = 128 * 1024
+MAX_DRAFT_GROUPS = 512
 MAX_SOURCE_ROWS = 100_000
 MAX_SOURCE_CELLS = 500_000
 MAX_SOURCE_CHARS = 20_000_000
 MAX_EDIT_CHARS = 1_000_000
+
+
+class DraftLimitError(ValueError):
+    """The visible and temporarily hidden edits exceed the preview budget."""
+
+
+def draft_bytes(drafts: dict[str, list[str]]) -> int:
+    return len(json.dumps(drafts, ensure_ascii=False, separators=(",", ":")).encode("utf-8"))
 
 
 def parse_range(start: object, end: object) -> tuple[date | None, date | None]:
@@ -331,6 +343,58 @@ class Preview:
     accounts: list[dict[str, str]] = field(default_factory=list)
     transfer_decisions: dict[str, list[str]] = field(default_factory=dict)
 
+    # Unapplied form fields are never input to analysis or saved sessions.
+    drafts: dict[str, list[str]] = field(default_factory=dict)
+
+    def inactive_drafts(self) -> dict[str, list[str]]:
+        # Autosaves replace visible edits only. Unchecking a worksheet is reversible.
+        hidden = {
+            (str(i), str(j))
+            for i, source in enumerate(self.files)
+            for j, sheet in enumerate(source.tables)
+            if not sheet.selected
+        }
+        result = {}
+        for key, values in self.drafts.items():
+            parts = key.split(":", 3)
+            if len(parts) >= 3 and parts[0] in {"row", "mapping"} and (parts[1], parts[2]) in hidden:
+                result[key] = values
+        return result
+
+    def save_drafts(self, drafts: object) -> None:
+        if not isinstance(drafts, dict):
+            raise ValueError("Invalid pending edits.")
+        for key, values in drafts.items():
+            if (
+                not re.fullmatch(r"dates|(?:row|mapping|transfer|overlap):[0-9:|]+", key)
+                or not isinstance(values, list)
+                or not all(isinstance(value, str) for value in values)
+            ):
+                raise ValueError("Invalid pending edit.")
+        combined = drafts | self.inactive_drafts()
+        if len(combined) > MAX_DRAFT_GROUPS or draft_bytes(combined) > MAX_DRAFT_BYTES:
+            raise DraftLimitError("Apply or undo some pending edits before saving more.")
+        self.drafts = combined
+        self.revision += 1
+
+    def forget_file_drafts(self, index: int) -> None:
+        for key in list(self.drafts):
+            if key.startswith((f"row:{index}:", f"mapping:{index}:")):
+                del self.drafts[key]
+
+    def refresh_accounts(self, accounts: list[dict[str, str]]) -> None:
+        if accounts == self.accounts:
+            return
+        available = {account["id"] for account in accounts}
+        for file in self.files:
+            for table in file.tables:
+                if table.account_id and table.account_id not in available:
+                    table.account_id = ""
+                    self.transfer_decisions.clear()
+                    self.decisions.clear()
+        self.accounts = accounts
+        self.revision += 1
+
     def check_size(
         self, replacement: PreviewFile | None = None, index: int | None = None
     ) -> None:
@@ -550,8 +614,30 @@ class Preview:
                 )
                 / 100
             )
+        # A worksheet can be deselected or a decision group can disappear after
+        # another correction. Only visible edits are actionable on this revision.
+        visible_drafts = {}
+        if self.drafts:
+            keys = {"dates"}
+            for source in file_details:
+                for sheet in source["tables"]:
+                    if not sheet["selected"] or sheet["header_row"] is None:
+                        continue
+                    keys.add(f"mapping:{source['index']}:{sheet['table']}")
+                    keys.update(f"row:{row['id']}" for row in sheet["flagged"])
+            keys.update(f"transfer:{group['id']}" for group in transfers)
+            keys.update(f"overlap:{group['id']}" for group in overlaps)
+            visible_drafts = {key: value for key, value in self.drafts.items() if key in keys}
+        inactive = self.inactive_drafts()
         result = {
             "preview_id": self.id,
+            "draft_limits": {
+                "groups": MAX_DRAFT_GROUPS - len(inactive),
+                "bytes": MAX_DRAFT_BYTES - (draft_bytes(inactive) - 1 if inactive else 0),
+                "request": MAX_DRAFT_BYTES,
+            },
+            "idle_seconds": PREVIEW_IDLE_SECONDS,
+            "drafts": visible_drafts,
             "mode": self.mode,
             "revision": self.revision,
             "files": file_details,
@@ -627,6 +713,7 @@ class Preview:
                 raise ValueError("Unknown statement file.")
             file = self.files[index]
             if action == "remove":
+                self.forget_file_drafts(index)
                 file.removed = True
                 file.tables.clear()
                 file.cells = file.chars = file.rows = 0
@@ -728,6 +815,14 @@ class Preview:
                     raise ValueError("Unknown review action.")
             self.decisions.clear()
             self.transfer_decisions.clear()
+        if action == "dates":
+            self.drafts.pop("dates", None)
+        elif action in {"transfer", "overlap"}:
+            self.drafts.pop(f"{action}:{body['group']}", None)
+        elif action in {"correct", "skip", "restore"}:
+            self.drafts.pop(f"row:{body['file']}:{body['table']}:{body['row']}", None)
+        elif action == "mapping":
+            self.drafts.pop(f"mapping:{body['file']}:{body['table']}", None)
         self.revision += 1
 
 
