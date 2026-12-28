@@ -12,7 +12,7 @@ from plotly.offline import get_plotlyjs
 from app.analysis.analyzer import AnalysisResult
 from app.web.app_shell import asset, favicon, navigation
 
-REPORT_VERSION = "18"
+REPORT_VERSION = "19"
 COLORS = ["#007c71", "#4268c1", "#d67634", "#8654a2", "#b94863", "#529bb7", "#b79631", "#647483"]
 INCOME, EXPENSE, SAVINGS = "#008570", "#d76237", "#284e9b"
 
@@ -46,7 +46,7 @@ def _charts(result: AnalysisResult, slices: list[dict]) -> dict:
         go.Scatter(name="Savings", x=months, y=[m.net for m in result.monthly],
                    mode="lines+markers", line=dict(color=SAVINGS, width=3), marker_size=8,
                    hovertemplate="Savings ₹%{y:,.2f}<extra></extra>"),
-        barmode="group", hoverdistance=6, bargap=.64 if len(months) == 1 else .3, bargroupgap=.1, barcornerradius=5, hovermode="closest",
+        height=292, barmode="group", hoverdistance=6, bargap=.64 if len(months) == 1 else .3, bargroupgap=.1, barcornerradius=3, hovermode="closest",
     )
     monthly["layout"]["xaxis"].update(type="category", tickangle=0)
     charts = {"monthly": monthly}
@@ -56,7 +56,7 @@ def _charts(result: AnalysisResult, slices: list[dict]) -> dict:
                    hole=.69, sort=False, direction="clockwise", textinfo="none",
                    marker=dict(colors=COLORS, line=dict(color="white", width=2)),
                    hovertemplate="%{label}<br>₹%{value:,.2f} (%{percent})<extra></extra>"),
-            height=210, annotations=[dict(text="Purchases", showarrow=False, font_size=15)],
+            height=184, annotations=[dict(text="Purchases", showarrow=False, font_size=13)],
         )
     if result.daily_expenses:
         days = list(result.daily_expenses)

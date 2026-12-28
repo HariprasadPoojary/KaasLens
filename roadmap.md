@@ -566,6 +566,10 @@ Item **5.3** moved to [Phase 13](#phase-13-open-source-readiness-and-public-laun
 
 **Verification for M10–M13.** 339 pytest tests passed. Ruff, mypy and offline lock validation passed. Browser checks used isolated synthetic data in Edge at widths from 320 to 1280 px with no unexpected console or page errors.
 
+- [x] **M14 Simplify import and report review.** Version **1.5.126** highlights the next available import action, keeps privacy choices visible and groups optional settings and routine checks under expandable headings. Report template 19 marks selectable totals. Transaction reviews adapt to small screens and enable saving after a change. See [ADR-007](docs/adr.md#adr-007--standard-and-private-analysis-lifecycles) and [ADR-012](docs/adr.md#adr-012--offline-and-filtered-report-exports).
+  - Verified 339 pytest tests with a fresh temporary directory, Ruff, mypy and offline lock validation.
+  - Checked isolated synthetic statements in Edge at 320, 390, 820 and 1280 px. Verified file and date errors, blocked confirmation and skipping a flagged row, private session closure, saved history search and reopening, account and rule edits, conflict details, retention, category and refund changes, dashboard filters, filtered CSV and offline HTML chart selection. The print preparation check intercepted the print dialog and confirmed all four charts and ten rows with a filter active. No unexpected browser errors.
+
 ## Completed baseline
 
 These checks preserve the previous roadmap's recorded progress. Commit references identify the original changes.

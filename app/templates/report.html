@@ -12,7 +12,7 @@
 <body>
 {% macro money(value) -%}{{ "−" if value < 0 else "" }}₹{{ "{:,.2f}".format(value|abs) }}{%- endmacro %}
 {% macro figure(kind, value, label='', options={}, style='') -%}
-<button class="figure {{ style }}" data-kind="{{ kind }}" data-options="{{ options|tojson|forceescape }}">
+<button title="View matching transactions" class="figure {{ style }}" data-kind="{{ kind }}" data-options="{{ options|tojson|forceescape }}">
     {% if label %}<span>{{ label }}</span> {% endif %}<b>{{ money(value) }}</b>
 </button>
 {%- endmacro %}
@@ -21,28 +21,28 @@
 {%- endmacro %}
 {% if session_id %}{{ navigation|safe }}{% endif %}
 <main data-session="{{ session_id or '' }}" data-private="{{ 'yes' if private else 'no' }}">
-    <div class="line">
+    <div class="line dashboard-heading">
         <div>
             <h1>Financial dashboard</h1>
             <strong>{{ result.date_from }} – {{ result.date_to }}</strong>
         </div>
         <div class="tools line">
             <a class="button primary" href="#transactions">Transactions ({{ table_transactions|length }})</a>
-            {% if session_id %}<a class="button" href="/report/{{ session_id }}/download" download>Download HTML · full report</a>{% endif %}
-            <button id="pdf">Download PDF · full report</button>
+            {% if session_id %}<a class="button" href="/report/{{ session_id }}/download" download>Download HTML</a>{% endif %}
+            <button id="pdf">Download PDF</button>
             {% if private %}<button class="danger" id="end-private">End private session</button>{% endif %}
         </div>
     </div>
     {% if private %}
-    <p class="notice">Private analysis expires after 15 minutes of inactivity or when the app stops. Downloaded copies remain on your device.</p>
+    <p class="notice">Private report · Expires after 15 minutes of inactivity or when the app stops. Downloads stay on this device.</p>
     {% elif not session_id %}
-    <p>Offline copy. Open the report in the running local app to edit categories or financial treatment.</p>
+    <p>Offline copy · Open in KaasLens to edit transactions</p>
     {% endif %}
     <div class="line context">
-        <span>Accounts included &nbsp; <strong>{{ result.accounts|map(attribute="account")|join(" / ") }}</strong></span>
+        <span>Accounts · <strong>{{ result.accounts|map(attribute="account")|join(" / ") }}</strong></span>
         {% if session_id %}<div class="line tools">
             {% if review_url %}<a href="{{ review_url }}">Review uncategorized ({{ uncategorized_count }})</a>{% endif %}
-            <a href="/treatment/{{ session_id }}">Review financial treatment</a>
+            <a href="/treatment/{{ session_id }}">Review transfers and refunds</a>
         </div>{% endif %}
     </div>
     <section class="panel summary" aria-label="Financial summary">
@@ -65,8 +65,8 @@
             {{ figure("out", result.cash_out, "Cash out") }}
         </div>
     </section>
-    <p class="sub tools">Select an amount or chart mark to see matching transactions. Cash flow includes internal transfers.</p>
-    <div class="plots">
+    <p class="sub">Cash flow includes internal transfers</p>
+    <div class="plots overview">
         <section class="panel">
             <h2>Monthly overview</h2>
             <div class="key">
@@ -78,7 +78,7 @@
             <p>Average monthly net expenses <strong>{{ money(result.total_expenses / result.total_months) }}</strong></p>
         </section>
         <section class="panel">
-            <h2>Where purchases went</h2>
+            <h2>Purchases by category</h2>
             {% if slices %}
             <div class="distribution">
                 {{ plot("share", "Gross purchase shares. Select a category in the adjacent key.") }}
@@ -92,7 +92,7 @@
                     {% endfor %}
                 </div>
             </div>
-            <p>{{ slices[0].label }} led purchases at {{ figure("purchase", slices[0].value, options={'category':slices[0].label}) }} before refunds.</p>
+            <p>Largest share · {{ slices[0].label }} {{ figure("purchase", slices[0].value, options={'category':slices[0].label}) }}</p>
             {% else %}<p>No purchases in this period. Refunds are counted separately.</p>{% endif %}
         </section>
     </div>
@@ -112,7 +112,7 @@
         <section class="panel">
             <h2>Daily net expenses</h2>
             {% if result.daily_expenses %}
-            <p>Purchases less refunds on days with activity.</p>
+            <p>Purchases less refunds on active days</p>
             {{ plot("daily", "Daily net expenses. Use from and to dates to inspect a day.") }}
             {% if peak and result.daily_expenses[peak] > 0 %}
             <p>Highest net spending on {{ peak_label }} {{ figure("expenses", result.daily_expenses[peak], options={'day':peak}) }}</p>
@@ -128,7 +128,7 @@
         </section>
     </div>
     <section id="categories" class="panel">
-        <h2>Category Summary</h2>
+        <h2>Category summary</h2>
         <div class="scroll" tabindex="0"><table>
             <thead><tr><th>Category</th><th>Transactions</th><th>Purchases</th><th>Refunds</th><th>Net expenses</th><th>Purchase share</th></tr></thead>
             <tbody>{% for c in result.by_category %}<tr>
@@ -189,7 +189,7 @@
         </div>
         <div class="tools">
             <form id="filters">
-                <label>Search<input id="txn-search" type="search" placeholder="Search rows"></label>
+                <label>Search<input id="txn-search" type="search" placeholder="Description or amount"></label>
                 <button id="toggle-filters" type="button" aria-expanded="false" aria-controls="more-filters">Filters</button>
                 <div id="more-filters">
                 <label>From date<input id="txn-date-from" type="date"></label>
@@ -212,7 +212,7 @@
                 <div id="txn-count" aria-live="polite"></div>
                 {{ pager() }}
             </div>
-            {% if session_id %}<p class="sub">Select a category to correct one transaction. Editing requires the running app.</p>{% endif %}
+            {% if session_id %}<span class="sub">Edit categories directly in the table</span>{% endif %}
             <div id="feedback" role="status"></div>
             <p id="txn-empty" hidden>No transactions match these filters. Check the dates or clear filters to see all transactions.</p>
         </div>
@@ -272,7 +272,7 @@
         <div id="future">
             <label><input type="checkbox" id="remember" checked>Remember this merchant for future <span id="direction"></span> payments</label>
             <label>Merchant word <input id="merchant" autocomplete="off" maxlength="40"></label>
-            <p class="sub">Use a business name from this payment. Leave blank to save only the correction. Never enter a personal name, address or reference.</p>
+            <p class="sub">Business names only. Leave blank for a one-time correction. Never enter personal details or references.</p>
             <p id="conflict"></p>
         </div>
         {% endif %}

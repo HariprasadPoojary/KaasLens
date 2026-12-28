@@ -79,8 +79,10 @@
                 }
                 filterHistory();
                 if (!document.querySelector(".session-entry")) {
+                    historySearch.value = "";
+                    historyStatus.textContent = "";
 					document.getElementById("recent-sessions").innerHTML =
-						'<p class="recent-empty">No reports yet. Upload a statement to create one.</p>';
+						'<p class="recent-empty">No saved reports yet</p>';
 				}
 			}
 
@@ -109,9 +111,7 @@
 			function addFiles(f) {
 				const supported = (file) => /\.(csv|xlsx|xls|pdf)$/i.test(file.name);
 				const invalid = f.filter((file) => !supported(file));
-				const errorBox = document.getElementById("error-box");
-				errorBox.style.display = invalid.length ? "block" : "none";
-				errorBox.textContent = invalid.length ? "Choose CSV, XLSX, XLS or PDF files. Unsupported: " + invalid.map((file) => file.name).join(", ") : "";
+				reportError(invalid.length ? "Unsupported file type · " + invalid.map(file => file.name).join(", ") : "");
 				selectedFiles.push(...f.filter(supported));
 				renderFileList();
 			}
@@ -133,17 +133,48 @@
 					size.textContent = `${(file.size / 1024).toFixed(1)} KB`;
 					const remove = document.createElement("button");
 					remove.className = "file-remove";
-					remove.textContent = "✕";
+					remove.textContent = "Remove";
 					remove.addEventListener("click", () => removeFile(index));
 					remove.setAttribute("aria-label", "Remove " + file.name);
                     item.append(name, size, remove);
 					fileList.append(item);
 				});
-				document
-					.getElementById("analyze-btn")
-					.disabled = !selectedFiles.length;
+				const count = selectedFiles.length;
+                zone.parentElement.classList.toggle("has-files", count > 0);
+                document.getElementById("drop-title").textContent = count
+                    ? count + (count === 1 ? " file selected" : " files selected")
+                    : "Drop bank statements here";
+                const choose = document.getElementById("choose-files");
+                choose.classList.toggle("primary", !count);
+                choose.textContent = count ? "Add files" : "Choose files";
+                document.getElementById("file-input").setAttribute("aria-label", choose.textContent);
+                document.getElementById("pdf-note").hidden = !selectedFiles.some(file => /\.pdf$/i.test(file.name));
+                document.getElementById("analyze-btn").disabled = !count;
 			}
-			function appendDateFilters(form) {
+			const dateFormat = new Intl.DateTimeFormat("en-IN", {
+                day: "numeric", month: "short", year: "numeric", timeZone: "UTC",
+            });
+            function readableDate(value) {
+                if (!value) return "";
+                const date = new Date(value);
+                return Number.isNaN(date.getTime()) ? value : dateFormat.format(date);
+            }
+            function dateSummary(from, to) {
+                from = readableDate(from);
+                to = readableDate(to);
+                if (from && to) return from + " – " + to;
+                if (from) return "From " + from;
+                if (to) return "Until " + to;
+                return "All dates";
+            }
+            const dateFrom = document.getElementById("date-from");
+            const dateTo = document.getElementById("date-to");
+            function updateDateLabel() {
+                document.getElementById("date-label").textContent = dateSummary(dateFrom.value, dateTo.value);
+            }
+            dateFrom.oninput = dateTo.oninput = updateDateLabel;
+            updateDateLabel();
+            function appendDateFilters(form) {
 				const from = document.getElementById("date-from").value;
 				const to = document.getElementById("date-to").value;
 				if (from) form.append("date_from", from);
@@ -155,7 +186,7 @@
                 if (className) element.className = className;
                 return element;
             }
-            const money = (value) => value == null ? "—" : value.toLocaleString("en-IN", {style: "currency", currency: "INR"});
+            const money = (value) => value == null ? "—" : value.toLocaleString("en-US", {style: "currency", currency: "INR"});
             function control(label, handler) {
                 const button = node("button", label, "review-control");
                 button.type = "button";
@@ -186,12 +217,15 @@
                 }
                 document.getElementById("preview-panel").hidden = true;
                 document.getElementById("selection-panel").hidden = false;
+                document.getElementById("file-input").focus({preventScroll: true});
+                window.scrollTo(0, 0);
                 reportError("");
             }
-            function renderMapping(parent, file, table) {
+            function renderMapping(parent, file, table, detected) {
                 const group = node("details", undefined, "review-item");
                 group.open = table.mapping_required;
-                group.append(node("summary", table.mapping_required ? "Confirm column mapping" : "Change column mapping"));
+                group.append(node("summary", table.mapping_required ? "Confirm column mapping" : "Column mapping"));
+                if (detected) group.append(detected);
                 const headerLabel = node("label", "Header row ", "review-field");
                 const header = node("select");
                 const options = [...table.header_options];
@@ -253,30 +287,38 @@
                 document.getElementById("refresh-preview").hidden = true;
                 const content = document.getElementById("preview-content");
                 content.replaceChildren();
-                content.append(node("p", data.mode === "private" ? "Private analysis · temporary" : "Standard analysis · saved locally", "preview-file"));
-                content.append(node("h2", "Review transactions"));
+                const heading = node("div", undefined, "line");
+                heading.append(node("h1", "Review transactions"),
+                    node("span", data.mode === "private" ? "Private · Temporary" : "Standard · Save on confirmation", "sub"));
+                content.append(heading);
                 const stats = node("div", undefined, "summary-stats");
                 const addStat = (label, value) => { const item = node("div", undefined, "summary-stat"); item.append(node("span", label), node("strong", value)); stats.append(item); };
                 addStat(data.review_required ? "Valid transactions" : "Transactions", String(data.transaction_count));
-                const readableDate = value => { const parts = value.split("-").map(Number); return parts.length === 3 ? new Intl.DateTimeFormat("en-IN", {day: "numeric", month: "short", year: "numeric", timeZone: "UTC"}).format(new Date(Date.UTC(parts[0], parts[1] - 1, parts[2]))) : value; };
                 if (data.date_range.length) addStat("Statement period", `${readableDate(data.date_range[0])} – ${readableDate(data.date_range[1])}`);
                 if (!data.review_required && data.can_confirm) { addStat("Credits", money(data.credit_total)); addStat("Debits", money(data.debit_total)); }
                 content.append(stats);
-                if (data.review_required) content.append(node("p", "Resolve the review items to confirm totals.", "preview-summary"));
+                if (data.review_required) content.append(node("p", "Review needed before you can open the report", "notice"));
                 else if (!data.can_confirm) content.append(node("p", "No transactions are included. Change the date filter, sheet selection or files.", "preview-summary"));
                 const counts = data.counts;
                 const breakdown = node("details", undefined, "summary-counts");
-                breakdown.append(node("summary", `${counts.final} included from ${counts.candidates} candidate rows · View row breakdown`), node("p", `Imported: ${counts.imported} · Corrected: ${counts.corrected} · Skipped: ${counts.skipped} · Unresolved: ${counts.unresolved}`), node("p", `Valid: ${counts.imported + counts.corrected} · Duplicate rows excluded: ${counts.duplicates} · Outside date filter: ${counts.filtered} · Included: ${counts.final}`));
+                breakdown.append(node("summary", `${counts.final} included from ${counts.candidates} rows · Details`), node("p", `Imported: ${counts.imported} · Corrected: ${counts.corrected} · Skipped: ${counts.skipped} · Unresolved: ${counts.unresolved}`), node("p", `Valid: ${counts.imported + counts.corrected} · Duplicate rows excluded: ${counts.duplicates} · Outside date filter: ${counts.filtered} · Included: ${counts.final}`));
                 content.append(breakdown);
                 const dates = node("div", undefined, "review-grid");
                 const from = inputField(dates, "From date", "date", data.date_from);
                 const to = inputField(dates, "To date", "date", data.date_to);
                 dates.append(control("Apply date filter", () => updateReview({action: "dates", date_from: from.value, date_to: to.value})));
-                content.append(dates);
+                const dateOptions = node("details", undefined, "preview-dates");
+                dateOptions.append(node("summary", "Date range · " + dateSummary(data.date_from, data.date_to)), dates);
+                dateOptions.open = !data.can_confirm && !data.review_required;
+                content.append(dateOptions);
                 for (const file of data.files) {
                     const card = node("div", undefined, "review-item");
-                    card.append(node("h3", `File ${file.index + 1} · ${file.name} · ${file.transaction_count} of ${file.candidate_count} candidate rows`));
-                    card.append(control("Remove file", () => updateReview({action: "remove", file: file.index})));
+                    const header = node("div", undefined, "line");
+                    const remove = control("Remove file", () => updateReview({action: "remove", file: file.index}));
+                    remove.classList.add("remove-file");
+                    header.append(node("h3", `File ${file.index + 1} · ${file.name}`),
+                        node("span", `${file.transaction_count} of ${file.candidate_count} rows`, "sub"), remove);
+                    card.append(header);
                     if (file.error) {
                         card.append(node("p", file.error, "preview-warning"));
                         if (file.password_required) {
@@ -311,7 +353,7 @@
                         }
                         if (table.selected && table.header_row !== null) {
                             if (data.accounts.length) {
-                                const label = node("label", "Owned account for this statement ");
+                                const label = node("label", "Account", "review-field");
                                 const select = node("select");
                                 const none = node("option", "Unassigned"); none.value = ""; select.append(none);
                                 for (const account of data.accounts) {
@@ -324,10 +366,19 @@
                             }
                             const fields = Object.entries(table.detected_columns).filter(([, value]) => value);
                             const factList = entries => { const list = node("dl", undefined, "review-facts"); for (const [label, value] of entries) { const fact = node("div", undefined, "review-fact"); fact.append(node("dt", label), node("dd", String(value))); list.append(fact); } return list; };
-                            if (fields.length) { block.append(node("p", "Detected columns", "balance-heading"), factList(fields.map(([key, value]) => [key.charAt(0).toUpperCase() + key.slice(1), value]))); }
-                            renderMapping(block, file, table);
+                            const detected = fields.length ? factList(fields.map(([key, value]) =>
+                                [key.charAt(0).toUpperCase() + key.slice(1), value])) : null;
+                            renderMapping(block, file, table, detected);
                             const check = table.reconciliation;
-                            if (check?.status && check.status !== "unavailable") block.append(node("p", `Full statement balance: ${check.status}`, "balance-heading"), node("p", `${check.matching_transitions} of ${check.checked_transitions} balance changes matched`, "preview-file"), factList([["Opening", money(check.opening_balance)], ["Movement", money(check.movement)], ["Closing", money(check.closing_balance)], ["Difference", money(check.difference)]]));
+                            if (check?.status && check.status !== "unavailable") {
+                                const balance = node("details", undefined, "review-item");
+                                balance.open = check.status !== "reconciled";
+                                balance.append(node("summary", `Full statement balance · ${check.status}`),
+                                    node("p", `${check.matching_transitions} of ${check.checked_transitions} balance changes matched`),
+                                    factList([["Opening", money(check.opening_balance)], ["Movement", money(check.movement)],
+                                        ["Closing", money(check.closing_balance)], ["Difference", money(check.difference)]]));
+                                block.append(balance);
+                            }
                             if (table.footer?.start_row) block.append(node("p", `Non-transaction footer excluded · ${table.footer.location || `${table.name === null ? "lines" : "rows"} ${table.footer.start_row}–${table.footer.end_row}`} (notes and summaries)`, "preview-file"));
                             for (const row of table.flagged) renderFlagged(block, file, table, row);
                         }
@@ -338,14 +389,14 @@
                 for (const group of data.transfers) {
                     const block = node("div", undefined, "review-item");
                     block.append(node("h3", group.certain ? "Matched internal transfer" : "Possible internal transfer"),
-                        node("p", group.decision === null ? "Review equal opposite movements. Select only confirmed transfer entries, or leave all unchecked to keep their ordinary treatment." : "Transfer treatment recorded. Uncheck any entry to undo its transfer treatment."));
+                        node("p", group.decision === null ? "Select transfers between your accounts. Leave other payments unchecked." : "Saved. Uncheck a payment to undo its transfer status."));
                     const choices = [];
                     for (const row of group.rows) {
                         const label = node("label", undefined, "preview-file"); label.style.display = "block";
                         const checkbox = node("input"); checkbox.type = "checkbox";
                         checkbox.checked = group.decision?.includes(row.id) || false;
                         choices.push([row.id, checkbox]);
-                        label.append(checkbox, document.createTextNode(` ${row.date} · ${row.account} · ${row.description} · ₹${row.amount.toFixed(2)}${row.reference ? " · Ref " + row.reference : ""}`));
+                        label.append(checkbox, document.createTextNode(` ${row.date} · ${row.account} · ${row.description} · ${money(row.amount)}${row.reference ? " · Ref " + row.reference : ""}`));
                         block.append(label);
                     }
                     block.append(control("Save transfer decision", () => updateReview({action: "transfer", group: group.id, marked: choices.filter(([, box]) => box.checked).map(([id]) => id)})));
@@ -353,7 +404,7 @@
                 }
                 for (const group of data.overlaps) {
                     const block = node("div", undefined, "review-item");
-                    block.append(node("h3", group.decision === null ? "Possible overlapping transactions" : "Overlap decision saved"), node("p", "Mark only the copies you want to exclude. Leave all unchecked to keep genuine repeats.", "preview-file"));
+                    block.append(node("h3", group.decision === null ? "Possible overlapping transactions" : "Overlap decision saved"), node("p", "Select copies to exclude. Leave unchecked to keep all payments.", "preview-file"));
                     const choices = [];
                     for (const row of group.rows) {
                         const label = node("label", undefined, "preview-file"); label.style.display = "block";
@@ -372,7 +423,7 @@
                 }
                 if (data.warnings.length) {
                     const block = node("details", undefined, "review-item");
-                    block.append(node("summary", `Parser warnings (${data.warnings.length})`));
+                    block.append(node("summary", `Import warnings (${data.warnings.length})`));
                     for (const warning of data.warnings) block.append(node("p", warning, "preview-warning"));
                     content.append(block);
                 }
@@ -384,7 +435,7 @@
                 const body = table.createTBody();
                 for (const row of data.sample) {
                     const tr = body.insertRow();
-                    for (const value of [row.date, row.description, money(row.amount), row.type, `File ${row.file_index + 1} · ${row.source_file}${row.sheet ? ` / ${row.sheet}` : ""} · ${row.location || `row ${row.row}`}`]) tr.insertCell().textContent = value;
+                    for (const value of [readableDate(row.date), row.description, money(row.amount), row.type, `File ${row.file_index + 1} · ${row.source_file}${row.sheet ? ` / ${row.sheet}` : ""} · ${row.location || `row ${row.row}`}`]) tr.insertCell().textContent = value;
                 }
                 wrap.append(table); content.append(wrap);
             }
@@ -416,10 +467,17 @@
             function reloadPreview() { return reviewRequest(`/preview/${activePreview.preview_id}`, {method: "GET"}); }
             async function previewFiles() {
                 if (!selectedFiles.length || reviewBusy) return;
+                if (dateFrom.value && dateTo.value && dateFrom.value > dateTo.value) {
+                    dateTo.closest("details").open = true;
+                    dateTo.focus();
+                    reportError("End date must be on or after the start date");
+                    return;
+                }
                 reviewBusy = true;
                 const btn = document.getElementById("analyze-btn");
                 const progress = document.getElementById("progress");
-                btn.disabled = true; progress.style.display = "block"; reportError("");
+                btn.disabled = true; zone.parentElement.inert = true;
+                progress.style.display = "block"; reportError("");
                 try {
                     const form = new FormData(); selectedFiles.forEach(file => form.append("files", file)); appendDateFilters(form);
                     form.append("mode", document.querySelector('input[name="mode"]:checked').value);
@@ -432,7 +490,7 @@
                     document.getElementById("preview-panel").focus({preventScroll:true});
                     window.scrollTo(0,0);
                 } catch (error) { reportError(error.message); }
-                finally { btn.disabled = false; progress.style.display = "none"; reviewBusy = false; }
+                finally { zone.parentElement.inert = false; btn.disabled = !selectedFiles.length; progress.style.display = "none"; reviewBusy = false; }
             }
             async function submitFiles() {
                 if (!activePreview?.can_confirm || reviewBusy) return;

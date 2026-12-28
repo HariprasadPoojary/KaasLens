@@ -14,10 +14,9 @@ __STYLES__
 __NAV__
 <main>
 <a href="__REPORT_URL__">Back to report</a>
-        <h1>Review uncategorized transactions</h1>
-        <p>Choose a category for any of these __OTHER_COUNT__ transactions. Leave the others as they are.</p>
-        <p id="mode-description"></p>
+        <h1>Uncategorized transactions</h1>
         __REMEMBER_CONTROL__
+        <p class="sub" id="mode-description"></p>
         __RECORDS__
         <div class="line review-tools">
             <input id="review-search" type="search" aria-label="Search transactions" placeholder="Search descriptions">
@@ -36,14 +35,14 @@ __NAV__
 						<th>Description</th>
 						<th>Amount</th>
 						<th>Current</th>
-						<th>Assign to</th>
+						<th>New category</th>
 					</tr>
 				</thead>
 				<tbody></tbody>
 			</table>
 		</div>
 		<div class="actions review-save">
-			<button class="primary" id="save-btn" onclick="saveChanges()">
+			<button class="primary" id="save-btn" disabled onclick="saveChanges()">
 				Save categories
 			</button>
 			<span class="change-count" id="change-count"></span>
@@ -55,8 +54,8 @@ __NAV__
             const sessionId = __SESSION_ID__;
 			const privateMode = "__REVIEW_MODE__" === "private";
 			document.getElementById("mode-description").textContent = privateMode
-				? "Private analysis. Corrections apply to this temporary report only."
-				: "Standard analysis. Only recognized business names can be remembered here. Use the dashboard for other merchants.";
+				? "Changes apply only to this private report"
+				: "Use the dashboard to remember other merchants";
 			if (privateMode) window.addEventListener("pageshow", event => { if (event.persisted) window.location.reload(); });
 			const overrides = {};
             const records = [...document.getElementById("records").content.children];
@@ -132,6 +131,7 @@ __NAV__
             });
 			function updateCount() {
 				const n = Object.keys(overrides).length;
+				document.getElementById("save-btn").disabled = !n || locked;
 				const el = document.getElementById("change-count");
 				el.innerHTML =
 					n > 0
@@ -141,7 +141,7 @@ __NAV__
 			async function saveChanges() {
 				if (!Object.keys(overrides).length) {
 					document.getElementById("status").textContent =
-						"⚠ No changes made.";
+						"No changes to save";
 					return;
 				}
 				const btn = document.getElementById("save-btn");
@@ -149,7 +149,7 @@ __NAV__
 				btn.disabled = locked = true;
                 showPage(current);
 				status.innerHTML =
-					'<span class="spinner"></span>Regenerating...';
+					'Updating report…';
 				try {
 					const res = await fetch(`/review/${sessionId}`, {
 						method: "POST",
@@ -171,7 +171,7 @@ __NAV__
                         document.getElementById("change-count").textContent = "";
                     } else window.location.href = data.report_url;
 				} catch (err) {
-					status.textContent = "⚠ " + err.message;
+					status.textContent = err.message;
 					btn.disabled = locked = false;
                     showPage(current);
 				}

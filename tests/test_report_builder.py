@@ -161,7 +161,7 @@ class TestReportContent:
             assert html.count(f'data-idx="{index}"') == 1
 
     def test_category_summary_present(self, report_html):
-        assert "Category Summary" in report_html or "CATEGORY SUMMARY" in report_html
+        assert "<h2>Category summary</h2>" in report_html
 
     def test_report_dates_include_may_and_september(self, analysis_result, tmp_path):
         analysis_result.transactions.loc[0, "date"] = "31 May 2024"

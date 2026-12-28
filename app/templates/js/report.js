@@ -3,7 +3,7 @@ const all = (selector) => [...document.querySelectorAll(selector)];
 const session = $("main").dataset.session;
 const isPrivate = $("main").dataset.private === "yes";
 const money = (paise) =>
-	(paise / 100).toLocaleString("en-IN", {
+	(paise / 100).toLocaleString("en-US", {
 		style: "currency",
 		currency: "INR",
 	});

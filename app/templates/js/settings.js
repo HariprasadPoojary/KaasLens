@@ -17,7 +17,7 @@
                 if (changed) {
                     document.getElementById("status").textContent = "";
                     checkId++;
-                    document.getElementById("matches").textContent = "Draft edited. Check matches to refresh results.";
+                    document.getElementById("matches").textContent = document.getElementById("example").value ? "Check rules again to update matches" : "";
                     document.getElementById("matches").className = "sub";
                 }
             }
@@ -106,7 +106,12 @@
                 }
 			}
 
-			function render() {
+			function ruleIcon(path) {
+                return `<svg aria-hidden="true" width="18" height="18" viewBox="0 0 24 24" fill="none"
+                    stroke="currentColor" stroke-width="1.5" stroke-linecap="round" stroke-linejoin="round">
+                    <path d="${path}"/></svg>`;
+            }
+            function render() {
 				updateDraft();
 				if (!rules.length) {
 					list.innerHTML =
@@ -124,15 +129,15 @@
             <input aria-label="Category name" class="cat-name-input" value="${esc(r.category)}" onclick="event.stopPropagation()"
                    oninput="rules[${ri}].category=this.value" placeholder="Category name"/>
             <select aria-label="Rule direction" class="type-select" onchange="rules[${ri}].txn_type=this.value" onclick="event.stopPropagation()">
-              <option value="both" ${r.txn_type === "both" ? "selected" : ""}>both</option>
-              <option value="credit" ${r.txn_type === "credit" ? "selected" : ""}>credit only</option>
-              <option value="debit" ${r.txn_type === "debit" ? "selected" : ""}>debit only</option>
+              <option value="both" ${r.txn_type === "both" ? "selected" : ""}>Both directions</option>
+              <option value="credit" ${r.txn_type === "credit" ? "selected" : ""}>Credit only</option>
+              <option value="debit" ${r.txn_type === "debit" ? "selected" : ""}>Debit only</option>
             </select>
             <button class="cat-pattern-count" onclick="toggleCard(${ri})">${r.patterns.length} pattern${r.patterns.length !== 1 ? "s" : ""}</button>
           </div>
-          <button aria-label="Raise priority" onclick="moveRule(${ri},-1)" ${!ri?'disabled':''}>↑</button>
-          <button aria-label="Lower priority" onclick="moveRule(${ri},1)" ${ri===rules.length-1?'disabled':''}>↓</button>
-          <button aria-label="Delete rule ${ri+1}" class="cat-del" onclick="event.stopPropagation();delCat(${ri})" title="Delete">✕</button>
+          <button title="Raise priority" aria-label="Raise priority" onclick="moveRule(${ri},-1)" ${!ri?'disabled':''}>${ruleIcon("M12 20V4m-7 7 7-7 7 7")}</button>
+          <button title="Lower priority" aria-label="Lower priority" onclick="moveRule(${ri},1)" ${ri===rules.length-1?'disabled':''}>${ruleIcon("M12 4v16m-7-7 7 7 7-7")}</button>
+          <button aria-label="Delete rule ${ri+1}" class="cat-del" onclick="event.stopPropagation();delCat(${ri})" title="Delete">${ruleIcon("M6 6l12 12M6 18 18 6")}</button>
         </div>
         <div class="cat-body" id="body-${ri}">
           <div class="patterns" id="pats-${ri}">
@@ -144,14 +149,14 @@
                 <div class="pattern-row">
                   <input aria-label="Pattern ${pi+1}" class="pattern-input" value="${esc(p)}"  placeholder="e.g. Zomato"
                          oninput="rules[${ri}].patterns[${pi}]=this.value"/>
-                  <button aria-label="Remove pattern" class="del-pat" onclick="delPat(${ri},${pi})">✕</button>
+                  <button aria-label="Remove pattern" class="del-pat" onclick="delPat(${ri},${pi})">${ruleIcon("M6 6l12 12M6 18 18 6")}</button>
                 </div>`,
 							)
 							.join("")
 					: '<div class="empty-pat">No patterns yet.</div>'
 			}
           </div>
-          <button class="add-pat" onclick="addPat(${ri})">+ Add pattern</button>
+          <button class="add-pat" onclick="addPat(${ri})">Add pattern</button>
         </div>
       </div>`,
 					)
@@ -188,12 +193,14 @@
                     target.replaceChildren();
                     if (matches) { const p = document.createElement("p"); p.textContent = matches; target.append(p); }
                     if (result.conflicts.length) {
-                        const heading = document.createElement("p");
+                        const details = document.createElement("details");
+                        const heading = document.createElement("summary");
                         heading.textContent = `Rule conflicts (${result.conflicts.length})`;
                         const list = document.createElement("ul");
                         for (const conflict of result.conflicts) { const item = document.createElement("li"); item.textContent = conflict; list.append(item); }
-                        target.append(heading, list);
-                    } else if (!matches) target.textContent = "No obvious conflicts. Try an example to check overlapping patterns.";
+                        details.append(heading, list);
+                        target.append(details);
+                    } else if (!matches) target.textContent = "No obvious conflicts";
                     target.className = result.conflicts.length ? "notice" : "notice ok";
                 } catch (error) {
                     if (id !== checkId) return;
@@ -275,7 +282,7 @@
 					await checkRules();
 				} catch (err) {
 					s.className = "err";
-					s.textContent = "⚠ " + err.message;
+					s.textContent = err.message;
 				} finally { setBusy(false); }
 			}
 			async function resetRules(button) {

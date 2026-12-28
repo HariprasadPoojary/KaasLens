@@ -18,10 +18,10 @@ For development, see [Run with automatic reload](#run-with-automatic-reload).
 
 ## Analyze statements
 
-1. Choose **Standard** to save a report locally, or **Private** for a temporary, memory-only analysis.
-2. Add one or more CSV, Excel (`.xlsx`, `.xls`), or selectable-text PDF statements. Optionally select a date range.
+1. Select **Choose files** or drop one or more CSV, Excel (`.xlsx`, `.xls`), or selectable-text PDF statements.
+2. Keep **Standard** to save locally or choose **Private** for a temporary, memory-only report. **Date range** defaults to all dates.
 3. Preview the import, review mappings and warnings, correct or skip flagged rows, and resolve possible overlaps. Optionally assign registered accounts and review transfers.
-4. Confirm to open the dashboard. Explore financial and cash flow summaries, charts and transactions; correct categories or financial treatment as needed.
+4. Select **Confirm and open report** to open the dashboard. Explore financial and cash flow summaries, charts and transactions; correct categories or financial treatment as needed.
 
 The transaction table shows 50 rows per page. Search, filters and sorting apply across all pages. On small screens, open **Filters** for date, category, direction and treatment. The dashboard exports all matching transactions to CSV, the complete report as offline HTML, and the complete report to PDF through your browser's print dialog. Editing requires the running application. Accounts and categorization rules can be managed from the navigation bar.
 
@@ -29,7 +29,7 @@ The transaction table shows 50 rows per page. Search, filters and sorting apply 
 
 - Open **Recent reports** to compare income, net expenses and net savings for saved Standard reports. The ten most recent appear first. Search by filename, displayed date or session ID to include older reports, or choose **Show all reports**. Private reports never appear here.
 - Open **Review uncategorized** on a dashboard to assign categories. Search descriptions and move between pages of 50 transactions. **Save categories** applies all pending changes, including those hidden by your search. Save before leaving the page.
-- Charts load as you scroll. Downloaded HTML includes the chart library and all transactions, so search, chart selections and CSV export work offline. Use **Download PDF** to prepare every chart and transaction for printing. Download a fresh HTML copy to get improvements in new versions.
+- Select an underlined amount or a chart item to see matching transactions. Charts load as you scroll. Downloaded HTML includes the chart library and all transactions, so search, chart selections and CSV export work offline. Use **Download PDF** to prepare every chart and transaction for printing. Download a fresh HTML copy to get improvements in new versions.
 
 ## Import and calculations
 
@@ -42,7 +42,7 @@ The transaction table shows 50 rows per page. Search, filters and sorting apply 
 
 ## Rules and privacy
 
-Search **Settings → Category rules** by category or pattern. **Expand all** opens the matching rules. Search preserves the full priority order. Use the arrows to change priority, then check an example payment and select **Save changes**. The unsaved indicator stays visible while your draft differs from the saved rules. **Reload** offers to discard pending edits.
+Search **Settings → Category rules** by category or pattern. **Expand all** opens the matching rules. Search preserves the full priority order. Use the arrows to change priority, then open **Test a payment** to check a match before selecting **Save changes**. The unsaved indicator stays visible while your draft differs from the saved rules. **Reload** offers to discard pending edits.
 
 Rules are evaluated in order; the first match wins. In Settings, use plain text for a case-insensitive literal, `case:` for a case-sensitive literal, `re:` for a case-insensitive regular expression, or `re:case:` for a case-sensitive regular expression. Rules can apply to credits, debits or both. Standard-mode merchant corrections can be remembered for future imports; private corrections are temporary.
 

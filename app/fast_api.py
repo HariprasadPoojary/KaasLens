@@ -406,7 +406,7 @@ def _recent_sessions_html(limit: int | None = 10) -> str:
 
     reports.sort(reverse=True)
     if not reports:
-        return '<p class="recent-empty">' "No reports yet. Upload a statement to create one." "</p>"
+        return '<p class="recent-empty">' "No saved reports yet" "</p>"
 
     items: list[str] = []
     for modified, session_id in reports:
@@ -455,7 +455,7 @@ def _recent_sessions_html(limit: int | None = 10) -> str:
             "</div>"
         )
     return "".join(items) or (
-        '<p class="recent-empty">' "No reports yet. Upload a statement to create one." "</p>"
+        '<p class="recent-empty">' "No saved reports yet" "</p>"
     )
 
 
@@ -1104,14 +1104,13 @@ async def review_page(session_id: str):
         page("review.html")
         .replace("__RULE_ACTIONS__", asset("js/rule_actions.js"))
         .replace("__SESSION_ID__", json.dumps(session_id))
-        .replace("__OTHER_COUNT__", str(len(other_df)))
         .replace("__REVIEW_MODE__", "private" if private else "standard")
         .replace(
             "__REMEMBER_CONTROL__",
             (
                 ""
                 if private
-                else '<label><input type="checkbox" id="remember-rules"> Remember recognized merchants for future payments in the same direction</label>'
+                else '<label><input type="checkbox" id="remember-rules"> Remember recognized merchants for payments in the same direction</label>'
             ),
         )
         .replace("__REPORT_URL__", f"/report/{session_id}")
