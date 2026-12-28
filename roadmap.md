@@ -370,7 +370,8 @@ Use isolated upload, session, report and settings directories for tests. Cover s
   - **I1–I2** Simulated consecutive 503 responses, cancelled and confirmed a fresh start, retried successfully and verified the 410 path. Advanced the browser clock past the warning and expiry thresholds. Verified no automatic preview requests, explicit renewal and return from another page. Checked the warning at 320 and 390 px and with tab storage blocked.
   - **I3** Restored pending dates, expanded sections and scroll position after navigation in both modes. Retried a failed autosave. Verified dashboard and history masking, Private exclusion and PDF text with hidden and revealed amounts. A filtered full PDF retained both transactions.
   - **I4–I5** Saved category changes in Standard and Private reports. Verified the treatment change count after a reversal and saved a refund while its row was filtered out. No unexpected browser errors.
-  - **I6** Parsed the workflow locally and verified the pinned action inputs. The first hosted run is pending publication of the workflow.
+  - **I6** Parsed the workflow locally and verified the pinned action inputs. The Ubuntu runner reported a mypy error on the Windows-only PDF worker flag.
+  - **I6 follow-up (1.6.5)** Reproduced the error locally with `mypy --platform linux`. Moved the flag lookup into an explicit Windows branch. Both Windows and Linux-targeted mypy checks passed across 35 files, along with all 355 regular tests, Ruff and offline lockfile validation.
 
 ## Phase 9. Spending comparisons
 

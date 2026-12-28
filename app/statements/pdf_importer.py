@@ -110,7 +110,9 @@ def _find_ledger_grid(page, headings: list[str], geometry: tuple[float, ...]):
         if recognized is not None:
             new_headings = values[recognized]
             new_geometry = _grid_geometry(table.rows[recognized].cells)
-            if headings and [header(s) for s in headings] != [header(s) for s in new_headings]:
+            if headings and [header(s) for s in headings] != [
+                header(s) for s in new_headings
+            ]:
                 raise PDFReadError(
                     f"Transaction columns change on PDF page {page.page_number}. Choose another bank export."
                 )
@@ -134,7 +136,9 @@ def _find_ledger_grid(page, headings: list[str], geometry: tuple[float, ...]):
     return matches[0] if matches else None
 
 
-def _grid_source_rows(page_number: int, lines: list, number: int, grid) -> list[SourceRow]:
+def _grid_source_rows(
+    page_number: int, lines: list, number: int, grid
+) -> list[SourceRow]:
     """Convert complete table cells into rows, preserving physical line ranges."""
     table, values, headings, geometry = grid
     mapping = columns(headings)
@@ -184,12 +188,16 @@ def _grid_source_rows(page_number: int, lines: list, number: int, grid) -> list[
             )
         labels = (header(row[mapping["date"]]), header(row[mapping["description"]]))
         summary = statement_date(row[mapping["date"]]) is None and any(
-            label in OPENING_LABELS or label in CLOSING_LABELS or SUMMARY.fullmatch(label)
+            label in OPENING_LABELS
+            or label in CLOSING_LABELS
+            or SUMMARY.fullmatch(label)
             for label in labels
         )
         # Banks often merge unused cells in opening, total and closing rows.
         # The shared normalizer can reconcile their labeled amounts.
-        malformed = not summary and not _same_grid(geometry, _grid_geometry(table_row.cells))
+        malformed = not summary and not _same_grid(
+            geometry, _grid_geometry(table_row.cells)
+        )
         rows.append(
             SourceRow(
                 number + first + 1,
@@ -206,11 +214,15 @@ def _grid_source_rows(page_number: int, lines: list, number: int, grid) -> list[
 
 def _read_pages(document) -> list[SourceRow]:
     page_tree = resolve1(document.doc.catalog.get("Pages"))
-    expected_pages = resolve1(page_tree.get("Count")) if isinstance(page_tree, dict) else None
+    expected_pages = (
+        resolve1(page_tree.get("Count")) if isinstance(page_tree, dict) else None
+    )
     if not isinstance(expected_pages, int) or not 1 <= expected_pages <= MAX_PAGES:
         raise PDFReadError(f"PDF must contain between 1 and {MAX_PAGES} pages.")
     if len(document.pages) != expected_pages:
-        raise PDFReadError("PDF page count is inconsistent. Choose an undamaged statement.")
+        raise PDFReadError(
+            "PDF page count is inconsistent. Choose an undamaged statement."
+        )
     rows: list[SourceRow] = []
     headings: list[str] = []
     mapping: dict[str, int] = {}
@@ -258,7 +270,9 @@ def _read_pages(document) -> list[SourceRow]:
                 location = f"PDF page {page_number}, line {line_number}"
                 detected = columns(segments)
                 if is_header(detected):
-                    if headings and [header(s) for s in segments] != [header(s) for s in headings]:
+                    if headings and [header(s) for s in segments] != [
+                        header(s) for s in headings
+                    ]:
                         raise PDFReadError(
                             f"Transaction columns change on PDF page {page_number}. "
                             "Choose a CSV or Excel export or separate the layouts."
@@ -299,7 +313,9 @@ def _read_pages(document) -> list[SourceRow]:
                     and previous is not None
                     and (page_number != previous_page or top - previous_top <= 22)
                 ):
-                    previous.values[description_index] += " " + values[description_index]
+                    previous.values[description_index] += (
+                        " " + values[description_index]
+                    )
                     previous.end = number
                     previous.end_location = location
                     previous_top, previous_page = top, page_number
@@ -315,7 +331,9 @@ def _read_pages(document) -> list[SourceRow]:
                     location=location,
                 )
                 rows.append(row)
-                previous = row if statement_date(values[mapping["date"]]) is not None else None
+                previous = (
+                    row if statement_date(values[mapping["date"]]) is not None else None
+                )
                 previous_top, previous_page = top, page_number
         finally:
             page.close()
@@ -338,7 +356,9 @@ def _extract_pdf_rows(content: bytes, password: str | None = None) -> list[Sourc
                 if password
                 else "This PDF is locked. Enter its password."
             ) from None
-        raise PDFReadError("Cannot read PDF. It may be damaged or unsupported.") from None
+        raise PDFReadError(
+            "Cannot read PDF. It may be damaged or unsupported."
+        ) from None
     except PDFPasswordIncorrect:
         raise PDFPasswordRequired(
             "Incorrect PDF password. Try again."
@@ -348,7 +368,9 @@ def _extract_pdf_rows(content: bytes, password: str | None = None) -> list[Sourc
     except PDFReadError:
         raise
     except Exception:
-        raise PDFReadError("Cannot read PDF. It may be damaged or unsupported.") from None
+        raise PDFReadError(
+            "Cannot read PDF. It may be damaged or unsupported."
+        ) from None
 
 
 def read_pdf_rows(content: bytes, password: str | None = None) -> list[SourceRow]:
@@ -363,6 +385,9 @@ def read_pdf_rows(content: bytes, password: str | None = None) -> list[SourceRow
         raise PDFReadError("Enter a PDF password of up to 256 characters.")
     # The worker receives data over pipes. Passwords are never command arguments,
     # environment variables, temporary files, or part of its returned rows.
+    creationflags = 0
+    if sys.platform == "win32":
+        creationflags = subprocess.CREATE_NO_WINDOW
     try:
         result = subprocess.run(
             [sys.executable, "-m", "app.statements.pdf_importer"],
@@ -371,7 +396,7 @@ def read_pdf_rows(content: bytes, password: str | None = None) -> list[SourceRow
             stderr=subprocess.DEVNULL,
             cwd=PROJECT_DIR,
             timeout=MAX_EXTRACTION_SECONDS,
-            creationflags=subprocess.CREATE_NO_WINDOW if sys.platform == "win32" else 0,
+            creationflags=creationflags,
             check=True,
         )
         response = json.loads(result.stdout)
@@ -380,7 +405,9 @@ def read_pdf_rows(content: bytes, password: str | None = None) -> list[SourceRow
             "PDF extraction exceeded the time limit. Choose a smaller PDF, CSV or Excel export."
         ) from None
     except OSError, subprocess.SubprocessError, ValueError:
-        raise PDFReadError("Cannot read PDF. It may be damaged or unsupported.") from None
+        raise PDFReadError(
+            "Cannot read PDF. It may be damaged or unsupported."
+        ) from None
     if response.get("locked"):
         raise PDFPasswordRequired(response["error"])
     if response.get("error"):
