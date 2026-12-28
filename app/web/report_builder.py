@@ -13,7 +13,12 @@ from plotly.offline import get_plotlyjs
 from app.analysis.analyzer import AnalysisResult
 from app.web.app_shell import asset, favicon, navigation, totals_toggle
 
-REPORT_VERSION = "23"
+REPORT_VERSION = "24"
+
+# Match currency-marked amounts in statement text, including Indian digit grouping.
+_CURRENCY = r"(?:[₹$€£]|(?<![a-z])(?:INR|Rs\.?|USD|EUR|GBP)(?![a-z]))"
+_NUMBER = r"(?:[+−-]\s*)?(?:\d+(?:,\d+)*(?:\.\d+)?|\.\d+)"
+_AMOUNT = re.compile(rf"({_CURRENCY}\s*\(?{_NUMBER}\)?|(?<!\d){_NUMBER}\s*{_CURRENCY}(?!\s*[\d(+−-]))", re.I)
 COLORS = ["#007c71", "#4268c1", "#d67634", "#8654a2", "#b94863", "#529bb7", "#b79631", "#647483"]
 INCOME, EXPENSE, SAVINGS = "#008570", "#d76237", "#284e9b"
 
@@ -116,8 +121,8 @@ def render_report(
                            value=sum(round(c.gross_expenses * 100) for c in rest) / 100))
 
     env = Environment(autoescape=select_autoescape(["html"]))
-    # Keep statement text escaped while isolating rupee amounts in reconciliation notes.
-    env.filters["amount_parts"] = re.compile(r"(₹\s*[+−-]?\s*\d[\d,]*(?:\.\d+)?)").split
+    # Split before escaping so Jinja treats every part as plain text.
+    env.filters["amount_parts"] = _AMOUNT.split
     template = env.from_string(asset("report.html"))
     peak = max(result.daily_expenses, key=lambda day: result.daily_expenses[day], default=None)
     return template.render(

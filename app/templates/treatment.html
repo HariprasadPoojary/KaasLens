@@ -46,41 +46,52 @@ document.getElementById("search").oninput = event => {
     }
     document.getElementById("no-results").hidden = !!document.querySelector("tbody tr:not([hidden])");
 };
-for (const select of document.querySelectorAll("select[data-index]")) {
-    select.onchange = () => {
-        const category = select.closest("tr").querySelector(".refund-category");
-        if (category) category.disabled = select.value !== "refund";
-    };
-}
 const save = document.getElementById("save");
-function changes() {
-    const overrides = {};
-    for (const select of document.querySelectorAll("select[data-index]")) {
-        const category = select.closest("tr").querySelector(".refund-category");
-        const changed = select.value !== select.dataset.original || (select.value === "refund" && category.value !== category.dataset.original);
-        select.classList.toggle("changed", changed);
-        if (changed) {
-            overrides[select.dataset.index] = {treatment: select.value, refund_category: category?.value || ""};
-        }
-    }
-    return overrides;
-}
+const treatments = document.getElementById("treatments");
 const status = document.getElementById("status");
-document.getElementById("treatments").onchange = () => {
-    const count = Object.keys(changes()).length;
+const pending = new Map();
+let saving = false;
+
+treatments.onchange = event => {
+    if (saving) return;
+    const row = event.target.closest("tr");
+    const select = row.querySelector("select[data-index]");
+    const category = row.querySelector(".refund-category");
+    const refund = select.value === "refund";
+    if (category) category.disabled = !refund;
+    const changed = select.value !== select.dataset.original ||
+        (refund && category && category.value !== category.dataset.original);
+    select.classList.toggle("changed", Boolean(changed));
+    if (changed) {
+        pending.set(select.dataset.index, {
+            treatment: select.value,
+            refund_category: refund ? category?.value || "" : ""
+        });
+    } else pending.delete(select.dataset.index);
+    const count = pending.size;
     save.disabled = !count;
     status.textContent = count ? count + (count === 1 ? " pending change" : " pending changes") : "";
 };
+window.addEventListener("beforeunload", event => {
+    if (!pending.size) return;
+    event.preventDefault();
+    event.returnValue = true;
+});
 save.onclick = async () => {
-    const overrides = changes();
-    if (!Object.keys(overrides).length) { status.textContent = "No changes selected."; return; }
-    save.disabled = true;
+    if (saving || !pending.size) return;
+    saving = treatments.inert = save.disabled = true;
+    status.textContent = "Saving changes…";
+    const overrides = Object.fromEntries(pending);
     try {
         const response = await fetch({{ ("/treatment/" ~ session_id)|tojson }}, {method:"POST", headers:{"Content-Type":"application/json"}, body:JSON.stringify({overrides})});
         const data = await response.json();
         if (!response.ok) throw new Error(data.error || "Could not save changes.");
+        pending.clear();
         location.href = data.report_url;
-    } catch (error) { save.disabled = false; status.textContent = error.message; }
+    } catch (error) {
+        saving = treatments.inert = save.disabled = false;
+        status.textContent = error.message || "Could not save changes. Try again.";
+    }
 };
 </script>
 </body>

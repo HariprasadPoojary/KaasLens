@@ -9,6 +9,25 @@ let saving = null;
 let debounce;
 let expires;
 let storageAvailable = true;
+let failedSelection = null;
+const retrySelection = document.getElementById("retry-selection");
+retrySelection.onclick = () => {
+    if (failedSelection) updateReview(failedSelection);
+};
+
+function draftUsage(body) {
+    const limits = activePreview.draft_limits;
+    const bytes = new TextEncoder().encode(body).length;
+    const count = Object.keys(drafts).length;
+    if (!count) return 0;
+    // Count UTF-8 bytes, reserving space for edits on unchecked sheets.
+    const overhead = JSON.stringify({revision: activePreview.revision, drafts: {}}).length - 2;
+    return Math.max(count / limits.groups, bytes / limits.request, (bytes - overhead) / limits.bytes);
+}
+
+function draftBody() {
+    return JSON.stringify({revision: activePreview.revision, drafts});
+}
 
 function viewState() {
     const sections = {};
@@ -31,11 +50,14 @@ function touchPreview() {
 function showDraftStatus() {
     document.getElementById("retry-save").hidden = true;
     const pending = Object.keys(drafts).length;
-    draftStatus.textContent = !storageAvailable ? "Tab storage unavailable · Stay on this page"
+    retrySelection.hidden = !failedSelection;
+    draftStatus.textContent = failedSelection ? "Selection not applied. Retry or reload the preview."
+        : !storageAvailable ? "Tab storage unavailable · Stay on this page"
         : dirty ? "Saving changes…"
+        : pending && draftUsage(draftBody()) >= 0.85 ? "Draft almost full. Apply some edits before adding more."
         : pending ? "Saved temporarily · Apply pending edits before confirming"
         : "Preview expires after 15 minutes of inactivity";
-    document.getElementById("confirm-btn").disabled = !activePreview.can_confirm || pending > 0;
+    document.getElementById("confirm-btn").disabled = !activePreview.can_confirm || pending > 0 || Boolean(failedSelection);
     document.getElementById("reset-drafts").hidden = !pending;
 }
 
@@ -43,6 +65,7 @@ function clearPreview() {
     clearTimeout(debounce);
     dirty = false;
     activePreview = null;
+    failedSelection = null;
     drafts = {};
     importSession.write(null);
     document.getElementById("preview-content").replaceChildren();
@@ -79,6 +102,7 @@ async function resumePreview() {
         }
         if (!response.ok) throw new Error();
         const data = await response.json();
+        failedSelection = null;
         renderPreview(data, state);
         resumePanel.hidden = true;
     } catch {
@@ -107,6 +131,7 @@ function restoreFields(group, values) {
 }
 
 function finishRender(data, state) {
+    document.getElementById("refresh-preview").hidden = !failedSelection;
     drafts = {};
     dirty = false;
     for (const group of previewPanel.querySelectorAll("[data-draft]")) {
@@ -149,12 +174,14 @@ async function saveChanges() {
     while (dirty && activePreview) {
         dirty = false;
         try {
+            const body = draftBody();
+            if (draftUsage(body) > 1) throw new Error("Draft full. Apply individual edits or undo them before leaving.");
             const response = await fetch("/preview/" + activePreview.preview_id + "/drafts", {
                 method: "POST", headers: {"Content-Type": "application/json"},
-                body: JSON.stringify({revision: activePreview.revision, drafts})
+                body
             });
             const data = await response.json();
-            if (response.status === 413) throw new Error("Pending edits are too large. Shorten or undo them before leaving.");
+            if (response.status === 413) throw new Error("Draft full. Apply individual edits or undo them before leaving.");
             if (!response.ok) previewError(response, data);
             activePreview.revision = data.revision;
             touchPreview();
@@ -180,7 +207,7 @@ function flushDrafts() {
 }
 
 async function resetDrafts() {
-    if (reviewBusy || !confirm("Discard all unapplied edits? Applied changes will stay in this preview.")) return;
+    if (reviewBusy || !confirm("Discard visible pending edits? Applied changes and edits on unchecked sheets will stay in this preview.")) return;
     reviewBusy = previewPanel.inert = true;
     const previous = drafts;
     try {

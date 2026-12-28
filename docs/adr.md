@@ -421,3 +421,17 @@ For example, May 15 through August 14 is one quarter. The monthly view shows two
 **Decision.** Use Import for the active review and Reports for confirmed dashboards. Keep three saved summaries on Import and load older Standard reports on demand in Reports. Reuse the revisioned preview and its idle limit from [ADR-005](#adr-005--revisioned-memory-backed-import-review). Keep only an opaque reference and nonfinancial view state in tab session storage. Never persist draft statements or passwords. Resume on demand without polling. Save pending field groups after 300 ms of inactivity or before following an in-app link. The draft endpoint checks the preview revision and accepts up to 512 groups per request within 128 KiB. This avoids parsing statements or recalculating totals while typing. Require users to apply or undo visible edits before confirmation. Exclude PDF passwords and pending file selections.
 
 **Consequences.** Returning to Import can restore the review without parsing uploads again. Discard, successful confirmation, idle expiration and application restart end it. Private reports remain outside history. This avoids keeping inactive pages mounted or adding a disk-backed draft store.
+
+## ADR-029 — Protect temporary edits and masked exports
+
+- Status: Accepted
+- Related task: [P8.5](../roadmap.md#phase-8-resumable-imports-and-reports)
+- Extends [ADR-027](#adr-027--masked-and-full-pdf-exports) and [ADR-028](#adr-028--resumable-imports-and-reports)
+
+**Context.** A visible-only autosave could erase edits on unchecked worksheets. A full draft could also prevent the user from applying a single correction. Merchant descriptions sometimes include currency amounts written with letters.
+
+**Decision.** Count hidden worksheet corrections and mappings against the same 512-group, 128 KiB budget as visible edits. Keep them in the temporary preview until the worksheet returns or its file is removed or replaced. Require server acknowledgement of worksheet and account changes before confirmation. Allow individual edits to use the existing revision-checked review endpoint when the remaining draft is too large to save. Lock treatment controls during submission.
+
+Mask currency-marked amounts in merchant descriptions, skipped rows and notes using the same visibility control as dashboard totals. Escape all text segments. Regenerate saved reports with template 24 on access when session data is available.
+
+**Consequences.** The memory and idle limits stay in place. Excess edits remain in the open tab until they fit. Users should check free text before sharing because unmarked numbers can be references, dates or amounts. Existing offline copies need a fresh download.

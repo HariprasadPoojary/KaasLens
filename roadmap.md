@@ -333,12 +333,18 @@ Use isolated upload, session, report and settings directories for tests. Cover s
 
 ## Phase 8. Resumable imports and reports
 
-**Completed in version 1.6.0.** Follow [ADR-028](docs/adr.md#adr-028--resumable-imports-and-reports). Keep a single active review per tab. Persistent drafts across restarts are out of scope.
+**Completed in 1.6.0 with stabilization in 1.6.3.** Follow [ADR-028](docs/adr.md#adr-028--resumable-imports-and-reports). Keep a single active review per tab. Persistent drafts across restarts are out of scope.
 
 - [x] **P8.1 Resume statement reviews.** Restore the current revision after navigation, Back and refresh. Show progress in Import, refresh available accounts and distinguish expiration from a retryable error. Keep Standard and Private previews in memory for 15 idle minutes.
 - [x] **P8.2 Protect work in progress.** Protect unapplied fields, restore scroll position and expanded sections, confirm discard and clear the preview on successful confirmation. Preserve work on failed requests.
 - [x] **P8.3 Give Reports a permanent home.** Link Reports to a searchable saved-report library at /report. Highlight Reports on dashboards and related review pages. Keep the latest three on Import with a View all reports link. Preserve masking, deletion, Private exclusions and offline downloads.
 - [x] **P8.4 Verify and document Phase 8.** Exercise navigation, account creation, corrections, refresh, discard, expiry, confirmation, search, deletion, exports and privacy with synthetic statements. Record automated checks and browser results here.
+- [x] **P8.5 Harden preview recovery, report privacy and save consistency.** Follow [ADR-029](docs/adr.md#adr-029--protect-temporary-edits-and-masked-exports). Reproduce the five issues from PR #12 with synthetic data, add regression tests and verify the fixes in a browser.
+  - **B1** Mask currency amounts embedded in merchant descriptions, skipped rows and notes. Verify masked and full PDF text.
+  - **B2** Roll back failed worksheet and account changes. Require successful retry or reconciliation before confirming.
+  - **B3** Preserve corrections and mappings on deselected worksheets during unrelated saves. Clear obsolete drafts when removing or replacing a file.
+  - **B4** Prevent edits and duplicate submissions during treatment saves. Recover from failures and warn before abandoning changes.
+  - **B5** Warn before draft limits are reached. Allow individual corrections to reduce an oversized draft without losing other edits.
 
 ### Phase 8 verification record
 
@@ -348,6 +354,11 @@ Use isolated upload, session, report and settings directories for tests. Cover s
 - **P8.3 (1.6.1)** Aligned the red Delete button beside the filename on mobile. Tested long filenames and button placement in Edge at 320, 390, 453, 620, 621 and 1200 px. Verified cancellation and keyboard confirmation with synthetic reports. All 347 tests passed.
 - **P8.3 (1.6.2)** Softened the default Delete button color. Verified the pale red background, darker hover, solid red press and return to the default state in Edge at 453 and 1200 px. The button stayed 44 px tall on mobile and 40 px on desktop.
 - **P8.4** All 347 pytest cases passed using a fresh temporary directory. Ruff, mypy, JavaScript syntax, offline lockfile validation and Git whitespace checks passed. No unexpected application console errors. Refreshed the README workflow and screenshots using synthetic statements. Verified the phase links and task references in the roadmap and ADRs.
+- **P8.5 (1.6.3, template 24)** All 355 tests passed, including eight new cases for masking, hidden worksheet edits, combined limits, source removal and replacement, and individual corrections. Ruff, mypy, JavaScript syntax, offline lockfile validation and Git whitespace checks passed.
+  - **B1** Generated four PDFs in Edge with isolated synthetic data. Extracted text confirmed that masked Standard and Private PDFs omitted the test amounts and transaction table. Both full PDFs retained every transaction despite an active filter. Verified four chart images per export.
+  - **B2–B3** Simulated worksheet and account update failures. Verified rollback, disabled confirmation, retry, reload and the final account and transaction count. Recovered a pending correction after deselecting a worksheet, saving another field, navigating away and reselecting the sheet.
+  - **B4** At 390 px, simulated a failed save and a delayed retry. Verified that controls unlocked on failure and blocked edits during submission. Checked the unsaved-change warning, a filtered refund change and pending counts after reverting edits.
+  - **B5** Verified the near-limit warning and applied two individual corrections from an oversized draft. All 13 remaining edits survived navigation. No unexpected console or page errors.
 
 ## Phase 9. Spending comparisons
 
@@ -546,6 +557,15 @@ Item **5.1** moved to [Phase 13](#phase-13-rule-backup-and-restore) as P13.1–P
 Item **5.3** moved to [Phase 14](#phase-14-open-source-readiness-and-public-launch) as P14.1–P14.11.
 
 - [ ] **5.4 OFX evaluation.** Document use cases, sample availability, maintenance, privacy and dependency risks. Record a decision and require fixtures and regression tests before claiming support. Excel is the first priority in Phase 1A.
+
+### Follow-up improvements from PR #12
+
+- [ ] **I1** Offer a confirmed **Start a new import** action alongside Retry when preview restoration repeatedly fails.
+- [ ] **I2** Warn two minutes before the preview expires and link back to Import without polling or extending the session.
+- [ ] **I3** Automate browser checks for draft recovery and privacy controls using isolated synthetic data.
+- [x] **I4** Track changed treatment rows incrementally. Completed with P8.5. Verified the pending count when changing and reverting rows.
+- [ ] **I5** Move inline review and treatment scripts into dedicated JavaScript files.
+- [ ] **I6** Run pytest, Ruff, mypy and lockfile validation in GitHub Actions.
 
 ## Development maintenance
 

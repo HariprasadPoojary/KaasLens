@@ -31,7 +31,9 @@ The transaction table shows 50 rows per page. Search, filters and sorting apply 
 
 During preview, open **Accounts**, **Settings** or **Reports** in the same tab. Select **Import** to return to the same position and expanded sections. Newly registered accounts are available when you return. Refreshing the page also restores the review.
 
-KaasLens keeps pending corrections, date filters, column mappings and transfer or overlap selections temporarily in memory. Apply them before confirmation, or select **Undo pending edits** to keep only applied changes. Wait for saving to finish before refreshing. PDF passwords and unsubmitted file selections are excluded.
+KaasLens keeps pending corrections, date filters, column mappings and transfer or overlap selections temporarily in memory. Apply visible edits before confirmation or select **Undo pending edits**. Unchecking a worksheet keeps its pending corrections and mappings for when you reselect it. Removing or replacing the file clears them. Wait for saving to finish before refreshing. PDF passwords and unsubmitted file selections are excluded.
+
+If a worksheet or account change fails, the last confirmed selection stays visible. Choose **Retry selection** to try again or **Reload preview** to check the saved state. When the draft is full, apply corrections individually until saving resumes. Keep the tab open while any edits are unsaved.
 
 Select **Discard preview** to start over. Confirmation, 15 minutes of inactivity or stopping the app clears the preview in both modes. Closing the tab loses its link to the review.
 
@@ -44,7 +46,7 @@ Select **Discard preview** to start over. Confirmation, 15 minutes of inactivity
 
 ### Share or export a report
 
-- With amounts hidden, choose **Download PDF · Masked** to share charts and category shares without monetary amounts or the transaction table. Check the preview for names, account labels and notes before sharing.
+- With amounts hidden, choose **Download PDF · Masked** to share charts and category shares without monetary amounts or the transaction table. KaasLens masks common currency formats in merchant descriptions and notes. Check the preview for names, account labels and any sensitive free text, including amounts without currency markers, before sharing.
 - Select **Show amounts** and then **Download PDF · Full** to include all transactions, even when a filter is active. Printing from the browser follows the same setting.
 - CSV includes the matching transaction rows. Offline HTML includes every transaction, and anyone with the file can reveal amounts. Download a fresh copy to get the latest print behavior.
 

@@ -185,7 +185,6 @@
             function renderPreview(data, state = activePreview && viewState()) {
                 activePreview = data;
                 document.getElementById("confirm-btn").disabled = !data.can_confirm;
-                document.getElementById("refresh-preview").hidden = true;
                 const content = document.getElementById("preview-content");
                 content.replaceChildren();
                 const heading = node("div", undefined, "line");
@@ -250,7 +249,11 @@
                             const label = node("label", undefined, "preview-file");
                             const checkbox = node("input"); checkbox.type = "checkbox"; checkbox.checked = table.selected;
                             checkbox.disabled = table.header_row === null;
-                            checkbox.addEventListener("change", () => updateReview({action: "select", file: file.index, table: table.table, selected: checkbox.checked}));
+                            checkbox.addEventListener("change", () => {
+                                const selected = checkbox.checked;
+                                checkbox.checked = table.selected;
+                                updateReview({action: "select", file: file.index, table: table.table, selected});
+                            });
                             label.append(checkbox, document.createTextNode(` ${table.name} · ${table.status} · ${table.transaction_count} rows`));
                             block.append(label);
                         }
@@ -264,7 +267,11 @@
                                     option.value = account.id; select.append(option);
                                 }
                                 select.value = table.account_id;
-                                select.addEventListener("change", () => updateReview({action: "account", file: file.index, table: table.table, account_id: select.value}));
+                                select.addEventListener("change", () => {
+                                    const account_id = select.value;
+                                    select.value = table.account_id;
+                                    updateReview({action: "account", file: file.index, table: table.table, account_id});
+                                });
                                 label.append(select); block.append(label);
                             }
                             const fields = Object.entries(table.detected_columns).filter(([, value]) => value);
@@ -348,24 +355,61 @@
                 wrap.append(table); content.append(wrap);
                 finishRender(data, state);
             }
+            function appliedDraftKey(edit) {
+                if (!edit) return null;
+                switch (edit.action) {
+                    case "dates": return "dates";
+                    case "mapping": return 'mapping:' + edit.file + ':' + edit.table;
+                    case "overlap":
+                    case "transfer": return edit.action + ':' + edit.group;
+                    case "correct":
+                    case "skip":
+                    case "restore": return ['row', edit.file, edit.table, edit.row].join(':');
+                    default: return null;
+                }
+            }
             async function reviewRequest(url, options, action) {
                 if (reviewBusy) return;
                 reviewBusy = true;
                 const panel = document.getElementById("preview-panel");
                 panel.inert = true;
                 reportError("");
+                const selection = action?.action === "select" || action?.action === "account";
+                let applied = false;
                 try {
+                    let remaining = null;
                     if (options.method === "POST") {
-                        if (!await flushDrafts()) return;
+                        clearTimeout(debounce);
+                        if (saving && !await saving) return;
+                        const key = appliedDraftKey(action);
+                        if (key && dirty && draftUsage(draftBody()) > 1) {
+                            // Commit only this group. Keep the rest local until they fit again.
+                            remaining = {...drafts};
+                            delete remaining[key];
+                        } else if (!await flushDrafts()) return;
                         if (action) options.body = JSON.stringify({...action, revision: activePreview.revision});
                         else options.body.set("revision", activePreview.revision);
                     }
                     const response = await fetch(url, options);
                     const data = await response.json();
                     if (!response.ok) previewError(response, data);
+                    failedSelection = null;
+                    if (remaining) data.drafts = remaining;
                     renderPreview(data);
+                    applied = true;
+                    if (remaining) {
+                        dirty = true;
+                        await flushDrafts();
+                    }
                 } catch (error) { reportError(error.message); }
-                finally { reviewBusy = false; panel.inert = false; }
+                finally {
+                    if (selection && !applied && activePreview) {
+                        failedSelection = action;
+                        document.getElementById("refresh-preview").hidden = false;
+                        showDraftStatus();
+                    }
+                    reviewBusy = panel.inert = false;
+                }
             }
             function updateReview(action) {
                 return reviewRequest(`/preview/${activePreview.preview_id}`, {method: "POST", headers: {"Content-Type": "application/json"}}, action);
@@ -408,7 +452,7 @@
                 finally { zone.parentElement.inert = false; btn.disabled = !selectedFiles.length; progress.style.display = "none"; reviewBusy = false; }
             }
             async function submitFiles() {
-                if (!activePreview?.can_confirm || reviewBusy || Object.keys(drafts).length) return;
+                if (!activePreview?.can_confirm || reviewBusy || failedSelection || Object.keys(drafts).length) return;
                 reviewBusy = true;
                 const panel = document.getElementById("preview-panel"); panel.inert = true;
                 const progress = document.getElementById("progress"); progress.style.display = "block";

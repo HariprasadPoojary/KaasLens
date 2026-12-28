@@ -3,6 +3,7 @@
 from dataclasses import dataclass, field
 from datetime import date
 from io import BytesIO
+import json
 from pathlib import Path
 import re
 import time
@@ -32,10 +33,20 @@ from app.statements.statement_rows import (
 
 PREVIEW_IDLE_SECONDS = 15 * 60
 MAX_PREVIEWS = 4
+MAX_DRAFT_BYTES = 128 * 1024
+MAX_DRAFT_GROUPS = 512
 MAX_SOURCE_ROWS = 100_000
 MAX_SOURCE_CELLS = 500_000
 MAX_SOURCE_CHARS = 20_000_000
 MAX_EDIT_CHARS = 1_000_000
+
+
+class DraftLimitError(ValueError):
+    """The visible and temporarily hidden edits exceed the preview budget."""
+
+
+def draft_bytes(drafts: dict[str, list[str]]) -> int:
+    return len(json.dumps(drafts, ensure_ascii=False, separators=(",", ":")).encode("utf-8"))
 
 
 def parse_range(start: object, end: object) -> tuple[date | None, date | None]:
@@ -335,9 +346,24 @@ class Preview:
     # Unapplied form fields are never input to analysis or saved sessions.
     drafts: dict[str, list[str]] = field(default_factory=dict)
 
+    def inactive_drafts(self) -> dict[str, list[str]]:
+        # Autosaves replace visible edits only. Unchecking a worksheet is reversible.
+        hidden = {
+            (str(i), str(j))
+            for i, source in enumerate(self.files)
+            for j, sheet in enumerate(source.tables)
+            if not sheet.selected
+        }
+        result = {}
+        for key, values in self.drafts.items():
+            parts = key.split(":", 3)
+            if len(parts) >= 3 and parts[0] in {"row", "mapping"} and (parts[1], parts[2]) in hidden:
+                result[key] = values
+        return result
+
     def save_drafts(self, drafts: object) -> None:
-        if not isinstance(drafts, dict) or len(drafts) > 512:
-            raise ValueError("Too many pending edits. Apply some changes first.")
+        if not isinstance(drafts, dict):
+            raise ValueError("Invalid pending edits.")
         for key, values in drafts.items():
             if (
                 not re.fullmatch(r"dates|(?:row|mapping|transfer|overlap):[0-9:|]+", key)
@@ -345,7 +371,10 @@ class Preview:
                 or not all(isinstance(value, str) for value in values)
             ):
                 raise ValueError("Invalid pending edit.")
-        self.drafts = drafts
+        combined = drafts | self.inactive_drafts()
+        if len(combined) > MAX_DRAFT_GROUPS or draft_bytes(combined) > MAX_DRAFT_BYTES:
+            raise DraftLimitError("Apply or undo some pending edits before saving more.")
+        self.drafts = combined
         self.revision += 1
 
     def forget_file_drafts(self, index: int) -> None:
@@ -599,8 +628,14 @@ class Preview:
             keys.update(f"transfer:{group['id']}" for group in transfers)
             keys.update(f"overlap:{group['id']}" for group in overlaps)
             visible_drafts = {key: value for key, value in self.drafts.items() if key in keys}
+        inactive = self.inactive_drafts()
         result = {
             "preview_id": self.id,
+            "draft_limits": {
+                "groups": MAX_DRAFT_GROUPS - len(inactive),
+                "bytes": MAX_DRAFT_BYTES - (draft_bytes(inactive) - 1 if inactive else 0),
+                "request": MAX_DRAFT_BYTES,
+            },
             "idle_seconds": PREVIEW_IDLE_SECONDS,
             "drafts": visible_drafts,
             "mode": self.mode,

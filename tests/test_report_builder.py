@@ -118,6 +118,20 @@ class TestReportContent:
         assert 'class="total"><span>₹' in before.split("Top merchants")[1]
         assert "₹" not in re.sub(r'class="total"><span>−?₹', "", before + after)
 
+    @pytest.mark.parametrize("session_id, private", [("saved", False), ("temp", True), (None, False)])
+    def test_mask_currency_in_descriptions_and_notes(self, analysis_result, session_id, private):
+        analysis_result.top_merchants[0].description = "Store INR 1,234.50 <name>"
+        analysis_result.warnings = ["Reference 91 INR 613.42 <test> and Rs. 219.12", "Refund 95.50 INR"]
+        analysis_result.import_review = {
+            "counts": {}, "skipped": ["Merchant rs 1,23,456.78"], "footers": ["Fee ₹-312.10"],
+        }
+        html = render_report(analysis_result, session_id=session_id, private=private)
+        assert 'Store <span class="total"><span>INR 1,234.50</span></span> &lt;name&gt;' in html
+        notes = html.split("<strong>Import review</strong>", 1)[1].split('<script id="figures"', 1)[0]
+        for amount in ("INR 613.42", "Rs. 219.12", "95.50 INR", "rs 1,23,456.78", "₹-312.10"):
+            assert f'<span class="total"><span>{amount}</span></span>' in notes
+        assert "Reference 91 " in notes and "&lt;test&gt;" in notes
+
     def test_masked_print_excludes_transactions_only_in_print(self, report_html):
         styles = report_html.split("<style>", 1)[1].split("</style>", 1)[0]
         selector = "#report:not(.totals-visible) #transactions"

@@ -52,7 +52,9 @@ from app.categorization.rules_store import (
 )
 from app.statements.excel_importer import SUPPORTED_EXTENSIONS, parse_statement_content
 from app.statements.import_review import (
+    MAX_DRAFT_BYTES,
     MAX_SOURCE_ROWS,
+    DraftLimitError,
     Preview,
     expire_previews,
     get_preview,
@@ -225,7 +227,7 @@ class RequestSizeLimitMiddleware:
             await self.app(scope, receive, send)
             return
 
-        max_bytes = 128 * 1024 if scope["path"].endswith("/drafts") else const.MAX_REQUEST_SIZE_BYTES
+        max_bytes = MAX_DRAFT_BYTES if scope["path"].endswith("/drafts") else const.MAX_REQUEST_SIZE_BYTES
         headers = {key.lower(): value for key, value in scope.get("headers", [])}
         content_length = headers.get(b"content-length")
         if content_length:
@@ -614,6 +616,8 @@ async def save_preview_drafts(identifier: str, request: Request):
         assert preview is not None
         preview.save_drafts(body.get("drafts"))
         return {"revision": preview.revision}
+    except DraftLimitError as exc:
+        return JSONResponse(status_code=413, content={"error": str(exc)})
     except ValueError:
         return JSONResponse(status_code=400, content={"error": "Could not save pending edits."})
 

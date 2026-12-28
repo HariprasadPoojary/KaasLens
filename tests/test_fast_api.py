@@ -1607,3 +1607,59 @@ def test_draft_limits_and_confirmation(client):
     assert client.get(route).status_code == 410
     assert "review.csv" in client.get("/report").text
     assert "drafts" not in fast_api._load_session(result["report_url"].split("/")[-1])
+
+
+@pytest.mark.parametrize("mode", ["standard", "private"])
+@pytest.mark.parametrize("operation", ["remove", "replace"])
+def test_hidden_sheet_drafts_survive_visible_saves(client, tmp_path, mode, operation):
+    book = write_workbook(tmp_path / "pending.xlsx", {
+        "First": [["Date", "Description", "Amount"], ["bad", "Memo", -10], ["2026-01-01", "Pay", 20]],
+        "Second": [["Date", "Description", "Amount"], ["2026-02-01", "Store", -2]],
+    })
+    data = client.post("/preview", data={"mode": mode}, files={"files": (book.name, book.read_bytes())}).json()
+    path = f"/preview/{data['preview_id']}"
+    edits = {"row:0:0:2": ["2026-01-02", "Correction", "-10"], "mapping:0:0": ["1", "0", "1", "2"]}
+    sheet = {"action": "select", "file": 0, "table": 0}
+    saved = client.post(path + "/drafts", json={"revision": data["revision"], "drafts": edits}).json()
+    hidden = client.post(path, json={**sheet, "selected": False, "revision": saved["revision"]}).json()
+    assert hidden["drafts"] == {} and hidden["can_confirm"]
+    assert hidden["draft_limits"]["groups"] == 510
+    # Each request fits on its own, but the hidden edits count against both limits.
+    for overflow in (
+        {f"row:0:1:{i}": ["x"] for i in range(511)},
+        {"row:0:1:2": ["x" * (hidden["draft_limits"]["bytes"] - 5)]},
+    ):
+        response = client.post(path + "/drafts", json={"revision": hidden["revision"], "drafts": overflow})
+        assert response.status_code == 413 and "Apply or undo" in response.json()["error"]
+    dates = {"dates": ["2025-01-01", ""]}
+    changed = client.post(path + "/drafts", json={"revision": hidden["revision"], "drafts": dates}).json()
+    assert client.get(path).json()["drafts"] == dates
+    restored = client.post(path, json={**sheet, "selected": True, "revision": changed["revision"]}).json()
+    assert restored["drafts"] == edits | dates
+    revision = client.post(path, json={**sheet, "selected": False, "revision": restored["revision"]}).json()["revision"]
+    if operation == "remove":
+        response = client.post(path, json={"revision": revision, "action": "remove", "file": 0})
+    else:
+        response = client.post(path + "/files/0", data={"revision": revision}, files={
+            "file": ("new.csv", VALID_CSV),
+        })
+    assert response.is_success and response.json()["drafts"] == dates
+    assert fast_api.previews[data["preview_id"]].drafts == dates
+
+
+def test_draft_limit_keeps_revision_and_allows_single_correction(client):
+    csv = "Date,Description,Amount\n2026-01-01,Salary,100\nbad,Shop,-5\nbad,Food,-20"
+    data = client.post("/preview", files={"files": ("pending.csv", csv)}).json()
+    path = f"/preview/{data['preview_id']}"
+    fields = {"row:0:0:4": ["2026-02-01", "Meal", "-20"]}
+    saved = client.post(path + "/drafts", json={"revision": data["revision"], "drafts": fields}).json()
+    for drafts in ({"dates": ["x" * 140000]}, {f"row:0:0:{i}": ["x"] for i in range(513)}):
+        response = client.post(path + "/drafts", json={"revision": saved["revision"], "drafts": drafts})
+        assert response.status_code == 413
+        assert client.get(path).json()["drafts"] == fields
+    applied = client.post(path, json={
+        "revision": saved["revision"], "action": "correct", "file": 0, "table": 0, "row": 3,
+        "date": "2026-01-02", "description": "Market", "amount": "-5",
+    }).json()
+    assert applied["counts"]["corrected"] == 1
+    assert applied["drafts"] == fields
