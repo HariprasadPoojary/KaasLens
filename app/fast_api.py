@@ -39,7 +39,7 @@ from starlette.types import ASGIApp, Message, Receive, Scope, Send
 
 from app import const
 from app.analysis.accounts import load_accounts, save_account
-from app.analysis.analyzer import analyze
+from app.analysis.analyzer import AnalysisResult, analyze
 from app.analysis.financial_treatment import ensure_treatments, valid_treatments
 from app.categorization.categorizer import categorize_dataframe
 from app.categorization.merchant_rules import matching_rules, merchant_word, rule_conflicts
@@ -352,10 +352,15 @@ def _load_session(session_id: str) -> dict | None:
     if private is not None:
         return private.data
     cleanup_expired_artifacts()
+    return _read_saved_session(session_id, time.time() - retention_days() * 86400)
+
+
+def _read_saved_session(session_id: str, cutoff: float) -> dict | None:
+    """Read a validated standard session ID after the caller has run cleanup."""
     pkl = SESSION_DIR / f"{session_id}.pkl"
     if not pkl.is_file() or pkl.is_symlink():
         return None
-    if pkl.stat().st_mtime < time.time() - retention_days() * 86400:
+    if pkl.stat().st_mtime < cutoff:
         return None
     with open(pkl, "rb") as f:
         data = pickle.load(f)
@@ -364,20 +369,34 @@ def _load_session(session_id: str) -> dict | None:
     return data
 
 
-def _save_session(session_id: str, data: dict) -> None:
+def _history_summary(result: AnalysisResult) -> dict:
+    return {
+        "period": f"{result.date_from} – {result.date_to}",
+        "income": result.total_income,
+        "expenses": result.total_expenses,
+        "savings": result.net_savings,
+    }
+
+
+def _save_session(session_id: str, data: dict, result: AnalysisResult | None = None) -> None:
+    if result is not None:
+        data = {**data, "summary": _history_summary(result)}
     with open(SESSION_DIR / f"{session_id}.pkl", "wb") as f:
         pickle.dump(data, f)
 
 
-def _recent_sessions_html(limit: int = 10) -> str:
+def _recent_sessions_html(limit: int | None = 10) -> str:
     """Render links for reports whose session data is still available."""
     cleanup_expired_artifacts()
+    cutoff = time.time() - retention_days() * 86400
     reports: list[tuple[float, str]] = []
     for report_path in REPORT_DIR.glob("report_*.html"):
         session_id = report_path.stem.removeprefix("report_")
         if not re.fullmatch(r"[0-9a-f]{10}|[0-9a-f]{32}", session_id):
             continue
         try:
+            if not report_path.is_file() or report_path.is_symlink():
+                continue
             if not (SESSION_DIR / f"{session_id}.pkl").is_file():
                 continue
             modified = report_path.stat().st_mtime
@@ -389,12 +408,28 @@ def _recent_sessions_html(limit: int = 10) -> str:
     if not reports:
         return '<p class="recent-empty">' "No reports yet. Upload a statement to create one." "</p>"
 
-    items = []
-    for modified, session_id in reports[:limit]:
+    items: list[str] = []
+    for modified, session_id in reports:
         updated = datetime.fromtimestamp(modified).strftime("%b %d, %Y · %I:%M %p")
         try:
-            session = _load_session(session_id)
+            session = _read_saved_session(session_id, cutoff)
+            if not isinstance(session, dict) or "df" not in session:
+                continue
+            if limit is not None and len(items) >= limit:
+                items.append('<button id="more-reports" onclick="loadHistory()">Show all reports</button>')
+                break
+            summary = session.get("summary") or _history_summary(analyze(session["df"]))
+            period = escape(summary["period"])
+            count = len(session["df"])
+            metrics = "".join(
+                f'<span>{label}<strong>₹{summary[key]:,.2f}</strong></span>'
+                for key, label in (
+                    ("income", "Income"), ("expenses", "Net expenses"), ("savings", "Net savings")
+                )
+            )
         except (
+            KeyError,
+            TypeError,
             OSError,
             EOFError,
             pickle.UnpicklingError,
@@ -402,7 +437,7 @@ def _recent_sessions_html(limit: int = 10) -> str:
             ValueError,
         ):
             continue
-        source_files = session.get("source_files", []) if isinstance(session, dict) else []
+        source_files = session.get("source_files", [])
         if not isinstance(source_files, list):
             source_files = []
         filenames = [escape(name) for name in source_files if isinstance(name, str)]
@@ -411,8 +446,9 @@ def _recent_sessions_html(limit: int = 10) -> str:
             f'<div class="session-entry" data-session-id="{escape(session_id)}">'
             f'<a class="session-item" href="/report/{escape(session_id)}">'
             f'<span class="session-info"><strong>{label}</strong>'
-            f"<small>Session {escape(session_id)}</small></span>"
-            f"<time>{escape(updated)}</time></a>"
+            f"<small>{period} · {count:,} transactions</small>"
+            f"<small>Session {escape(session_id)} · <time>{escape(updated)}</time></small></span>"
+            f'<span class="history-metrics">{metrics}</span></a>'
             f'<button class="session-delete" type="button" '
             f'aria-label="Delete report {escape(session_id)}" '
             f"onclick=\"deleteSession('{escape(session_id)}')\">Delete</button>"
@@ -655,7 +691,7 @@ def _generate_analysis(
     else:
         report_path = REPORT_DIR / f"report_{session_id}.html"
         try:
-            _save_session(session_id, data)
+            _save_session(session_id, data, analysis)
             generate_report(analysis, str(report_path), session_id=session_id)
         except Exception:
             (SESSION_DIR / f"{session_id}.pkl").unlink(missing_ok=True)
@@ -1054,25 +1090,15 @@ async def review_page(session_id: str):
         for refund in (True, False)
     }
 
-    rows_html = ""
-    for idx, row in other_df.iterrows():
-        amt_class = "pos" if row["amount"] > 0 else "neg"
-        amt_sign = "+" if row["amount"] > 0 else "−" if row["amount"] < 0 else ""
-        date_str = escape(str(row["date"])[:10])
-        desc = escape(str(row["description"]), quote=True)
-        current_category = escape(str(row["category"]))
-        row_index = escape(str(idx), quote=True)
-        rows_html += f"""
-        <tr>
-          <td class="mono muted">{date_str}</td>
-          <td class="desc" title="{desc}">{desc}</td>
-          <td class="{escape(amt_class, quote=True)} mono">{escape(amt_sign)}₹{abs(row['amount']):,.2f}</td>
-          <td><span class="cur-cat">{current_category}</span></td>
-          <td><select class="cat-select" aria-label="Category for {desc}" data-idx="{row_index}">
-            <option value="">— keep as {current_category} —</option>
-            {options[row["treatment"] == "refund"]}
-          </select></td>
-        </tr>"""
+    records = []
+    for row in other_df.itertuples():
+        kind = "refund" if row.treatment == "refund" else "normal"
+        amount = f"{'+' if row.amount > 0 else '−' if row.amount < 0 else ''}₹{abs(row.amount):,.2f}"
+        records.append(
+            f'<div data-idx="{int(row.Index)}" data-kind="{kind}" '
+            f'data-date="{escape(str(row.date)[:10])}" data-amount="{amount}" '
+            f'data-category="{escape(str(row.category))}">{escape(str(row.description))}</div>'
+        )
 
     return HTMLResponse(
         page("review.html")
@@ -1088,8 +1114,12 @@ async def review_page(session_id: str):
                 else '<label><input type="checkbox" id="remember-rules"> Remember recognized merchants for future payments in the same direction</label>'
             ),
         )
-        .replace("__ROWS__", rows_html)
         .replace("__REPORT_URL__", f"/report/{session_id}")
+        .replace("__RECORDS__", (
+            f'<template id="normal"><select>{options[False]}</select></template>'
+            f'<template id="refund"><select>{options[True]}</select></template>'
+            f'<template id="records">{"".join(records)}</template>'
+        ))
     )
 
 
@@ -1202,7 +1232,7 @@ async def apply_review(session_id: str, request: Request):
             generate_report(
                 analysis, str(REPORT_DIR / f"report_{session_id}.html"), session_id=session_id
             )
-            _save_session(session_id, {**data, "df": df})
+            _save_session(session_id, {**data, "df": df}, analysis)
             if new_rules:
                 rules = [
                     {
@@ -1315,7 +1345,7 @@ async def apply_treatment(session_id: str, request: Request):
             generate_report(
                 analysis, str(REPORT_DIR / f"report_{session_id}.html"), session_id=session_id
             )
-            _save_session(session_id, {**data, "df": df})
+            _save_session(session_id, {**data, "df": df}, analysis)
     except Exception:
         return JSONResponse(
             status_code=500, content={"error": "Could not save the treatment changes. Try again."}
@@ -1454,8 +1484,13 @@ def reset_rules_api():
 # ── Upload UI ─────────────────────────────────────────────────────────────────
 
 
+@app.get("/api/history", response_class=HTMLResponse)
+def saved_history():
+    return _recent_sessions_html(limit=None)
+
+
 @app.get("/", response_class=HTMLResponse)
-async def index():
+def index():
     """Serve the main HTML page with the file upload form."""
     template = page("index.html", "/")
     mib = 1024 * 1024

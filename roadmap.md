@@ -554,10 +554,17 @@ Item **5.3** moved to [Phase 13](#phase-13-open-source-readiness-and-public-laun
 - [x] **M9 Keep Settings drafts when reset fails.** Version **1.5.12** checks the reset response before replacing edits, distinguishes a reload failure and removes a duplicate conflict check.
   - 337 tests passed. Ruff, mypy and uv lock checks passed. Isolated Edge testing reproduced false success on a simulated HTTP 500, then verified draft retention and a successful retry with one conflict check.
 
-### Performance follow-up
+### Review, reporting and settings
 
-- [ ] **M10 Profile large review queues.** Measure a synthetic import with thousands of uncategorized transactions. Reduce repeated category options and rendered rows while preserving pending edits across pages.
-- [ ] **M11 Profile offline report startup.** Measure HTML parsing and chart setup separately. Reduce initial work while retaining offline drill-down, filtered CSV and complete printing.
+- [x] **M10 Profile large review queues.** Version **1.5.121** shares category options, pages 50 transactions at a time and keeps pending edits across page and description changes. With 2,000 invented uncategorized rows, HTML fell from 2,219,895 to 276,275 bytes in the initial comparison. Median route rendering with session loading excluded fell from 914 ms to 25 ms over three local runs per version.
+  - Verified 116 uncategorized rows in Edge, including edits on two pages, empty search, failed save, retry and both corrections on the dashboard.
+- [x] **M11 Profile offline report startup.** Versions **1.5.122–1.5.123** defer chart creation until near the viewport and build transaction cells on demand. Report template 18 retains [offline and filtered exports](docs/adr.md#adr-012--offline-and-filtered-report-exports).
+  - Three offline Edge loads per version at 1280 × 850 with 5,000 synthetic transactions. Median navigation load event fell from 908 ms to 229 ms. Median time until the monthly plot was detected fell from 968 ms to 331 ms. Two of four charts rendered initially. File size fell from 7.37 MB to 6.58 MB. These local measurements exclude import and analysis.
+  - Verified offline chart selection and preparation of all chart images for PDF, CSV with all 62 matching rows, native print with all 63 rows, filter restoration, category edits and offline paging.
+- [x] **M12 Improve the rule editor.** Version **1.5.124** adds category and pattern search, expansion of matching rules, draft indicators, discard warnings and stale check protection. Verified successful and failed saves, additions, search with no matches, cancelled and confirmed reload, and failed and successful reset.
+- [x] **M13 Search saved reports.** Version **1.5.125** shows statement periods, transaction counts and dashboard totals. Search includes older reports on demand. See [ADR-024](docs/adr.md#adr-024--saved-report-summaries). Verified search beyond ten entries, failed load and retry, deletion, exclusion of Private reports, legacy sessions and updated treatment totals.
+
+**Verification for M10–M13.** 339 pytest tests passed. Ruff, mypy and offline lock validation passed. Browser checks used isolated synthetic data in Edge at widths from 320 to 1280 px with no unexpected console or page errors.
 
 ## Completed baseline
 

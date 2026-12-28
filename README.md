@@ -2,7 +2,7 @@
 
 KaasLens turns bank statements into an interactive financial dashboard on your own computer. Transaction categorization is deterministic and rule based; financial data is not sent to an external analysis service.
 
-![KaasLens statement import screen](docs/kaaslens-import.jpg)
+![Import screen and recent reports with two synthetic statements](docs/kaaslens-import.jpg)
 
 ## Get started
 
@@ -25,6 +25,12 @@ For development, see [Run with automatic reload](#run-with-automatic-reload).
 
 The transaction table shows 50 rows per page. Search, filters and sorting apply across all pages. On small screens, open **Filters** for date, category, direction and treatment. The dashboard exports all matching transactions to CSV, the complete report as offline HTML, and the complete report to PDF through your browser's print dialog. Editing requires the running application. Accounts and categorization rules can be managed from the navigation bar.
 
+### Find and review reports
+
+- Open **Recent reports** to compare income, net expenses and net savings for saved Standard reports. The ten most recent appear first. Search by filename, displayed date or session ID to include older reports, or choose **Show all reports**. Private reports never appear here.
+- Open **Review uncategorized** on a dashboard to assign categories. Search descriptions and move between pages of 50 transactions. **Save categories** applies all pending changes, including those hidden by your search. Save before leaving the page.
+- Charts load as you scroll. Downloaded HTML includes the chart library and all transactions, so search, chart selections and CSV export work offline. Use **Download PDF** to prepare every chart and transaction for printing. Download a fresh HTML copy to get improvements in new versions.
+
 ## Import and calculations
 
 - Imports recognize common date, description, debit, credit, signed amount, direction and balance headers. Ambiguous columns and unresolved rows require review. Running balances are reconciled before date filtering. Originals are not modified.
@@ -35,6 +41,8 @@ The transaction table shows 50 rows per page. Search, filters and sorting apply 
 - Cash flow follows transaction signs and includes transfers. Financial summaries exclude confirmed internal transfers. Net expenses equal gross purchases less refunds in the refund receipt period; savings equal income less net expenses. Amounts are rounded to paise, and dates default to day-first when ambiguous. Check source balances and warnings before relying on totals.
 
 ## Rules and privacy
+
+Search **Settings → Category rules** by category or pattern. **Expand all** opens the matching rules. Search preserves the full priority order. Use the arrows to change priority, then check an example payment and select **Save changes**. The unsaved indicator stays visible while your draft differs from the saved rules. **Reload** offers to discard pending edits.
 
 Rules are evaluated in order; the first match wins. In Settings, use plain text for a case-insensitive literal, `case:` for a case-sensitive literal, `re:` for a case-insensitive regular expression, or `re:case:` for a case-sensitive regular expression. Rules can apply to credits, debits or both. Standard-mode merchant corrections can be remembered for future imports; private corrections are temporary.
 

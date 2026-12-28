@@ -48,3 +48,23 @@ legend { font-weight: 650; font-size: 18px; padding: 0 }
     .dropzone { min-height: 215px; padding: 16px }
     .dropzone svg { height: 82px }
 }
+
+.history-heading { justify-content: space-between; margin-bottom: 12px }
+.history-heading h2 { margin: 0 }
+#history-search { width: min(100%, 320px) }
+#more-reports { margin-top: 16px }
+.session-info { flex: 1 1 260px; min-width: 0 }
+.session-info strong { font-size: 16px }
+.session-info small { color: var(--muted); margin-top: 3px }
+.session-item { padding: 6px; border-radius: 8px }
+.session-item:hover { background: var(--fog) }
+.history-metrics { display: grid; grid-template-columns: repeat(3, minmax(0,1fr)); gap: 12px; flex: 1 1 390px }
+.history-metrics span { color: var(--muted); font-size: 13px; font-weight: 400 }
+.history-metrics strong { display: block; color: var(--ink); font-size: 16px }
+@media (max-width: 620px) {
+    .session-entry { gap: 0; justify-content: flex-end }
+    .session-item { flex: 1 1 100%; padding: 4px 0 }
+    .history-metrics { gap: 5px }
+    .history-metrics strong { font-size: 14px }
+    .history-metrics span { font-size: 12px }
+}

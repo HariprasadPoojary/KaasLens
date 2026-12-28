@@ -73,7 +73,11 @@ __NAV__
     <div id="progress" role="status">Processing statements on this device…</div>
     <div id="error-box" role="alert"></div>
     <section id="recent" class="panel" aria-labelledby="recent-reports-title">
-        <h2 id="recent-reports-title">Recent reports</h2>
+        <div class="line history-heading">
+            <h2 id="recent-reports-title">Recent reports</h2>
+            <input type="search" id="history-search" aria-label="Search saved reports" placeholder="Search files, dates or session IDs">
+        </div>
+        <div class="sub" role="status" id="history-status"></div>
         <div id="recent-sessions">__RECENT_SESSIONS__</div>
     </section>
 </main>

@@ -111,6 +111,9 @@ class TestReportContent:
     def test_plotly_is_bundled_for_offline_reports(self, report_html):
         assert 'src="https://cdn.plot.ly/' not in report_html
         assert "Plotly.newPlot" in report_html
+        assert 'type="text/plain" id="plotly-source"' in report_html
+        assert 'id="transaction-source"' in report_html
+        assert "IntersectionObserver" in report_html
 
     def test_parser_warning_shown(self, report_html):
         assert "Test parser warning" in report_html

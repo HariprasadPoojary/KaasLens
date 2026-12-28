@@ -434,3 +434,30 @@ td select {
 		scroll-behavior: auto !important;
 	}
 }
+
+.review-tools, .review-save {
+    position: sticky;
+    z-index: 1;
+    background: var(--fog);
+    padding: 12px 0;
+}
+.review-tools { top: 0; justify-content: space-between }
+.review-save { bottom: 0; border-top: 1px solid var(--line) }
+#queue .changed { background: var(--wash); border-color: var(--jade) }
+#queue td:nth-child(3) { white-space: nowrap }
+#queue select { max-width: min(100%, 250px) }
+#queue tr { scroll-margin-block: 130px 90px }
+@media (max-width: 720px) {
+    #queue table { min-width: 0; display: block }
+    #queue thead { display: none }
+    #queue tbody { display: block }
+    #queue tr { display: grid; grid-template-columns: 1fr auto; padding-block: 12px; border-bottom: 1px solid var(--line) }
+    #queue td { padding: 4px 0; border: 0; min-width: 0 }
+    #queue td:nth-child(2), #queue td:last-child { grid-column: 1 / -1; font-weight: 600 }
+    #queue td:nth-child(3) { grid-area: 1 / 2; text-align: right }
+    #queue td:nth-child(4) { display: none }
+    #queue select, #review-search { width: 100%; max-width: 100% }
+    .review-tools, #pages { gap: 6px }
+    #pages > * { font-size: 13px; padding-inline-start: 6px }
+    #pages button { padding-inline-end: 6px }
+}

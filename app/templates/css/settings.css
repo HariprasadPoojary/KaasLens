@@ -38,3 +38,21 @@ code { color: var(--ink); font-weight: 600 }
 .toolbar { position: sticky; top: 0; background: var(--fog); padding: 8px 0; z-index: 1 }
 .toolbar #status { margin: 0 }
 .cat-del, .del-pat, .btn-danger { color: var(--orange) }
+
+.rule-search { display: flex; flex-wrap: wrap; align-items: center; width: 100%; gap: 10px }
+#rule-search { flex: 1 1 240px; min-width: 0 }
+#rule-count { color: var(--muted); font-size: 14px }
+#dirty { font-weight: 600; color: var(--orange); margin-right: auto }
+.cat-card:focus-within { border-color: var(--jade) }
+.cat-toggle[aria-expanded="true"] { background: var(--wash); color: var(--jade) }
+.toolbar { border-bottom: 1px solid var(--line); padding-block: 12px }
+.cat-card, .pattern-input, .cat-name-input { scroll-margin-top: 160px }
+@media (max-width: 650px) {
+    .toolbar { position: static }
+    .toolbar button { padding: 8px }
+    #rule-search { flex-basis: 100% }
+    #expand { margin-left: auto }
+    .cat-header { gap: 5px }
+    .cat-header > button { padding-inline: 9px; width: auto }
+    .type-select { min-width: 0 }
+}

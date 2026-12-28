@@ -363,3 +363,14 @@ For example, May 15 through August 14 is one quarter. The monthly view shows two
 **Rationale and alternatives.** Manual initiation prevents an ordinary tag push from starting a release. A separate approval lets maintainers inspect the files. Windows receives hands-on review while automation covers all three platforms, reducing the burden of manual testing on every OS.
 
 **Consequences.** Missing checks or approval block release. Rebuilt artifacts require renewed verification and approval. Keep release permissions separate from pull requests. Defer paid code signing beyond launch and document potential platform warnings. Checksums and build attestations do not confer OS publisher trust.
+
+## ADR-024 — Saved report summaries
+
+- Status: Accepted
+- Related task: [M13](../roadmap.md#review-reporting-and-settings)
+
+**Context.** Comparing saved statements requires consistent income, net expenses and net savings. Parsing generated HTML for those figures would tie history to the report template.
+
+**Decision.** Save an optional period and summary with each Standard session using the same analysis result as the report. Refresh it on category and treatment corrections. Calculate missing summaries from older session data in memory, preserving the original retention date. Display ten entries initially and fetch the complete history on demand. Exclude Private analyses.
+
+**Consequences.** No separate index needs deletion or migration. Full history still reads eligible saved sessions and may take longer for large collections of older reports. The import page displays financial totals, so users sharing their screen should take the same precautions as on a dashboard.

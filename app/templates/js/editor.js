@@ -57,10 +57,11 @@ async function refreshReport(row, result) {
     const response = await fetch(location.pathname, {cache:"no-store"});
     if (!response.ok) throw new Error();
     const fresh = new DOMParser().parseFromString(await response.text(), "text/html");
-    for (const chart of all(".plotly-graph-div")) Plotly.purge(chart);
+    chartObserver?.disconnect();
+    for (const chart of all(".js-plotly-plot")) Plotly.purge(chart);
     $("main").replaceWith(fresh.querySelector("main"));
     await bindDashboard(state, row.dataset.idx);
-    const updated = rows.find(r => r.dataset.idx === row.dataset.idx);
+    const updated = all("#txn-table tbody tr").find(r => r.dataset.idx === row.dataset.idx);
     const feedback = $("#feedback");
     feedback.className = "notice ok";
     feedback.textContent = result.notice || "Category saved. Only this transaction changed.";

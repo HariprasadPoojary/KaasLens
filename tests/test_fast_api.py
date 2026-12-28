@@ -1479,3 +1479,25 @@ def test_settings_check_uses_categorizer_order_and_syntax(client, pattern, case_
             assert check["matches"] == (["1. First", "2. Second"] if expected else [])
             assert (categorize_transaction(description, 1, direction) == "First") == expected
     assert client.get("/api/rules").json() == rules
+
+
+def test_full_history_and_corrected_summary(client, tmp_path):
+    statement = "Date,Description,Amount\n2024-01-01,Pay,150.25\n2024-01-02,Shop,-25.10"
+    result = client.post("/analyze", files={"files": ("saved.csv", statement)}).json()
+    sid = result["report_url"].split("/")[-1]
+    session = fast_api._load_session(sid)
+    assert session["summary"]["savings"] == 125.15
+    for i in range(11):
+        key = f"{i:010x}"
+        fast_api._save_session(key, {**session, "source_files": [f"test<{i}>.csv"]})
+        (tmp_path / "reports" / f"report_{key}.html").write_text("report")
+    home = client.get("/").text
+    assert home.count('class="session-entry"') == 10
+    assert 'id="more-reports"' in home
+    assert client.post(f"/treatment/{sid}", json={"overrides": {"1": "transfer"}}).is_success
+    history = client.get("/api/history")
+    assert history.headers["cache-control"] == "no-store"
+    assert history.text.count('class="session-entry"') == 12
+    assert "test&lt;0&gt;.csv" in history.text
+    assert "Net savings<strong>₹150.25" in history.text
+    assert "Net savings<strong>₹125.15" in history.text
