@@ -333,7 +333,7 @@ Use isolated upload, session, report and settings directories for tests. Cover s
 
 ## Phase 8. Resumable imports and reports
 
-**Completed in 1.6.0 with stabilization in 1.6.3.** Follow [ADR-028](docs/adr.md#adr-028--resumable-imports-and-reports). Keep a single active review per tab. Persistent drafts across restarts are out of scope.
+**Completed in 1.6.0 with follow-up improvements through 1.6.4.** Follow [ADR-028](docs/adr.md#adr-028--resumable-imports-and-reports). Keep a single active review per tab. Persistent drafts across restarts are out of scope.
 
 - [x] **P8.1 Resume statement reviews.** Restore the current revision after navigation, Back and refresh. Show progress in Import, refresh available accounts and distinguish expiration from a retryable error. Keep Standard and Private previews in memory for 15 idle minutes.
 - [x] **P8.2 Protect work in progress.** Protect unapplied fields, restore scroll position and expanded sections, confirm discard and clear the preview on successful confirmation. Preserve work on failed requests.
@@ -345,6 +345,13 @@ Use isolated upload, session, report and settings directories for tests. Cover s
   - **B3** Preserve corrections and mappings on deselected worksheets during unrelated saves. Clear obsolete drafts when removing or replacing a file.
   - **B4** Prevent edits and duplicate submissions during treatment saves. Recover from failures and warn before abandoning changes.
   - **B5** Warn before draft limits are reached. Allow individual corrections to reduce an oversized draft without losing other edits.
+- [x] **P8.6 Improve preview recovery and automate regression checks.** Follow [ADR-030](docs/adr.md#adr-030--preview-recovery-and-browser-regression-tests).
+  - [x] **I1 · Medium** Offer **Start a new import** alongside Retry after two failed restore attempts. Confirm before giving up the preview.
+  - [x] **I2 · Medium** Warn two minutes before expiry. Offer **Keep reviewing** on Import and **Return to Import** elsewhere. The warning makes no background requests.
+  - [x] **I3 · Medium** Automate browser checks for draft recovery and privacy controls using isolated synthetic data.
+  - [x] **I4 · Medium** Track changed treatment rows incrementally. Completed with P8.5. Verified the pending count when changing and reverting rows.
+  - [x] **I5 · Low** Move inline review and treatment scripts into dedicated JavaScript files.
+  - [x] **I6 · Medium** Configure [GitHub Actions](.github/workflows/checks.yml) to run pytest, Ruff, mypy, lockfile validation and browser tests on pull requests and pushes to main.
 
 ### Phase 8 verification record
 
@@ -359,6 +366,11 @@ Use isolated upload, session, report and settings directories for tests. Cover s
   - **B2–B3** Simulated worksheet and account update failures. Verified rollback, disabled confirmation, retry, reload and the final account and transaction count. Recovered a pending correction after deselecting a worksheet, saving another field, navigating away and reselecting the sheet.
   - **B4** At 390 px, simulated a failed save and a delayed retry. Verified that controls unlocked on failure and blocked edits during submission. Checked the unsaved-change warning, a filtered refund change and pending counts after reverting edits.
   - **B5** Verified the near-limit warning and applied two individual corrections from an oversized draft. All 13 remaining edits survived navigation. No unexpected console or page errors.
+- **P8.6 (1.6.4, template 25)** All 355 regular pytest cases passed. All 10 [browser cases](tests/browser/test_workflows.py) passed in both Edge and Playwright Chromium with isolated synthetic data. Ruff, mypy across 37 source files, JavaScript syntax, offline lockfile validation and Git whitespace checks passed.
+  - **I1–I2** Simulated consecutive 503 responses, cancelled and confirmed a fresh start, retried successfully and verified the 410 path. Advanced the browser clock past the warning and expiry thresholds. Verified no automatic preview requests, explicit renewal and return from another page. Checked the warning at 320 and 390 px and with tab storage blocked.
+  - **I3** Restored pending dates, expanded sections and scroll position after navigation in both modes. Retried a failed autosave. Verified dashboard and history masking, Private exclusion and PDF text with hidden and revealed amounts. A filtered full PDF retained both transactions.
+  - **I4–I5** Saved category changes in Standard and Private reports. Verified the treatment change count after a reversal and saved a refund while its row was filtered out. No unexpected browser errors.
+  - **I6** Parsed the workflow locally and verified the pinned action inputs. The first hosted run is pending publication of the workflow.
 
 ## Phase 9. Spending comparisons
 
@@ -558,15 +570,6 @@ Item **5.3** moved to [Phase 14](#phase-14-open-source-readiness-and-public-laun
 
 - [ ] **5.4 OFX evaluation.** Document use cases, sample availability, maintenance, privacy and dependency risks. Record a decision and require fixtures and regression tests before claiming support. Excel is the first priority in Phase 1A.
 
-### Follow-up improvements from PR #12
-
-- [ ] **I1** Offer a confirmed **Start a new import** action alongside Retry when preview restoration repeatedly fails.
-- [ ] **I2** Warn two minutes before the preview expires and link back to Import without polling or extending the session.
-- [ ] **I3** Automate browser checks for draft recovery and privacy controls using isolated synthetic data.
-- [x] **I4** Track changed treatment rows incrementally. Completed with P8.5. Verified the pending count when changing and reverting rows.
-- [ ] **I5** Move inline review and treatment scripts into dedicated JavaScript files.
-- [ ] **I6** Run pytest, Ruff, mypy and lockfile validation in GitHub Actions.
-
 ## Development maintenance
 
 - [x] **M4 Organize application modules.** Group Python modules by responsibility and preserve the application launcher, storage locations, template hierarchy and PDF subprocess behavior. See [ADR-014](docs/adr.md#adr-014--application-package-organization).
@@ -579,7 +582,7 @@ Item **5.3** moved to [Phase 14](#phase-14-open-source-readiness-and-public-laun
 
 - [x] **M2 Import and settings readability.** Present preview totals, detected columns and balance reconciliation as labeled figures; simplify row accounting and improve sample table separation. Separate rule conflicts into readable list items. Verification: 326 pytest tests and `uv lock --check --offline` passed after the asset changes. Browser checks covered synthetic private CSV preview, row breakdown, mapping controls, date filtering, invalid date feedback, cancellation, settings conflict results, narrow preview and settings layouts, and a generated private report; no console errors.
 
-- [x] **M1 Version bump enforcement.** The local pre-commit hook compares staged changes under `app/` and `main.py` with `HEAD`, requires a higher project version, and checks that staged `uv.lock` matches. Documentation and test-only changes do not trigger a bump. The hook requires installation per clone and can be bypassed. Verification: **324 pytest tests passed**, including temporary-Git-index regressions for missing and unstaged bumps, mismatched lockfiles, decreases and deletions; pre-commit `--all-files`, Ruff and mypy passed. No application browser workflow changed.
+- [x] **M1 Version bump enforcement.** The local pre-commit hook compares staged changes under `app/` with `HEAD`, requires a higher project version, and checks that staged `uv.lock` matches. Documentation and test-only changes do not trigger a bump. The hook requires installation per clone and can be bypassed. Verification: **324 pytest tests passed**, including temporary-Git-index regressions for missing and unstaged bumps, mismatched lockfiles, decreases and deletions; pre-commit `--all-files`, Ruff and mypy passed. No application browser workflow changed.
 
 - [x] **M5 Rebrand the analyzer as KaasLens.** Use KaasLens across the launcher, API, pages, reports, project metadata and documentation. Preserve local storage and refresh cached reports from saved sessions without extending retention. See [ADR-015](docs/adr.md#adr-015--kaaslens-branding-and-report-compatibility).
   - Version **1.5.8**. All 334 pytest tests passed with one existing invalid-escape warning. Ruff, mypy (36 files) and uv lock validation passed.

@@ -30,7 +30,7 @@ def main() -> int:
             .stdout.decode("utf-8")
             .split("\0")
         )
-        app_changed = any(path.startswith("app/") or path == "main.py" for path in changed)
+        app_changed = any(path.startswith("app/") for path in changed)
         metadata_changed = any(path in {"pyproject.toml", "uv.lock"} for path in changed)
         if not app_changed and not metadata_changed:
             return 0

@@ -16,7 +16,11 @@ def favicon() -> str:
 
 def navigation(current: str = "") -> str:
     home = "#top" if current == "/" else "/"
-    nav = asset("navigation.html").replace("__HOME__", home).replace("__FAVICON__", favicon())
+    nav = (
+        asset("navigation.html")
+        .replace("__HOME__", home)
+        .replace("__FAVICON__", favicon())
+    )
     if current:
         link = f'<a href="{home if current == "/" else current}"'
         nav = nav.replace(link, f'{link} aria-current="page"')
@@ -36,6 +40,9 @@ def page(name: str, current: str = "") -> str:
     )
     if name in {"index.html", "reports.html"}:
         html = html.replace("__TOTALS_TOGGLE__", totals_toggle("recent-sessions"))
+    if name in {"review.html", "treatment.html"}:
+        script = name.removesuffix(".html")
+        return html.replace("__PAGE_SCRIPT__", asset(f"js/{script}.js"))
     page_assets = {
         "index.html": ("preview", "preview"),
         "reports.html": ("preview", "history"),

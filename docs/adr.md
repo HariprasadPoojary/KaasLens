@@ -435,3 +435,19 @@ For example, May 15 through August 14 is one quarter. The monthly view shows two
 Mask currency-marked amounts in merchant descriptions, skipped rows and notes using the same visibility control as dashboard totals. Escape all text segments. Regenerate saved reports with template 24 on access when session data is available.
 
 **Consequences.** The memory and idle limits stay in place. Excess edits remain in the open tab until they fit. Users should check free text before sharing because unmarked numbers can be references, dates or amounts. Existing offline copies need a fresh download.
+
+## ADR-030 — Preview recovery and browser regression tests
+
+- Status: Accepted
+- Related task: [P8.6](../roadmap.md#phase-8-resumable-imports-and-reports)
+- Extends [ADR-028](#adr-028--resumable-imports-and-reports) and [ADR-029](#adr-029--protect-temporary-edits-and-masked-exports)
+
+**Context.** A failed restore could leave Import stuck on Retry. A user reading another page could miss the 15-minute deadline. Route tests alone cannot exercise tab navigation, browser timers or printed content.
+
+**Decision.** After two consecutive restore failures, offer a confirmed fresh start alongside Retry. Forget the tab reference immediately on confirmation and request deletion of that preview. A server response of 410 already establishes that the preview is gone, so return directly to file selection.
+
+Schedule the warning from the existing tab deadline. Recheck it when the page becomes visible. Leave the idle limit unchanged and let the user resume explicitly. Include the shared navigation in report template 25. Keep the review and treatment scripts in the page asset directory and embed them through the existing loader.
+
+Use [Playwright for Python](https://playwright.dev/python/) in an optional dependency group. Run the app on a temporary loopback port with isolated directories and synthetic statements. Run both pytest suites in a read-only GitHub Actions workflow alongside lint, type and lockfile checks.
+
+**Consequences.** Preview data stays in memory. If deletion cannot reach the app, the abandoned preview expires normally. Background tabs may delay timers. The server remains authoritative. Browser installation is needed only for browser tests. The regular test suite stays independent of browser availability.

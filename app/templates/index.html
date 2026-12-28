@@ -15,7 +15,10 @@ __NAV__
 <main>
     <div id="resume-panel" class="panel" hidden>
         <p role="status" id="resume-status"></p>
-        <button type="button" id="resume-retry" onclick="resumePreview()">Retry</button>
+        <div class="actions">
+            <button type="button" id="resume-retry" hidden>Retry</button>
+            <button type="button" id="resume-new" hidden>Start a new import</button>
+        </div>
     </div>
     <div id="selection-panel">
         <div class="line import-heading">

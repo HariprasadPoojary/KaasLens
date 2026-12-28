@@ -35,7 +35,9 @@ KaasLens keeps pending corrections, date filters, column mappings and transfer o
 
 If a worksheet or account change fails, the last confirmed selection stays visible. Choose **Retry selection** to try again or **Reload preview** to check the saved state. When the draft is full, apply corrections individually until saving resumes. Keep the tab open while any edits are unsaved.
 
-Select **Discard preview** to start over. Confirmation, 15 minutes of inactivity or stopping the app clears the preview in both modes. Closing the tab loses its link to the review.
+If KaasLens can't restore your preview, check that the app is running and choose **Retry**. After two failed attempts, you can also choose **Start a new import**. Confirming gives up the current preview even if the app is offline. Choose **Discard preview** to start over during a review.
+
+Both modes clear the preview after confirmation, 15 minutes of inactivity or an app restart. With two minutes left, choose **Keep reviewing** on Import or **Return to Import** from another page in the same tab. The warning alone doesn't reset the timer. Closing the tab loses its link to the review.
 
 ### Find and review reports
 
@@ -109,7 +111,16 @@ uv run mypy
 uv lock --check --offline
 ```
 
-The synthetic CSV example is at `tests/fixtures/axis_reversed_columns.csv`; upload it through the browser or run `uv run python main.py` to inspect categorization. `uv run python test_pipeline.py` generates `reports/synthetic-example.html`.
+The [browser regression suite](tests/browser/test_workflows.py) uses a temporary local server, isolated folders and synthetic statements. Run it separately with the optional Playwright dependency.
+
+```powershell
+uv run --locked --group browser playwright install --only-shell chromium
+uv run --locked --group browser pytest tests/browser
+```
+
+To use an existing Microsoft Edge installation, skip the install command and set `$env:KAASLENS_BROWSER_CHANNEL = "msedge"` before running the browser tests. The [Checks workflow](.github/workflows/checks.yml) runs both test suites, Ruff, mypy and lockfile validation on pull requests and pushes to `main`.
+
+To try KaasLens with synthetic data, upload `tests/fixtures/axis_reversed_columns.csv` on the Import page.
 
 The Python modules are grouped into `app/statements/` (statement readers and import review), `app/categorization/` (rules and merchant matching), `app/analysis/` (financial summaries, accounts and treatments), and `app/web/` (page assets and report rendering). The server entry point is `app/fast_api.py`. See [AGENTS.md](AGENTS.md) for module responsibilities.
 
