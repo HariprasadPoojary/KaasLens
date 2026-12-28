@@ -98,6 +98,33 @@ main {
 	outline-color: white;
 	outline-offset: 3px;
 }
+#toggle-totals {
+	display: inline-flex;
+	align-items: center;
+	gap: 6px;
+	font-size: 14px;
+	padding: 7px 10px;
+}
+#toggle-totals[aria-expanded="false"] .slash {
+	display: none;
+}
+.total > span {
+	display: none;
+}
+.total::before {
+	content: "••••••";
+	content: "••••••" / "Amount hidden";
+	letter-spacing: 0.1em;
+}
+:is(.totals-visible, .totals-visible ~ #correction) .total > span {
+	display: inline;
+}
+:is(.totals-visible, .totals-visible ~ #correction) .total::before {
+	content: none;
+}
+@media print {
+	#toggle-totals { display: none }
+}
 #recent {
 	scroll-margin-top: 16px;
 }

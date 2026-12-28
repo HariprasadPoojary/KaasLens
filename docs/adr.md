@@ -127,7 +127,7 @@ Use stable ADR identifiers. Add a record for a significant new decision or chang
 
 ## ADR-012 — Offline and filtered report exports
 
-- Status: Accepted
+- Status: Superseded for printing by [ADR-027](#adr-027--masked-and-full-pdf-exports)
 - Related tasks: [P5.6](../roadmap.md#phase-5-accounts-transfers-and-refunds), [P6.7](../roadmap.md#phase-6-dashboard-and-application-redesign)
 
 **Context and decision.** Support filtered CSV, standalone interactive HTML with inline Plotly, and full-report print-to-PDF. CSV retains signed two-decimal amounts and escapes spreadsheet formulas. Standalone reports retain charts and drill-downs. Printing covers the full report even when the on-screen transaction table is filtered.
@@ -373,4 +373,39 @@ For example, May 15 through August 14 is one quarter. The monthly view shows two
 
 **Decision.** Save an optional period and summary with each Standard session using the same analysis result as the report. Refresh it on category and treatment corrections. Calculate missing summaries from older session data in memory, preserving the original retention date. Display ten entries initially and fetch the complete history on demand. Exclude Private analyses.
 
-**Consequences.** No separate index needs deletion or migration. Full history still reads eligible saved sessions and may take longer for large collections of older reports. The import page displays financial totals, so users sharing their screen should take the same precautions as on a dashboard.
+**Consequences.** No separate index needs deletion or migration. Full history still reads eligible saved sessions and may take longer for large collections of older reports. For the visibility of these totals, see [ADR-026](#adr-026--report-amount-visibility).
+
+## ADR-025 — On-screen summary privacy
+
+- Status: Superseded by [ADR-026](#adr-026--report-amount-visibility)
+- Related task: [M15](../roadmap.md#review-reporting-and-settings)
+
+**Context.** Opening Recent reports or a dashboard can expose financial information to bystanders.
+
+**Decision.** Mask history totals and dashboard summary figures with a fixed number of dots from first paint. Include the breakdowns and savings rate because they can reveal the totals. Allow an independent reveal on each page and clear it when leaving the page. Keep the same control in standalone HTML.
+
+**Consequences.** The display choice stays in memory for the current page. Charts and transaction details remain visible. This control provides visual privacy only. The underlying HTML and explicit exports retain the figures under [ADR-012](#adr-012--offline-and-filtered-report-exports). Session storage and retention remain unchanged.
+
+## ADR-026 — Report amount visibility
+
+- Status: Superseded for printing by [ADR-027](#adr-027--masked-and-full-pdf-exports)
+- Related task: [M16](../roadmap.md#review-reporting-and-settings)
+- Supersedes [ADR-025](#adr-025--on-screen-summary-privacy)
+
+**Context.** Masking only the summary leaves exact values in chart axes, tooltips, report tables, notes and filter totals during screen sharing.
+
+**Decision.** Start Recent reports and each dashboard with monetary amounts hidden. Use one control per page. Show fixed dots for amounts and savings rates, suppress monetary chart labels and tooltips, and retain chart shapes, category shares, dates and counts. Preserve the choice through inline corrections and clear it on navigation. Printed dashboards follow the current choice.
+
+**Consequences.** Individual transaction rows always show amounts, including in print. CSV and self-contained HTML still contain the original data under [ADR-012](#adr-012--offline-and-filtered-report-exports). Anyone with the file can read the transactions or reveal the amounts. This feature supports screen sharing and leaves storage and retention unchanged.
+
+## ADR-027 — Masked and full PDF exports
+
+- Status: Accepted
+- Related task: [M17](../roadmap.md#review-reporting-and-settings)
+- Supersedes the print behavior in [ADR-012](#adr-012--offline-and-filtered-report-exports) and [ADR-026](#adr-026--report-amount-visibility)
+
+**Context.** A PDF containing transaction rows exposes exact amounts even when dashboard values are masked. On-screen rows must remain available for review.
+
+**Decision.** Keep the visibility controls and screen behavior of ADR-026. Apply the same choice to PDF downloads and browser printing. Hidden amounts produce a masked report with charts and no transaction section. Revealed amounts produce the full report with every transaction regardless of pagination and filters. Show the active mode on the PDF button and hold the selection while preparing chart images.
+
+**Consequences.** Masked PDFs retain dates, names, category shares and report notes. Review these before sharing. CSV retains matching rows, and standalone HTML retains all data and offline controls. Older standalone copies need a fresh download to use this print behavior.

@@ -1494,10 +1494,13 @@ def test_full_history_and_corrected_summary(client, tmp_path):
     home = client.get("/").text
     assert home.count('class="session-entry"') == 10
     assert 'id="more-reports"' in home
+    assert 'aria-expanded="false" aria-controls="recent-sessions"' in home
+    assert home.count('<strong class="total"><span>₹') == 30
     assert client.post(f"/treatment/{sid}", json={"overrides": {"1": "transfer"}}).is_success
     history = client.get("/api/history")
     assert history.headers["cache-control"] == "no-store"
     assert history.text.count('class="session-entry"') == 12
     assert "test&lt;0&gt;.csv" in history.text
-    assert "Net savings<strong>₹150.25" in history.text
-    assert "Net savings<strong>₹125.15" in history.text
+    assert history.text.count('<strong class="total"><span>₹') == 36
+    assert 'Net savings<strong class="total"><span>₹150.25' in history.text
+    assert 'Net savings<strong class="total"><span>₹125.15' in history.text

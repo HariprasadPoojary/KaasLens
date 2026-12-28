@@ -422,7 +422,7 @@ def _recent_sessions_html(limit: int | None = 10) -> str:
             period = escape(summary["period"])
             count = len(session["df"])
             metrics = "".join(
-                f'<span>{label}<strong>₹{summary[key]:,.2f}</strong></span>'
+                f'<span>{label}<strong class="total"><span>₹{summary[key]:,.2f}</span></strong></span>'
                 for key, label in (
                     ("income", "Income"), ("expenses", "Net expenses"), ("savings", "Net savings")
                 )

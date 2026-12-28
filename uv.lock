@@ -504,7 +504,7 @@ wheels = [
 
 [[package]]
 name = "kaaslens"
-version = "1.5.126"
+version = "1.5.129"
 source = { virtual = "." }
 dependencies = [
     { name = "aiofiles" },

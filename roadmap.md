@@ -570,6 +570,18 @@ Item **5.3** moved to [Phase 13](#phase-13-open-source-readiness-and-public-laun
   - Verified 339 pytest tests with a fresh temporary directory, Ruff, mypy and offline lock validation.
   - Checked isolated synthetic statements in Edge at 320, 390, 820 and 1280 px. Verified file and date errors, blocked confirmation and skipping a flagged row, private session closure, saved history search and reopening, account and rule edits, conflict details, retention, category and refund changes, dashboard filters, filtered CSV and offline HTML chart selection. The print preparation check intercepted the print dialog and confirmed all four charts and ten rows with a filter active. No unexpected browser errors.
 
+- [x] **M15 Hide report totals by default.** Version **1.5.127** and report template 20 show dots for recent report amounts and dashboard summary figures. Each page has a Show totals / Hide totals button. See [ADR-025](docs/adr.md#adr-025--on-screen-summary-privacy).
+  - Verified 341 pytest tests, Ruff, mypy, offline lock validation and whitespace checks.
+  - Checked isolated synthetic reports in Edge at 320, 390, 820 and 1280 px. Verified empty history, search and loading all 12 reports while hidden and revealed, keyboard toggling, the accessibility tree, zero income, transaction drill-down, reload, reopening and Back, Private reports, offline HTML and print media styles.
+
+- [x] **M16 Mask amounts across the report.** Version **1.5.128** and report template 21 extend the toggle to all report amounts outside the transaction table. Chart shapes, category shares, dates and counts remain visible. Print follows the toggle. See [ADR-026](docs/adr.md#adr-026--report-amount-visibility).
+  - Passed 342 pytest tests, Ruff, mypy, offline lock validation and whitespace checks.
+  - Checked synthetic data in Edge at 320, 390, 820 and 1280 px. Verified Recent reports, Standard, Private and offline dashboards, keyboard reveal, chart labels and hovers, drill-down, filtered totals, category correction, reload and CSV. Checked both print states with four chart images and ten rows. Verified generated PDFs kept the ten transaction amounts and masked dashboard amounts when hidden.
+
+- [x] **M17 Omit transactions from masked PDFs.** Version **1.5.129** and report template 22 label the PDF as Masked or Full. Hidden amounts exclude the entire transaction section from print. Full PDFs include all rows regardless of the on-screen filter. Updated the README dashboard and import screenshots with synthetic data. See [ADR-027](docs/adr.md#adr-027--masked-and-full-pdf-exports).
+  - Passed 343 pytest tests, Ruff, mypy, offline lock validation and whitespace checks.
+  - Checked Edge at 320, 390, 820 and 1280 px. Extracted text from Standard, re-masked, Private and offline PDFs and found no transaction table or currency amounts. The full PDF included all 60 synthetic rows with one row selected by search. Verified four print images, control locking, failed chart preparation and retry, and restoration of the filtered screen.
+
 ## Completed baseline
 
 These checks preserve the previous roadmap's recorded progress. Commit references identify the original changes.

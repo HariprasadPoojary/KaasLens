@@ -23,6 +23,10 @@ def navigation(current: str = "") -> str:
     return nav
 
 
+def totals_toggle(target: str) -> str:
+    return asset("totals_toggle.html").replace("__TARGET__", target)
+
+
 def page(name: str, current: str = "") -> str:
     html = (
         asset(name)
@@ -30,6 +34,8 @@ def page(name: str, current: str = "") -> str:
         .replace("__NAV__", navigation(current))
         .replace("__FAVICON__", favicon())
     )
+    if name == "index.html":
+        html = html.replace("__TOTALS_TOGGLE__", totals_toggle("recent-sessions"))
     page_assets = {"index.html": "preview", "settings.html": "settings"}
     if name in page_assets:
         stem = page_assets[name]

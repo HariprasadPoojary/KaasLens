@@ -8,13 +8,14 @@ Covers:
   - Charts rendered (not escaped as raw text)
 """
 
+import re
 from pathlib import Path
 
 import pandas as pd
 import pytest
 
 from app.analysis.analyzer import analyze
-from app.web.report_builder import generate_report
+from app.web.report_builder import generate_report, render_report
 
 # ── Fixtures ──────────────────────────────────────────────────────────────────
 
@@ -94,10 +95,38 @@ class TestReportContent:
         assert report_html.strip().lower().startswith("<!doctype html>")
         assert "</html>" in report_html
 
-    def test_contains_kpi_values(self, report_html):
-        # KPI section should show income/expense numbers
-        assert "₹" in report_html
-        assert "TOTAL INCOME" in report_html.upper()
+    @pytest.mark.parametrize(("session_id", "private"), [("saved", False), ("temporary", True), (None, False)])
+    def test_summary_totals_start_hidden(self, analysis_result, session_id, private):
+        html = render_report(analysis_result, session_id=session_id, private=private)
+        assert 'aria-expanded="false" aria-controls="report"' in html
+        summary = html.split('<section id="financial-summary"', 1)[1].split("</section>", 1)[0]
+        assert "totals-visible" not in summary
+        assert summary.count('<b class="total"><span>₹') == 8
+        assert '<small class="total"><span>' in summary
+        assert "₹170,000.00" in summary
+
+    def test_all_report_amounts_outside_transaction_rows_can_be_masked(self, analysis_result):
+        analysis_result.warnings = ["Balance differs by ₹1,234.56. <test>"]
+        html = render_report(analysis_result)
+        content = html.split('<main id="report"', 1)[1].split('<script id="figures"', 1)[0]
+        before, source = content.split('<template id="transaction-source">')
+        records, after = source.split("</template>")
+        assert 'data-money="+₹85,000.00"' in records
+        assert 'class="total"' not in records
+        assert 'class="total"><span>₹1,234.56</span></span>. &lt;test&gt;' in after
+        assert 'class="total"><span>₹' in before.split('id="monthly-cash"')[1]
+        assert 'class="total"><span>₹' in before.split("Top merchants")[1]
+        assert "₹" not in re.sub(r'class="total"><span>−?₹', "", before + after)
+
+    def test_masked_print_excludes_transactions_only_in_print(self, report_html):
+        styles = report_html.split("<style>", 1)[1].split("</style>", 1)[0]
+        selector = "#report:not(.totals-visible) #transactions"
+        assert styles.count(selector) == 1
+        assert re.search(r"@media print\s*\{(?:[^{}]|\{[^{}]*\})*" + re.escape(selector)
+                         + r"[^{}]*\{\s*display:\s*none", styles)
+        section = report_html.split('id="transactions"', 1)[1].split("</section>", 1)[0]
+        assert 'id="txn-table"' in section
+        assert 'id="transaction-source"' in section
 
     def test_contains_chart_divs(self, report_html):
         # Plotly renders into div elements — not raw JSON text

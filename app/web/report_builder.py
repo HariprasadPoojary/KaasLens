@@ -1,5 +1,6 @@
 """Build a local dashboard with inline Plotly figures and no external resources."""
 
+import re
 from html import escape
 from pathlib import Path
 from textwrap import wrap
@@ -10,9 +11,9 @@ from jinja2 import Environment, select_autoescape
 from plotly.offline import get_plotlyjs
 
 from app.analysis.analyzer import AnalysisResult
-from app.web.app_shell import asset, favicon, navigation
+from app.web.app_shell import asset, favicon, navigation, totals_toggle
 
-REPORT_VERSION = "19"
+REPORT_VERSION = "22"
 COLORS = ["#007c71", "#4268c1", "#d67634", "#8654a2", "#b94863", "#529bb7", "#b79631", "#647483"]
 INCOME, EXPENSE, SAVINGS = "#008570", "#d76237", "#284e9b"
 
@@ -115,6 +116,8 @@ def render_report(
                            value=sum(round(c.gross_expenses * 100) for c in rest) / 100))
 
     env = Environment(autoescape=select_autoescape(["html"]))
+    # Keep statement text escaped while isolating rupee amounts in reconciliation notes.
+    env.filters["amount_parts"] = re.compile(r"(₹\s*[+−-]?\s*\d[\d,]*(?:\.\d+)?)").split
     template = env.from_string(asset("report.html"))
     peak = max(result.daily_expenses, key=lambda day: result.daily_expenses[day], default=None)
     return template.render(
@@ -122,6 +125,7 @@ def render_report(
         result=result, report_version=REPORT_VERSION, plotly_js=get_plotlyjs(),
         styles=asset("css/base.css") + asset("css/report.css"), script=asset("js/report.js"),
         editor=asset("js/rule_actions.js") + asset("js/editor.js") if session_id else "",
+        totals_toggle=totals_toggle("report"),
         navigation=navigation(), favicon=favicon(), table_transactions=rows,
         table_categories=sorted(rows["category"].dropna().unique()),
         charts=_charts(result, slices), slices=slices, colors=COLORS,

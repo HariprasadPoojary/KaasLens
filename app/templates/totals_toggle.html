@@ -1,0 +1,20 @@
+<button type="button" id="toggle-totals" aria-expanded="false" aria-controls="__TARGET__">
+    <svg aria-hidden="true" width="18" height="18" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round">
+        <path d="M2 12Q12-4 22 12Q12 28 2 12Z"/>
+        <circle cx="12" cy="12" r="3"/>
+        <path class="slash" d="M3 3L21 21"/>
+    </svg>
+    <span>Show amounts</span>
+</button>
+<script>
+    (() => {
+        const button = document.getElementById("toggle-totals");
+        function showTotals(visible) {
+            document.getElementById(button.getAttribute("aria-controls")).classList.toggle("totals-visible", visible);
+            button.setAttribute("aria-expanded", String(visible));
+            button.querySelector("span").textContent = visible ? "Hide amounts" : "Show amounts";
+        }
+        button.addEventListener("click", () => showTotals(button.getAttribute("aria-expanded") !== "true"));
+        window.addEventListener("pagehide", () => showTotals(false));
+    })();
+</script>

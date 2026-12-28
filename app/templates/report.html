@@ -13,14 +13,20 @@
 {% macro money(value) -%}{{ "−" if value < 0 else "" }}₹{{ "{:,.2f}".format(value|abs) }}{%- endmacro %}
 {% macro figure(kind, value, label='', options={}, style='') -%}
 <button title="View matching transactions" class="figure {{ style }}" data-kind="{{ kind }}" data-options="{{ options|tojson|forceescape }}">
-    {% if label %}<span>{{ label }}</span> {% endif %}<b>{{ money(value) }}</b>
+    {% if label %}<span>{{ label }}</span> {% endif %}<b class="total"><span>{{ money(value) }}</span></b>
 </button>
+{%- endmacro %}
+{% macro note(text) -%}
+    {%- for part in text|amount_parts -%}
+        {%- if loop.index is even -%}<span class="total"><span>{{ part }}</span></span>
+        {%- else -%}{{ part }}{%- endif -%}
+    {%- endfor -%}
 {%- endmacro %}
 {% macro plot(name, label) -%}
 <div class="plotly-graph-div" style="min-height:{{ charts[name].layout.height }}px" id="{{ name }}" role="img" aria-label="{{ label }}"></div>
 {%- endmacro %}
 {% if session_id %}{{ navigation|safe }}{% endif %}
-<main data-session="{{ session_id or '' }}" data-private="{{ 'yes' if private else 'no' }}">
+<main id="report" data-session="{{ session_id or '' }}" data-private="{{ 'yes' if private else 'no' }}">
     <div class="line dashboard-heading">
         <div>
             <h1>Financial dashboard</h1>
@@ -29,7 +35,7 @@
         <div class="tools line">
             <a class="button primary" href="#transactions">Transactions ({{ table_transactions|length }})</a>
             {% if session_id %}<a class="button" href="/report/{{ session_id }}/download" download>Download HTML</a>{% endif %}
-            <button id="pdf">Download PDF</button>
+            <button id="pdf">Download PDF · <span class="masked-pdf">Masked</span><span class="full-pdf">Full</span></button>
             {% if private %}<button class="danger" id="end-private">End private session</button>{% endif %}
         </div>
     </div>
@@ -39,13 +45,16 @@
     <p>Offline copy · Open in KaasLens to edit transactions</p>
     {% endif %}
     <div class="line context">
-        <span>Accounts · <strong>{{ result.accounts|map(attribute="account")|join(" / ") }}</strong></span>
+        <div class="line">
+            {{ totals_toggle|safe }}
+            <span>Accounts · <strong>{{ result.accounts|map(attribute="account")|join(" / ") }}</strong></span>
+        </div>
         {% if session_id %}<div class="line tools">
             {% if review_url %}<a href="{{ review_url }}">Review uncategorized ({{ uncategorized_count }})</a>{% endif %}
             <a href="/treatment/{{ session_id }}">Review transfers and refunds</a>
         </div>{% endif %}
     </div>
-    <section class="panel summary" aria-label="Financial summary">
+    <section id="financial-summary" class="panel summary" aria-label="Financial summary">
         <div>
             {{ figure("income", result.total_income, "Total income", style="metric pos") }}
             <small>{{ result.total_months }} month{{ 's' if result.total_months != 1 }}</small>
@@ -57,7 +66,7 @@
         </div>
         <div>
             {{ figure("savings", result.net_savings, "Net savings", style="metric") }}
-            <small>{{ result.savings_rate ~ "% of income" if result.savings_rate is not none else "Savings rate unavailable (zero income)" }}</small>
+            <small class="total"><span>{{ result.savings_rate ~ "% of income" if result.savings_rate is not none else "Savings rate unavailable (zero income)" }}</span></small>
         </div>
         <div>
             {{ figure("all", result.net_cash_flow, "Net cash flow", style="metric") }}
@@ -75,7 +84,7 @@
                 <span><i class="stroke"></i>Savings</span>
             </div>
             {{ plot("monthly", "Monthly income, net expenses and savings. Exact values in monthly totals.") }}
-            <p>Average monthly net expenses <strong>{{ money(result.total_expenses / result.total_months) }}</strong></p>
+            <p>Average monthly net expenses <strong class="total"><span>{{ money(result.total_expenses / result.total_months) }}</span></strong></p>
         </section>
         <section class="panel">
             <h2>Purchases by category</h2>
@@ -154,7 +163,7 @@
                 {% for label, field, kind in columns %}
                 <td>{{ figure(kind, m[field], options={'month':m.month}) }}</td>
                 {% endfor %}
-                {% if columns|length == 5 %}<td>{{ m.savings_rate ~ '%' if m.savings_rate is not none else '—' }}</td>{% endif %}
+                {% if columns|length == 5 %}<td class="total"><span>{{ m.savings_rate ~ '%' if m.savings_rate is not none else '—' }}</span></td>{% endif %}
             </tr>{% endfor %}</tbody>
         </table></div>
     </section>
@@ -166,7 +175,7 @@
         <div class="scroll" tabindex="0"><table>
             <thead><tr><th>Description</th><th>Category</th><th>Transactions</th><th>Purchases</th></tr></thead>
             <tbody>{% for m in merchants %}
-            <tr><td>{{ m.description }}</td><td>{{ m.category }}</td><td>{{ m.count }}</td>
+            <tr><td>{{ note(m.description) }}</td><td>{{ m.category }}</td><td>{{ m.count }}</td>
                 <td>{{ figure("purchase",m.total,options={'description':m.description,'category':m.category}) }}</td>
             </tr>{% endfor %}</tbody>
         </table></div>
@@ -245,18 +254,18 @@
             <p>{{ counts.candidates }} candidates / {{ counts.imported }} imported / {{ counts.corrected }} corrected / {{ counts.skipped }} skipped / {{ counts.duplicates }} duplicates / {{ counts.filtered }} date-filtered / {{ counts.final }} included</p>
             {% if result.import_review.skipped %}
             <p>Explicitly skipped transactions</p>
-            <ul>{% for item in result.import_review.skipped %}<li>{{ item }}</li>{% endfor %}</ul>
+            <ul>{% for item in result.import_review.skipped %}<li>{{ note(item) }}</li>{% endfor %}</ul>
             {% endif %}
             {% if result.import_review.footers %}
             <p>Non-transaction footers excluded</p>
-            <ul>{% for item in result.import_review.footers %}<li>{{ item }}</li>{% endfor %}</ul>
+            <ul>{% for item in result.import_review.footers %}<li>{{ note(item) }}</li>{% endfor %}</ul>
             {% endif %}
         </div>
         {% endif %}
 		{% if result.warnings %}
 		<div class="notice">
 			<strong>Import notes</strong>
-			{% for w in result.warnings %} {{ w }}{% if not loop.last %} / {%
+			{% for w in result.warnings %} {{ note(w) }}{% if not loop.last %} / {%
 			endif %}{% endfor %}
 		</div>
 		{% endif %}
@@ -266,7 +275,7 @@
 <dialog id="correction" aria-labelledby="edit-heading">
     <form id="editor">
         <h2 id="edit-heading">Correct category</h2>
-        <p id="detail"></p>
+        <p><span id="detail"></span> / <span class="total"><span id="edit-amount"></span></span></p>
         <label>Category <select id="category" required></select></label>
         {% if private %}<p>Only this private report will change.</p>{% else %}
         <div id="future">

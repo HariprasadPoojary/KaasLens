@@ -1,3 +1,11 @@
+/* Hide only the money axes. Dates, category labels and the graph remain visible. */
+#report:not(.totals-visible) :is(#monthly, #daily) .ytick,
+#report:not(.totals-visible) #net .xtick,
+#report:not(.totals-visible) .hoverlayer,
+#report:not(.totals-visible) .full-pdf,
+#report.totals-visible .masked-pdf {
+	display: none;
+}
 .context {
 	margin-top: 16px;
 	color: var(--muted);
@@ -24,8 +32,9 @@
         text-decoration: underline dotted #859ba4 1px;
         text-underline-offset: 4px;
     }
+    #report:not(.totals-visible) .figure .total { text-decoration: none }
     .figure:hover b { text-decoration: underline solid currentColor 1px }
-    .summary .metric span::after {
+    .summary .metric > span::after {
         content: "";
         display: inline-block;
         width: 6px;
@@ -380,6 +389,7 @@ dialog input[type="text"],
 		padding: 0;
 		width: 100%;
 	}
+	#report:not(.totals-visible) #transactions,
 	.mast,
 	.tools,
 	dialog,

@@ -2,7 +2,7 @@
 
 KaasLens turns bank statements into an interactive financial dashboard on your own computer. Transaction categorization is deterministic and rule based; financial data is not sent to an external analysis service.
 
-![Import screen and recent reports with two synthetic statements](docs/kaaslens-import.jpg)
+![KaasLens dashboard with synthetic spending trends, hidden amounts and the masked PDF option](docs/kaaslens-dashboard.jpg)
 
 ## Get started
 
@@ -18,18 +18,27 @@ For development, see [Run with automatic reload](#run-with-automatic-reload).
 
 ## Analyze statements
 
+![Import screen with two synthetic statements and hidden totals in Recent reports](docs/kaaslens-import.jpg)
+
 1. Select **Choose files** or drop one or more CSV, Excel (`.xlsx`, `.xls`), or selectable-text PDF statements.
 2. Keep **Standard** to save locally or choose **Private** for a temporary, memory-only report. **Date range** defaults to all dates.
 3. Preview the import, review mappings and warnings, correct or skip flagged rows, and resolve possible overlaps. Optionally assign registered accounts and review transfers.
 4. Select **Confirm and open report** to open the dashboard. Explore financial and cash flow summaries, charts and transactions; correct categories or financial treatment as needed.
 
-The transaction table shows 50 rows per page. Search, filters and sorting apply across all pages. On small screens, open **Filters** for date, category, direction and treatment. The dashboard exports all matching transactions to CSV, the complete report as offline HTML, and the complete report to PDF through your browser's print dialog. Editing requires the running application. Accounts and categorization rules can be managed from the navigation bar.
+The transaction table shows 50 rows per page. Search, filters and sorting apply across all pages. On small screens, open **Filters** for date, category, direction and treatment. Editing requires the running application. Accounts and categorization rules can be managed from the navigation bar.
 
 ### Find and review reports
 
+- **Show amounts** and **Hide amounts** control Recent reports and each dashboard independently. Amounts start hidden. Transaction rows remain visible on screen.
 - Open **Recent reports** to compare income, net expenses and net savings for saved Standard reports. The ten most recent appear first. Search by filename, displayed date or session ID to include older reports, or choose **Show all reports**. Private reports never appear here.
 - Open **Review uncategorized** on a dashboard to assign categories. Search descriptions and move between pages of 50 transactions. **Save categories** applies all pending changes, including those hidden by your search. Save before leaving the page.
-- Select an underlined amount or a chart item to see matching transactions. Charts load as you scroll. Downloaded HTML includes the chart library and all transactions, so search, chart selections and CSV export work offline. Use **Download PDF** to prepare every chart and transaction for printing. Download a fresh HTML copy to get improvements in new versions.
+- Select an underlined amount or a chart item to see matching transactions. Charts load as you scroll.
+
+### Share or export a report
+
+- With amounts hidden, choose **Download PDF · Masked** to share charts and category shares without monetary amounts or the transaction table. Check the preview for names, account labels and notes before sharing.
+- Select **Show amounts** and then **Download PDF · Full** to include all transactions, even when a filter is active. Printing from the browser follows the same setting.
+- CSV includes the matching transaction rows. Offline HTML includes every transaction, and anyone with the file can reveal amounts. Download a fresh copy to get the latest print behavior.
 
 ## Import and calculations
 

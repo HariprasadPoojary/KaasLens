@@ -58,7 +58,7 @@ legend { font-size: 18px; padding: 0 }
 .date-options summary span { display: inline; margin-left: 8px; color: var(--muted); font-weight: 400; font-size: 14px }
 .date-options .review-grid { margin-top: 12px }
 #analyze-btn { width: 100%; margin-top: auto; min-height: 44px }
-#recent:has(.recent-empty) #history-search { display: none }
+#recent:has(.recent-empty) :is(#history-search, #toggle-totals) { display: none }
 .recent-empty { margin: 0 }
 .session-item { flex: 1; min-width: 160px; text-decoration: none }
 .session-entry:last-child { border: none; padding-bottom: 0 }
@@ -133,6 +133,7 @@ legend { font-size: 18px; padding: 0 }
 
 .history-heading { justify-content: space-between; margin-bottom: 12px }
 .history-heading h2 { margin: 0 }
+.history-heading > .line { gap: 8px }
 #history-search { width: min(100%, 320px) }
 #more-reports { margin-top: 16px }
 .session-info { flex: 1 1 260px; min-width: 0 }
@@ -141,15 +142,15 @@ legend { font-size: 18px; padding: 0 }
 .session-item { padding: 8px; border-radius: 8px }
 .session-item:hover { background: var(--fog) }
 .history-metrics { display: grid; grid-template-columns: repeat(3, minmax(0,1fr)); gap: 12px; flex: 1 1 390px }
-.history-metrics span { text-align: right; color: var(--muted); font-size: 13px; font-weight: 400 }
+.history-metrics > span { text-align: right; color: var(--muted); font-size: 13px; font-weight: 400 }
 .history-metrics strong { display: block; color: var(--ink); font-size: 16px }
 @media (max-width: 620px) {
-    .history-metrics span:first-child { text-align: left }
-    .history-metrics span:nth-child(2) { text-align: center }
+    .history-metrics > span:first-child { text-align: left }
+    .history-metrics > span:nth-child(2) { text-align: center }
     #history-search { width: 100% }
     .session-entry { gap: 0; justify-content: flex-end }
     .session-item { flex: 1 1 100%; padding: 4px 0 }
     .history-metrics { gap: 4px }
     .history-metrics strong { font-size: 14px }
-    .history-metrics span { font-size: 12px }
+    .history-metrics > span { font-size: 12px }
 }
