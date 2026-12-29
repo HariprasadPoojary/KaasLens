@@ -121,6 +121,8 @@ uv run mypy
 uv lock --check --offline
 ```
 
+After each code change, run `uv run ruff format` with the paths of the Python files you edited before running tests. Pre-commit also formats staged Python files before linting and type checking. If Ruff rewrites a file, review and re-stage the changes, then retry the commit.
+
 The [browser regression suite](tests/browser/test_workflows.py) uses a temporary local server, isolated folders and synthetic statements. Run it separately with the optional Playwright dependency.
 
 ```powershell
