@@ -1,21 +1,21 @@
 """HTTP route coverage with all writable app data redirected to pytest temp dirs."""
 
-import pickle
-import os
 import json
+import os
+import pickle
 from pathlib import Path
 
 import pandas as pd
 import pytest
 from fastapi.testclient import TestClient
+from test_excel_importer import write_workbook
+from test_pdf_importer import statement_pdf
 
-import app.fast_api as fast_api
 import app.categorization.rules_store as rules_store
+import app.fast_api as fast_api
 from app import const
 from app.const import CATEGORY_RULES
 from app.web.report_builder import generate_report
-from test_excel_importer import write_workbook
-from test_pdf_importer import statement_pdf
 
 
 @pytest.fixture
@@ -76,9 +76,16 @@ def test_launcher_options(monkeypatch, arguments, expected_port, expected_reload
 
     calls = []
     monkeypatch.setattr("sys.argv", ["app", *arguments])
-    monkeypatch.setattr(launcher.uvicorn, "run", lambda *args, **kwargs: calls.append((args, kwargs)))
+    monkeypatch.setattr(
+        launcher.uvicorn, "run", lambda *args, **kwargs: calls.append((args, kwargs))
+    )
     launcher.main()
-    assert calls == [(('app.fast_api:app',), {"host": "127.0.0.1", "port": expected_port, "reload": expected_reload})]
+    assert calls == [
+        (
+            ("app.fast_api:app",),
+            {"host": "127.0.0.1", "port": expected_port, "reload": expected_reload},
+        )
+    ]
 
 
 @pytest.mark.parametrize(
@@ -96,11 +103,22 @@ def test_application_pages_embed_page_assets(client, route, style, script):
     assert "__PAGE_SCRIPT__" not in response.text
 
 
-def test_pdf_mixed_upload_unlock_retry_remove_and_confirm(client, tmp_path, monkeypatch):
-    workbook = write_workbook(tmp_path / "mixed.xlsx", {
-        "Included": [["Date", "Description", "Amount"], ["2024-02-01", "Train", -20.10]],
-        "Excluded": [["Date", "Description", "Amount"], ["2024-02-02", "Refund", 9.50]],
-    })
+def test_pdf_mixed_upload_unlock_retry_remove_and_confirm(
+    client, tmp_path, monkeypatch
+):
+    workbook = write_workbook(
+        tmp_path / "mixed.xlsx",
+        {
+            "Included": [
+                ["Date", "Description", "Amount"],
+                ["2024-02-01", "Train", -20.10],
+            ],
+            "Excluded": [
+                ["Date", "Description", "Amount"],
+                ["2024-02-02", "Refund", 9.50],
+            ],
+        },
+    )
     content = statement_pdf("synthetic-password")
     uploaded = [
         ("files", ("locked.PDF", content)),
@@ -113,14 +131,32 @@ def test_pdf_mixed_upload_unlock_retry_remove_and_confirm(client, tmp_path, monk
     assert data["files"][0]["password_required"]
     assert not data["files"][1]["password_required"]
     assert not data["can_confirm"] and data["credit_total"] is None
-    assert client.post("/analyze", json={"preview_id": data["preview_id"], "revision": data["revision"]}).status_code == 422
-    wrong = client.post(route, json={"action": "unlock", "file": 0, "revision": data["revision"], "password": "wrong"})
-    assert wrong.status_code == 400 and "Incorrect PDF password" in wrong.json()["error"]
+    assert (
+        client.post(
+            "/analyze",
+            json={"preview_id": data["preview_id"], "revision": data["revision"]},
+        ).status_code
+        == 422
+    )
+    wrong = client.post(
+        route,
+        json={
+            "action": "unlock",
+            "file": 0,
+            "revision": data["revision"],
+            "password": "wrong",
+        },
+    )
+    assert (
+        wrong.status_code == 400 and "Incorrect PDF password" in wrong.json()["error"]
+    )
     assert client.get(route).json()["revision"] == data["revision"]
 
     def update(action, **fields):
         nonlocal data
-        response = client.post(route, json={"action": action, "revision": data["revision"], **fields})
+        response = client.post(
+            route, json={"action": action, "revision": data["revision"], **fields}
+        )
         assert response.status_code == 200
         data = response.json()
 
@@ -135,7 +171,10 @@ def test_pdf_mixed_upload_unlock_retry_remove_and_confirm(client, tmp_path, monk
     assert data["credit_total"] == 51000.25
     assert data["debit_total"] == 645.35
     monkeypatch.setattr(fast_api, "generate_report", generate_report)
-    result = client.post("/analyze", json={"preview_id": data["preview_id"], "revision": data["revision"]})
+    result = client.post(
+        "/analyze",
+        json={"preview_id": data["preview_id"], "revision": data["revision"]},
+    )
     assert result.status_code == 200
     report = client.get(result.json()["report_url"])
     assert "₹51,000.25" in report.text and "₹645.35" in report.text
@@ -163,23 +202,50 @@ def test_pdf_format_parity_and_locked_replacement(client, tmp_path):
     for filename, content in files:
         data = client.post("/preview", files={"files": (filename, content)}).json()
         assert data["can_confirm"]
-        actual = (data["counts"]["candidates"], data["date_range"], data["credit_total"],
-                  data["debit_total"], [(row["date"], row["description"], row["amount"], row["type"]) for row in data["sample"]])
+        actual = (
+            data["counts"]["candidates"],
+            data["date_range"],
+            data["credit_total"],
+            data["debit_total"],
+            [
+                (row["date"], row["description"], row["amount"], row["type"])
+                for row in data["sample"]
+            ],
+        )
         if expected is None:
             expected = actual
         assert actual == expected
         client.delete(f"/preview/{data['preview_id']}")
     data = client.post("/preview", files={"files": ("damaged.pdf", b"%PDF-bad")}).json()
     route = f"/preview/{data['preview_id']}"
-    response = client.post(f"{route}/files/0", data={"revision": data["revision"]},
-                           files={"file": ("locked.pdf", statement_pdf("new-password"))})
+    response = client.post(
+        f"{route}/files/0",
+        data={"revision": data["revision"]},
+        files={"file": ("locked.pdf", statement_pdf("new-password"))},
+    )
     assert response.status_code == 200
     data = response.json()
     assert data["files"][0]["password_required"]
-    data = client.post(route, json={"action": "unlock", "file": 0, "revision": data["revision"], "password": "new-password"}).json()
+    data = client.post(
+        route,
+        json={
+            "action": "unlock",
+            "file": 0,
+            "revision": data["revision"],
+            "password": "new-password",
+        },
+    ).json()
     assert data["can_confirm"]
-    assert (data["counts"]["candidates"], data["date_range"], data["credit_total"],
-            data["debit_total"], [(row["date"], row["description"], row["amount"], row["type"]) for row in data["sample"]]) == expected
+    assert (
+        data["counts"]["candidates"],
+        data["date_range"],
+        data["credit_total"],
+        data["debit_total"],
+        [
+            (row["date"], row["description"], row["amount"], row["type"])
+            for row in data["sample"]
+        ],
+    ) == expected
     client.delete(route)
 
 
@@ -194,19 +260,37 @@ def test_analyze_rejects_non_csv_upload(client, tmp_path):
 
 
 @pytest.mark.parametrize("extension", [".XLSX", ".XLS"])
-def test_excel_mixed_preview_sheet_selection_and_real_report(client, tmp_path, monkeypatch, extension):
-    workbook = write_workbook(tmp_path / ("ledger" + extension), {
-        "Expenses": [["Date", "Description", "Amount"], ["2024-02-01", "Cafe", -1250.15]],
-        "Income": [["Date", "Description", "Amount"], ["2024-02-02", "Salary", 60000.25]],
-        "Notes": [["Notes only"]],
-    })
-    uploaded = [("files", (workbook.name, workbook.read_bytes())), ("files", ("statement.csv", VALID_CSV))]
+def test_excel_mixed_preview_sheet_selection_and_real_report(
+    client, tmp_path, monkeypatch, extension
+):
+    workbook = write_workbook(
+        tmp_path / ("ledger" + extension),
+        {
+            "Expenses": [
+                ["Date", "Description", "Amount"],
+                ["2024-02-01", "Cafe", -1250.15],
+            ],
+            "Income": [
+                ["Date", "Description", "Amount"],
+                ["2024-02-02", "Salary", 60000.25],
+            ],
+            "Notes": [["Notes only"]],
+        },
+    )
+    uploaded = [
+        ("files", (workbook.name, workbook.read_bytes())),
+        ("files", ("statement.csv", VALID_CSV)),
+    ]
     preview = client.post("/preview", files=uploaded)
     assert preview.status_code == 200
     assert preview.json()["transaction_count"] == 4
     assert preview.json()["credit_total"] == 110000.25
     assert preview.json()["debit_total"] == 1750.15
-    assert [s["selected"] for s in preview.json()["files"][0]["sheets"]] == [True, True, False]
+    assert [s["selected"] for s in preview.json()["files"][0]["sheets"]] == [
+        True,
+        True,
+        False,
+    ]
 
     selection = {"sheet_selection": json.dumps({"0": ["Expenses"]})}
     updated = client.post("/preview", files=uploaded, data=selection)
@@ -223,7 +307,11 @@ def test_excel_mixed_preview_sheet_selection_and_real_report(client, tmp_path, m
     url = analysis.json()["report_url"]
     report = client.get(url)
     assert report.status_code == 200
-    assert "₹50,000.00" in report.text and "₹1,750.15" in report.text and "₹48,249.85" in report.text
+    assert (
+        "₹50,000.00" in report.text
+        and "₹1,750.15" in report.text
+        and "₹48,249.85" in report.text
+    )
     assert 'data-amount="-1250.15"' in report.text
     with (tmp_path / "sessions" / (url.split("/")[-1] + ".pkl")).open("rb") as source:
         df = pickle.load(source)["df"]
@@ -232,7 +320,14 @@ def test_excel_mixed_preview_sheet_selection_and_real_report(client, tmp_path, m
 
 
 @pytest.mark.parametrize("route", ["/preview", "/analyze"])
-@pytest.mark.parametrize("filename,content", [("broken.xlsx", b"PK\x03\x04bad"), ("wrong.xls", b"not Excel"), ("wrong.csv", b"PK\x03\x04bad")])
+@pytest.mark.parametrize(
+    "filename,content",
+    [
+        ("broken.xlsx", b"PK\x03\x04bad"),
+        ("wrong.xls", b"not Excel"),
+        ("wrong.csv", b"PK\x03\x04bad"),
+    ],
+)
 def test_reject_invalid_workbooks(client, tmp_path, route, filename, content):
     response = client.post(route, files={"files": (filename, content)})
     assert response.status_code == 422
@@ -262,7 +357,9 @@ def test_analyze_returns_error_and_cleans_upload_after_parse_failure(client, tmp
     assert list((tmp_path / "uploads").iterdir()) == []
 
 
-def test_preview_returns_detected_columns_summary_warnings_and_sample_without_saving(client, tmp_path):
+def test_preview_returns_detected_columns_summary_warnings_and_sample_without_saving(
+    client, tmp_path
+):
     response = client.post(
         "/preview", files={"files": ("statement.csv", VALID_CSV, "text/csv")}
     )
@@ -313,9 +410,7 @@ def test_analyze_success_saves_session_and_report_then_cleans_upload(client, tmp
     assert list((tmp_path / "uploads").iterdir()) == []
 
 
-def test_analyze_accepts_file_just_under_configured_size_limit(
-    client, monkeypatch
-):
+def test_analyze_accepts_file_just_under_configured_size_limit(client, monkeypatch):
     content = VALID_CSV.encode()
     monkeypatch.setattr(const, "MAX_FILE_SIZE_BYTES", len(content) + 1)
 
@@ -328,9 +423,7 @@ def test_analyze_accepts_file_just_under_configured_size_limit(
 
 def test_analyze_rejects_file_over_configured_size_limit(client, monkeypatch):
     content = VALID_CSV.encode() + b"\n\n"
-    monkeypatch.setattr(
-        const, "MAX_FILE_SIZE_BYTES", len(VALID_CSV.encode()) + 1
-    )
+    monkeypatch.setattr(const, "MAX_FILE_SIZE_BYTES", len(VALID_CSV.encode()) + 1)
 
     response = client.post(
         "/analyze", files={"files": ("statement.csv", content, "text/csv")}
@@ -370,18 +463,18 @@ def test_analyze_rejects_file_count_over_configured_limit(client, monkeypatch):
     assert "maximum is 2 files" in response.json()["error"]
 
 
-def test_analyze_accepts_request_just_under_total_size_limit(
-    client, monkeypatch
-):
+def test_analyze_accepts_request_just_under_total_size_limit(client, monkeypatch):
     boundary = "upload-boundary"
     content = (
-        f"--{boundary}\r\n"
-        'Content-Disposition: form-data; name="files"; filename="statement.csv"\r\n'
-        "Content-Type: text/csv\r\n\r\n"
-    ).encode() + VALID_CSV.encode() + f"\r\n--{boundary}--\r\n".encode()
-    monkeypatch.setattr(
-        const, "MAX_REQUEST_SIZE_BYTES", len(content) + 1
+        (
+            f"--{boundary}\r\n"
+            'Content-Disposition: form-data; name="files"; filename="statement.csv"\r\n'
+            "Content-Type: text/csv\r\n\r\n"
+        ).encode()
+        + VALID_CSV.encode()
+        + f"\r\n--{boundary}--\r\n".encode()
     )
+    monkeypatch.setattr(const, "MAX_REQUEST_SIZE_BYTES", len(content) + 1)
 
     response = client.post(
         "/analyze",
@@ -395,13 +488,15 @@ def test_analyze_accepts_request_just_under_total_size_limit(
 def test_analyze_rejects_request_over_total_size_limit(client, monkeypatch):
     boundary = "upload-boundary"
     content = (
-        f"--{boundary}\r\n"
-        'Content-Disposition: form-data; name="files"; filename="statement.csv"\r\n'
-        "Content-Type: text/csv\r\n\r\n"
-    ).encode() + VALID_CSV.encode() + f"\r\n--{boundary}--\r\n".encode()
-    monkeypatch.setattr(
-        const, "MAX_REQUEST_SIZE_BYTES", len(content) + 1
+        (
+            f"--{boundary}\r\n"
+            'Content-Disposition: form-data; name="files"; filename="statement.csv"\r\n'
+            "Content-Type: text/csv\r\n\r\n"
+        ).encode()
+        + VALID_CSV.encode()
+        + f"\r\n--{boundary}--\r\n".encode()
     )
+    monkeypatch.setattr(const, "MAX_REQUEST_SIZE_BYTES", len(content) + 1)
 
     response = client.post(
         "/analyze",
@@ -459,7 +554,9 @@ def test_report_refreshes_older_saved_html(client, tmp_path, monkeypatch):
     with (session_dir / f"{session_id}.pkl").open("wb") as session_file:
         pickle.dump({"df": transactions, "warnings": []}, session_file)
     report_path = report_dir / f"report_{session_id}.html"
-    report_path.write_text('<tr data-date="01 Jan 202">old report</tr>', encoding="utf-8")
+    report_path.write_text(
+        '<tr data-date="01 Jan 202">old report</tr>', encoding="utf-8"
+    )
 
     def write_current_report(analysis, output_path, session_id=None):
         from pathlib import Path
@@ -482,13 +579,15 @@ def test_report_refreshes_older_saved_html(client, tmp_path, monkeypatch):
 @pytest.mark.parametrize("has_warnings", [True, False])
 def test_release_legacy_history_and_rules(client, tmp_path, monkeypatch, has_warnings):
     monkeypatch.setattr(fast_api, "generate_report", generate_report)
-    frame = pd.DataFrame({
-        "date": pd.to_datetime(["2024-01-01", "2024-01-02"]),
-        "description": ["Salary", "Example Cafe"],
-        "amount": [1000.25, -25.15],
-        "type": ["credit", "debit"],
-        "category": ["Income", "Other"],
-    })
+    frame = pd.DataFrame(
+        {
+            "date": pd.to_datetime(["2024-01-01", "2024-01-02"]),
+            "description": ["Salary", "Example Cafe"],
+            "amount": [1000.25, -25.15],
+            "type": ["credit", "debit"],
+            "category": ["Income", "Other"],
+        }
+    )
     session_id = "abcdef1234"
     session_path = tmp_path / "sessions" / f"{session_id}.pkl"
     report_path = tmp_path / "reports" / f"report_{session_id}.html"
@@ -519,13 +618,31 @@ def test_release_legacy_history_and_rules(client, tmp_path, monkeypatch, has_war
     assert rule_path.read_bytes() == original_rules
     assert client.get(f"{url}/download").status_code == 200
     assert client.get(f"/review/{session_id}").status_code == 200
-    assert client.post(f"/review/{session_id}", json={"overrides": {"1": "Dining"}}).status_code == 200
-    assert client.post(f"/treatment/{session_id}", json={"overrides": {"1": "transfer"}}).status_code == 200
+    assert (
+        client.post(
+            f"/review/{session_id}", json={"overrides": {"1": "Dining"}}
+        ).status_code
+        == 200
+    )
+    assert (
+        client.post(
+            f"/treatment/{session_id}", json={"overrides": {"1": "transfer"}}
+        ).status_code
+        == 200
+    )
     saved = fast_api._load_session(session_id)
     assert saved["df"].at[1, "category"] == "Dining"
     assert saved["df"].at[1, "treatment"] == "transfer"
     assert rule_path.read_bytes() == original_rules
-    latest = client.post("/analyze", files={"files": ("new.csv", "Date,Description,Amount\n2024-01-03,Example Cafe,-10.25")})
+    latest = client.post(
+        "/analyze",
+        files={
+            "files": (
+                "new.csv",
+                "Date,Description,Amount\n2024-01-03,Example Cafe,-10.25",
+            )
+        },
+    )
     assert latest.status_code == 200
     new_id = latest.json()["report_url"].rsplit("/", 1)[1]
     assert fast_api._load_session(new_id)["df"].at[0, "category"] == "Dining"
@@ -578,9 +695,7 @@ def test_review_rejects_bad_submission_without_changing_session(client, tmp_path
     with (tmp_path / "sessions" / f"{session_id}.pkl").open("wb") as session_file:
         pickle.dump({"df": frame, "warnings": []}, session_file)
 
-    response = client.post(
-        f"/review/{session_id}", json={"overrides": {"9": "Dining"}}
-    )
+    response = client.post(f"/review/{session_id}", json={"overrides": {"9": "Dining"}})
 
     assert response.status_code == 400
     assert response.json() == {"error": "Invalid transaction index."}
@@ -598,9 +713,7 @@ def test_rules_api_reads_saves_and_resets_rules(client):
         for category, patterns, txn_type in CATEGORY_RULES
     ]
 
-    custom_rules = [
-        {"category": "Dining", "patterns": ["Cafe"], "txn_type": "debit"}
-    ]
+    custom_rules = [{"category": "Dining", "patterns": ["Cafe"], "txn_type": "debit"}]
     saved = client.post("/api/rules", json=custom_rules)
     assert saved.status_code == 200
     assert saved.json() == {"ok": True, "count": 1}
@@ -612,7 +725,9 @@ def test_rules_api_reads_saves_and_resets_rules(client):
     assert client.get("/api/rules").json() == initial.json()
 
 
-@pytest.mark.parametrize("body", [{"bad": "shape"}, {"category": "Dining"}, "not a list"])
+@pytest.mark.parametrize(
+    "body", [{"bad": "shape"}, {"category": "Dining"}, "not a list"]
+)
 def test_rules_api_reports_invalid_save_payload(client, body):
     response = client.post("/api/rules", json=body)
 
@@ -635,7 +750,9 @@ def test_rules_api_names_invalid_pattern_and_preserves_saved_rules(client):
     assert client.get("/api/rules").json() == existing
 
 
-def test_cleanup_expired_artifacts_removes_only_old_app_artifacts(client, tmp_path, monkeypatch):
+def test_cleanup_expired_artifacts_removes_only_old_app_artifacts(
+    client, tmp_path, monkeypatch
+):
     import app.fast_api as fast_api
 
     retention = const.ARTIFACT_RETENTION_DAYS * 24 * 60 * 60
@@ -656,7 +773,14 @@ def test_cleanup_expired_artifacts_removes_only_old_app_artifacts(client, tmp_pa
     recent_report = reports / f"report_{recent_id}.html"
     malformed_old_session = sessions / f"{'c' * 10}.pkl"
     unrelated_old_file = sessions / "user-notes.pkl"
-    for path in (old_session, recent_session, old_report, recent_report, malformed_old_session, unrelated_old_file):
+    for path in (
+        old_session,
+        recent_session,
+        old_report,
+        recent_report,
+        malformed_old_session,
+        unrelated_old_file,
+    ):
         path.write_text("artifact", encoding="utf-8")
     os.utime(old_session, (now - retention - 1, now - retention - 1))
     os.utime(old_report, (now - retention - 1, now - retention - 1))
@@ -676,7 +800,9 @@ def test_cleanup_expired_artifacts_removes_only_old_app_artifacts(client, tmp_pa
 
 
 @pytest.mark.parametrize("extension", [".csv", ".xls", ".xlsx"])
-def test_full_statement_reconciliation_before_date_filter(client, tmp_path, monkeypatch, extension):
+def test_full_statement_reconciliation_before_date_filter(
+    client, tmp_path, monkeypatch, extension
+):
     rows = [
         ["Date", "Description", "Debit", "Credit", "Balance"],
         [None, "Opening Balance", None, None, 10.00],
@@ -703,7 +829,11 @@ def test_full_statement_reconciliation_before_date_filter(client, tmp_path, monk
     assert body["credit_total"] == 0 and body["debit_total"] == 1250.15
     file_info = body["files"][0]
     assert file_info["candidate_count"] == 2
-    reconciliation = file_info["reconciliation"] if extension == ".csv" else file_info["sheets"][0]["reconciliation"]
+    reconciliation = (
+        file_info["reconciliation"]
+        if extension == ".csv"
+        else file_info["sheets"][0]["reconciliation"]
+    )
     assert reconciliation["status"] == "reconciled"
     assert reconciliation["opening_balance"] == 10.00
     assert reconciliation["movement"] == 58750.10
@@ -724,7 +854,9 @@ def test_full_statement_reconciliation_before_date_filter(client, tmp_path, monk
     assert 'data-date="2024-02-02"' in report.text
 
 
-def test_preview_requires_direction_review_and_analyze_cannot_bypass_it(client, tmp_path):
+def test_preview_requires_direction_review_and_analyze_cannot_bypass_it(
+    client, tmp_path
+):
     data = "Date,Description,Amount,Type\n2024-02-01,Salary,60000,CR\n2024-02-02,Cafe,1250,unknown"
     files = {"files": ("uncertain.csv", data)}
     preview = client.post("/preview", files=files, data={"date_to": "2024-02-01"})
@@ -738,7 +870,10 @@ def test_preview_requires_direction_review_and_analyze_cannot_bypass_it(client, 
     assert analyzed.status_code == 422
     assert "requires review" in analyzed.json()["error"]
     assert analyzed.json()["issues"][0]["row"] == 3
-    assert all(not list((tmp_path / directory).iterdir()) for directory in ("uploads", "sessions", "reports"))
+    assert all(
+        not list((tmp_path / directory).iterdir())
+        for directory in ("uploads", "sessions", "reports")
+    )
 
 
 def test_all_uncertain_csv_candidates_are_visible_in_preview(client):
@@ -751,10 +886,19 @@ def test_all_uncertain_csv_candidates_are_visible_in_preview(client):
 
 
 def test_excel_uncertain_sheet_requires_review_until_deselected(client, tmp_path):
-    workbook = write_workbook(tmp_path / "uncertain.xlsx", {
-        "Valid": [["Date", "Description", "Amount"], ["2024-02-01", "Salary", 60000]],
-        "Uncertain": [["Date", "Description", "Amount", "Type"], ["2024-02-02", "Cafe", 1250, "unknown"]],
-    })
+    workbook = write_workbook(
+        tmp_path / "uncertain.xlsx",
+        {
+            "Valid": [
+                ["Date", "Description", "Amount"],
+                ["2024-02-01", "Salary", 60000],
+            ],
+            "Uncertain": [
+                ["Date", "Description", "Amount", "Type"],
+                ["2024-02-02", "Cafe", 1250, "unknown"],
+            ],
+        },
+    )
     files = {"files": (workbook.name, workbook.read_bytes())}
     preview = client.post("/preview", files=files)
     assert preview.status_code == 200 and preview.json()["review_required"]
@@ -784,33 +928,54 @@ def test_preview_returns_candidate_warnings_when_no_valid_dates(client):
     preview = client.post("/preview", files={"files": ("invalid.csv", content)})
     assert preview.status_code == 200
     assert preview.json()["review_required"]
-    assert preview.json()["warnings"] == ["CSV row 2: missing or invalid date; excluded from totals."]
+    assert preview.json()["warnings"] == [
+        "CSV row 2: missing or invalid date; excluded from totals."
+    ]
 
 
 def update_import(client, preview, **action):
-    response = client.post(f"/preview/{preview['preview_id']}", json={"revision": preview["revision"], **action})
+    response = client.post(
+        f"/preview/{preview['preview_id']}",
+        json={"revision": preview["revision"], **action},
+    )
     assert response.status_code == 200, response.text
     return response.json()
 
 
 def confirm_import(client, preview):
-    return client.post("/analyze", data={"preview_id": preview["preview_id"], "revision": preview["revision"]})
+    return client.post(
+        "/analyze",
+        data={"preview_id": preview["preview_id"], "revision": preview["revision"]},
+    )
 
 
-@pytest.mark.parametrize("filename, rows, credit, debit, skipped", [
-    ("axis_reversed_columns.csv", 4, 65000, 3250, []),
-    ("sbi_metadata_split.csv", 3, 51200, 450, [7, 8]),
-    ("debit_credit_aliases.csv", 3, 100000, 5650, []),
-])
-def test_release_csv_layouts_through_review_and_report(client, monkeypatch, filename, rows, credit, debit, skipped):
+@pytest.mark.parametrize(
+    "filename, rows, credit, debit, skipped",
+    [
+        ("axis_reversed_columns.csv", 4, 65000, 3250, []),
+        ("sbi_metadata_split.csv", 3, 51200, 450, [7, 8]),
+        ("debit_credit_aliases.csv", 3, 100000, 5650, []),
+    ],
+)
+def test_release_csv_layouts_through_review_and_report(
+    client, monkeypatch, filename, rows, credit, debit, skipped
+):
     monkeypatch.setattr(fast_api, "generate_report", generate_report)
     fixture = Path(__file__).parent / "fixtures" / filename
-    preview = client.post("/preview", files={"files": (filename, fixture.read_bytes())}).json()
-    assert not any(table["mapping_required"] for file in preview["files"] for table in file["tables"])
+    preview = client.post(
+        "/preview", files={"files": (filename, fixture.read_bytes())}
+    ).json()
+    assert not any(
+        table["mapping_required"]
+        for file in preview["files"]
+        for table in file["tables"]
+    )
     assert preview["counts"]["candidates"] == rows + len(skipped)
     for row in skipped:
         assert not preview["can_confirm"]
-        preview = update_import(client, preview, action="skip", file=0, table=0, row=row)
+        preview = update_import(
+            client, preview, action="skip", file=0, table=0, row=row
+        )
     assert preview["can_confirm"] and preview["counts"]["final"] == rows
     assert preview["credit_total"] == credit and preview["debit_total"] == debit
     result = confirm_import(client, preview)
@@ -825,29 +990,80 @@ def test_release_csv_layouts_through_review_and_report(client, monkeypatch, file
 def test_import_review_250_candidates_and_rendered_skips(client, tmp_path, monkeypatch):
     rows = ["Date,Description,Amount"]
     rows.extend(f"2024-02-01,Purchase {index},-1.25" for index in range(247))
-    rows += ["invalid,Fix date,-3.50", "2024-02-02,Fix amount,bad", "invalid,Skip this,bad"]
+    rows += [
+        "invalid,Fix date,-3.50",
+        "2024-02-02,Fix amount,bad",
+        "invalid,Skip this,bad",
+    ]
     response = client.post("/preview", files={"files": ("250.csv", "\n".join(rows))})
     assert response.status_code == 200
     preview = response.json()
-    assert preview["counts"] == dict(candidates=250, imported=247, corrected=0, skipped=0, unresolved=3, duplicates=0, filtered=0, final=247)
+    assert preview["counts"] == dict(
+        candidates=250,
+        imported=247,
+        corrected=0,
+        skipped=0,
+        unresolved=3,
+        duplicates=0,
+        filtered=0,
+        final=247,
+    )
     assert confirm_import(client, preview).status_code == 422
     assert list((tmp_path / "uploads").iterdir()) == []
     original = preview
-    preview = update_import(client, preview, action="correct", file=0, table=0, row=249, date="2024-02-02", description="Fix date", amount="-3.50")
+    preview = update_import(
+        client,
+        preview,
+        action="correct",
+        file=0,
+        table=0,
+        row=249,
+        date="2024-02-02",
+        description="Fix date",
+        amount="-3.50",
+    )
     assert confirm_import(client, original).status_code == 409
-    preview = update_import(client, preview, action="correct", file=0, table=0, row=250, date="2024-02-02", description="Fix amount", amount="-4.50")
+    preview = update_import(
+        client,
+        preview,
+        action="correct",
+        file=0,
+        table=0,
+        row=250,
+        date="2024-02-02",
+        description="Fix amount",
+        amount="-4.50",
+    )
     preview = update_import(client, preview, action="skip", file=0, table=0, row=251)
-    assert preview["counts"] == dict(candidates=250, imported=247, corrected=2, skipped=1, unresolved=0, duplicates=0, filtered=0, final=249)
+    assert preview["counts"] == dict(
+        candidates=250,
+        imported=247,
+        corrected=2,
+        skipped=1,
+        unresolved=0,
+        duplicates=0,
+        filtered=0,
+        final=249,
+    )
     assert preview["debit_total"] == 316.75
     monkeypatch.setattr(fast_api, "generate_report", generate_report)
     # The original upload is unnecessary at confirmation and must never be parsed again.
-    monkeypatch.setattr(fast_api, "parse_statement_content", lambda *args: pytest.fail("reparsed upload"))
-    monkeypatch.setattr(fast_api, "read_file", lambda *args: pytest.fail("reread upload"))
+    monkeypatch.setattr(
+        fast_api,
+        "parse_statement_content",
+        lambda *args: pytest.fail("reparsed upload"),
+    )
+    monkeypatch.setattr(
+        fast_api, "read_file", lambda *args: pytest.fail("reread upload")
+    )
     result = confirm_import(client, preview)
     assert result.status_code == 200
     assert result.json()["counts"]["final"] == 249
     report = client.get(result.json()["report_url"])
-    assert "249 included" in report.text and "Explicitly skipped transactions" in report.text
+    assert (
+        "249 included" in report.text
+        and "Explicitly skipped transactions" in report.text
+    )
     assert "250.csv row 251" in report.text and "Skip this" in report.text
     assert "₹316.75" in report.text
     assert client.get(f"/preview/{preview['preview_id']}").status_code == 410
@@ -855,23 +1071,55 @@ def test_import_review_250_candidates_and_rendered_skips(client, tmp_path, monke
 
 
 @pytest.mark.parametrize("extension", [".csv", ".xlsx", ".xls"])
-def test_manual_mapping_and_correction_across_date_boundary(client, tmp_path, extension):
-    rows = [["When", "What", "Money", "Code"], ["2024-01-31", "Cafe", "250", "DR"], ["2024-02-02", "Cafe", "125", "unknown"]]
+def test_manual_mapping_and_correction_across_date_boundary(
+    client, tmp_path, extension
+):
+    rows = [
+        ["When", "What", "Money", "Code"],
+        ["2024-01-31", "Cafe", "250", "DR"],
+        ["2024-02-02", "Cafe", "125", "unknown"],
+    ]
     if extension == ".csv":
         content = "\n".join(",".join(row) for row in rows)
     else:
-        content = write_workbook(tmp_path / ("unknown" + extension), {"Ledger": rows}).read_bytes()
-    response = client.post("/preview", files={"files": ("unknown" + extension, content)}, data={"date_from": "2024-02-01"})
+        content = write_workbook(
+            tmp_path / ("unknown" + extension), {"Ledger": rows}
+        ).read_bytes()
+    response = client.post(
+        "/preview",
+        files={"files": ("unknown" + extension, content)},
+        data={"date_from": "2024-02-01"},
+    )
     preview = response.json()
     assert preview["review_required"]
     assert preview["files"][0]["tables"][0]["mapping_required"]
-    preview = update_import(client, preview, action="mapping", file=0, table=0, header_row=1, mapping={"date": 0, "description": 1, "amount": 2, "direction": 3})
+    preview = update_import(
+        client,
+        preview,
+        action="mapping",
+        file=0,
+        table=0,
+        header_row=1,
+        mapping={"date": 0, "description": 1, "amount": 2, "direction": 3},
+    )
     assert preview["counts"]["unresolved"] == 1 and preview["counts"]["filtered"] == 1
     assert preview["review_required"]
-    preview = update_import(client, preview, action="correct", file=0, table=0, row=3, date="2024-01-31", description="Cafe", amount="-125")
+    preview = update_import(
+        client,
+        preview,
+        action="correct",
+        file=0,
+        table=0,
+        row=3,
+        date="2024-01-31",
+        description="Cafe",
+        amount="-125",
+    )
     assert preview["counts"]["corrected"] == 1 and preview["counts"]["filtered"] == 2
     assert not preview["can_confirm"]
-    preview = update_import(client, preview, action="dates", date_from="2024-01-31", date_to="2024-01-31")
+    preview = update_import(
+        client, preview, action="dates", date_from="2024-01-31", date_to="2024-01-31"
+    )
     assert preview["debit_total"] == 375 and preview["counts"]["final"] == 2
     assert confirm_import(client, preview).status_code == 200
 
@@ -880,14 +1128,22 @@ def test_import_confirmed_overlap_preserves_repeat_and_transfer(client):
     header = "Bank,Example Bank\nAccount Number,1234567890\nDate,Description,Amount,Transaction ID\n"
     original = header + "2024-02-01,Cafe,-250,TX-A\n2024-02-01,Cafe,-250,TX-B"
     overlapping = header + "2024-02-01,Cafe,-250,TX-A"
-    preview = client.post("/preview", files=[("files", ("same.csv", original)), ("files", ("same.csv", overlapping))]).json()
+    preview = client.post(
+        "/preview",
+        files=[("files", ("same.csv", original)), ("files", ("same.csv", overlapping))],
+    ).json()
     assert preview["counts"]["duplicates"] == 1
     assert preview["debit_total"] == 500 and preview["transaction_count"] == 2
     assert preview["duplicate_rows"][0]["reference"] == "tx-a"
     assert confirm_import(client, preview).status_code == 200
     transfer = header + "2024-02-02,Transfer,-250,TX-C"
-    receiving = header.replace("1234567890", "9876543210") + "2024-02-02,Transfer,250,TX-C"
-    preview = client.post("/preview", files=[("files", ("one.csv", transfer)), ("files", ("two.csv", receiving))]).json()
+    receiving = (
+        header.replace("1234567890", "9876543210") + "2024-02-02,Transfer,250,TX-C"
+    )
+    preview = client.post(
+        "/preview",
+        files=[("files", ("one.csv", transfer)), ("files", ("two.csv", receiving))],
+    ).json()
     assert preview["credit_total"] == preview["debit_total"] == 250
     assert preview["counts"]["duplicates"] == 0
 
@@ -896,24 +1152,38 @@ def test_uncertain_overlap_user_decision_same_names_and_sizes(client):
     first = "Date,Description,Amount\n2024-02-01,Cafe,-250\n2024-02-01,Cafe,-250"
     second = "Date,Description,Amount\n2024-02-01,Cafe,-250\n2024-02-02,Taxi,-250"
     assert len(first) == len(second)
-    preview = client.post("/preview", files=[("files", ("same.csv", first)), ("files", ("same.csv", second))]).json()
+    preview = client.post(
+        "/preview",
+        files=[("files", ("same.csv", first)), ("files", ("same.csv", second))],
+    ).json()
     assert len(preview["files"]) == 2
     assert preview["counts"]["duplicates"] == 0
     group = preview["overlaps"][0]
     assert len(group["rows"]) == 3 and preview["review_required"]
     assert confirm_import(client, preview).status_code == 422
     duplicate = next(row["id"] for row in group["rows"] if row["file_index"] == 1)
-    preview = update_import(client, preview, action="overlap", group=group["id"], remove=[duplicate])
+    preview = update_import(
+        client, preview, action="overlap", group=group["id"], remove=[duplicate]
+    )
     assert preview["debit_total"] == 750 and preview["counts"]["duplicates"] == 1
     assert preview["transaction_count"] == 3
     assert confirm_import(client, preview).status_code == 200
 
 
 def test_import_recover_single_failed_file_and_cancel(client, tmp_path):
-    preview = client.post("/preview", files=[("files", ("valid.csv", VALID_CSV)), ("files", ("broken.xlsx", b"bad"))]).json()
-    assert preview["files"][1]["error"] and preview["files"][0]["transaction_count"] == 2
+    preview = client.post(
+        "/preview",
+        files=[("files", ("valid.csv", VALID_CSV)), ("files", ("broken.xlsx", b"bad"))],
+    ).json()
+    assert (
+        preview["files"][1]["error"] and preview["files"][0]["transaction_count"] == 2
+    )
     assert not preview["can_confirm"]
-    replacement = client.post(f"/preview/{preview['preview_id']}/files/1", data={"revision": preview["revision"]}, files={"file": ("new.csv", VALID_CSV.replace("2024", "2025"))})
+    replacement = client.post(
+        f"/preview/{preview['preview_id']}/files/1",
+        data={"revision": preview["revision"]},
+        files={"file": ("new.csv", VALID_CSV.replace("2024", "2025"))},
+    )
     assert replacement.status_code == 200
     preview = replacement.json()
     assert preview["transaction_count"] == 4 and preview["can_confirm"]
@@ -921,26 +1191,57 @@ def test_import_recover_single_failed_file_and_cancel(client, tmp_path):
     assert preview["transaction_count"] == 2
     assert client.delete(f"/preview/{preview['preview_id']}").status_code == 200
     assert client.get(f"/preview/{preview['preview_id']}").status_code == 410
-    assert all(not list((tmp_path / folder).iterdir()) for folder in ("uploads", "sessions", "reports"))
+    assert all(
+        not list((tmp_path / folder).iterdir())
+        for folder in ("uploads", "sessions", "reports")
+    )
 
 
 def test_import_preview_idle_expiry_and_capacity(client, monkeypatch):
     from app.statements import import_review
+
     monkeypatch.setattr(import_review, "MAX_PREVIEWS", 1)
     first = client.post("/preview", files={"files": ("a.csv", VALID_CSV)}).json()
     response = client.post("/preview", files={"files": ("b.csv", VALID_CSV)})
     assert response.status_code == 400
-    import_review.previews[first["preview_id"]].touched -= import_review.PREVIEW_IDLE_SECONDS + 1
+    import_review.previews[first["preview_id"]].touched -= (
+        import_review.PREVIEW_IDLE_SECONDS + 1
+    )
     assert confirm_import(client, first).status_code == 410
-    assert client.post("/preview", files={"files": ("b.csv", VALID_CSV)}).status_code == 200
+    assert (
+        client.post("/preview", files={"files": ("b.csv", VALID_CSV)}).status_code
+        == 200
+    )
 
 
 def test_preview_bad_mapping_and_edit_keep_revision(client):
     preview = client.post("/preview", files={"files": ("data.csv", VALID_CSV)}).json()
     url = f"/preview/{preview['preview_id']}"
-    response = client.post(url, json={"revision": preview["revision"], "action": "mapping", "file": 0, "table": 0, "header_row": 1, "mapping": {"date": 0, "description": 0, "amount": 1}})
+    response = client.post(
+        url,
+        json={
+            "revision": preview["revision"],
+            "action": "mapping",
+            "file": 0,
+            "table": 0,
+            "header_row": 1,
+            "mapping": {"date": 0, "description": 0, "amount": 1},
+        },
+    )
     assert response.status_code == 400
-    response = client.post(url, json={"revision": preview["revision"], "action": "correct", "file": 0, "table": 0, "row": 2, "date": "not a date", "description": "Salary", "amount": "bad"})
+    response = client.post(
+        url,
+        json={
+            "revision": preview["revision"],
+            "action": "correct",
+            "file": 0,
+            "table": 0,
+            "row": 2,
+            "date": "not a date",
+            "description": "Salary",
+            "amount": "bad",
+        },
+    )
     assert response.status_code == 400
     assert client.get(url).json()["revision"] == preview["revision"]
     assert confirm_import(client, preview).status_code == 200
@@ -953,28 +1254,59 @@ def test_recognized_but_competing_columns_require_mapping(client):
     assert preview["review_required"]
     assert preview["files"][0]["tables"][0]["mapping_required"]
     assert client.post("/analyze", files=files).status_code == 422
-    preview = update_import(client, preview, action="mapping", file=0, table=0, header_row=1, mapping={"date": 0, "description": 2, "amount": 3})
+    preview = update_import(
+        client,
+        preview,
+        action="mapping",
+        file=0,
+        table=0,
+        header_row=1,
+        mapping={"date": 0, "description": 2, "amount": 3},
+    )
     assert preview["sample"][0]["description"] == "Second"
     assert preview["debit_total"] == 250
     assert confirm_import(client, preview).status_code == 200
 
 
 def test_review_sheet_selection_uses_cached_workbook(client, tmp_path, monkeypatch):
-    book = write_workbook(tmp_path / "sheets.xlsx", {
-        "Valid": [["Date", "Description", "Amount"], ["2024-02-01", "Cafe", -250]],
-        "Flagged": [["Date", "Description", "Amount", "Type"], ["2024-02-02", "Cafe", 250, "unknown"]],
-    })
-    preview = client.post("/preview", files={"files": (book.name, book.read_bytes())}).json()
-    monkeypatch.setattr(fast_api, "read_file", lambda *args: pytest.fail("reparsed workbook"))
+    book = write_workbook(
+        tmp_path / "sheets.xlsx",
+        {
+            "Valid": [["Date", "Description", "Amount"], ["2024-02-01", "Cafe", -250]],
+            "Flagged": [
+                ["Date", "Description", "Amount", "Type"],
+                ["2024-02-02", "Cafe", 250, "unknown"],
+            ],
+        },
+    )
+    preview = client.post(
+        "/preview", files={"files": (book.name, book.read_bytes())}
+    ).json()
+    monkeypatch.setattr(
+        fast_api, "read_file", lambda *args: pytest.fail("reparsed workbook")
+    )
     original = preview
-    preview = update_import(client, preview, action="select", file=0, table=1, selected=False)
+    preview = update_import(
+        client, preview, action="select", file=0, table=1, selected=False
+    )
     assert preview["can_confirm"] and preview["debit_total"] == 250
-    stale = client.post(f"/preview/{preview['preview_id']}", json={"revision": original["revision"], "action": "select", "file": 0, "table": 1, "selected": True})
+    stale = client.post(
+        f"/preview/{preview['preview_id']}",
+        json={
+            "revision": original["revision"],
+            "action": "select",
+            "file": 0,
+            "table": 1,
+            "selected": True,
+        },
+    )
     assert stale.status_code == 409
     assert confirm_import(client, preview).status_code == 200
 
 
-def test_failed_confirmation_keeps_preview_and_cleans_artifacts(client, tmp_path, monkeypatch):
+def test_failed_confirmation_keeps_preview_and_cleans_artifacts(
+    client, tmp_path, monkeypatch
+):
     preview = client.post("/preview", files={"files": ("valid.csv", VALID_CSV)}).json()
     good_writer = fast_api.generate_report
 
@@ -985,14 +1317,20 @@ def test_failed_confirmation_keeps_preview_and_cleans_artifacts(client, tmp_path
     failed = confirm_import(client, preview)
     assert failed.status_code == 500
     assert "still available" in failed.json()["error"]
-    assert all(not list((tmp_path / folder).iterdir()) for folder in ("sessions", "reports"))
-    assert client.get(f"/preview/{preview['preview_id']}").json()["revision"] == preview["revision"]
+    assert all(
+        not list((tmp_path / folder).iterdir()) for folder in ("sessions", "reports")
+    )
+    assert (
+        client.get(f"/preview/{preview['preview_id']}").json()["revision"]
+        == preview["revision"]
+    )
     monkeypatch.setattr(fast_api, "generate_report", good_writer)
     assert confirm_import(client, preview).status_code == 200
 
 
 def test_review_startup_and_shutdown_release_unfinished_previews(client):
     from app.statements.import_review import previews
+
     preview = client.post("/preview", files={"files": ("valid.csv", VALID_CSV)}).json()
     assert preview["preview_id"] in previews
     with TestClient(fast_api.app) as restarted:
@@ -1003,38 +1341,61 @@ def test_review_startup_and_shutdown_release_unfinished_previews(client):
 
 
 def test_running_balance_and_mixed_date_warnings_can_be_corrected(client):
-    content = ("Date,Description,Amount,Balance\n"
-               "15/01/2024,Salary,1000,1000\n"
-               "01/02/2024,Cafe,-250,bad\n"
-               "02/15/2024,Taxi,-250,500")
+    content = (
+        "Date,Description,Amount,Balance\n"
+        "15/01/2024,Salary,1000,1000\n"
+        "01/02/2024,Cafe,-250,bad\n"
+        "02/15/2024,Taxi,-250,500"
+    )
     preview = client.post("/preview", files={"files": ("dates.csv", content)}).json()
     flagged = preview["files"][0]["tables"][0]["flagged"]
     assert len(flagged) == 1 and len(flagged[0]["issues"]) == 2
-    preview = update_import(client, preview, action="correct", file=0, table=0, row=3,
-                            date="2024-02-01", description="Cafe", amount="-250", balance="750")
+    preview = update_import(
+        client,
+        preview,
+        action="correct",
+        file=0,
+        table=0,
+        row=3,
+        date="2024-02-01",
+        description="Cafe",
+        amount="-250",
+        balance="750",
+    )
     assert preview["counts"]["corrected"] == 1
     assert preview["files"][0]["reconciliation"]["status"] == "reconciled"
     assert preview["files"][0]["tables"][0]["flagged"][0]["issues"] == []
-    response = client.post("/analyze", json={"preview_id": preview["preview_id"], "revision": preview["revision"]})
+    response = client.post(
+        "/analyze",
+        json={"preview_id": preview["preview_id"], "revision": preview["revision"]},
+    )
     assert response.status_code == 200
 
 
 def test_review_source_row_limit_counts_blank_rows(client, monkeypatch):
     from app.statements import import_review
+
     monkeypatch.setattr(import_review, "MAX_SOURCE_ROWS", 4)
-    response = client.post("/preview", files={"files": ("large.csv", VALID_CSV + "\n\n\n")})
+    response = client.post(
+        "/preview", files={"files": ("large.csv", VALID_CSV + "\n\n\n")}
+    )
     assert response.status_code == 422
     assert "row limit" in response.json()["error"]
-    response = client.post("/preview", files=[
-        ("files", ("first.csv", VALID_CSV)),
-        ("files", ("second.csv", VALID_CSV)),
-    ])
+    response = client.post(
+        "/preview",
+        files=[
+            ("files", ("first.csv", VALID_CSV)),
+            ("files", ("second.csv", VALID_CSV)),
+        ],
+    )
     assert response.status_code == 400
     assert "combined statements" in response.json()["error"]
 
 
 @pytest.mark.parametrize("extension", [".csv", ".xlsx", ".xls"])
-def test_preview_footer_range_and_report_for_all_formats(client, tmp_path, monkeypatch, extension):
+def test_preview_footer_range_and_report_for_all_formats(
+    client, tmp_path, monkeypatch, extension
+):
     rows = [
         ["Date", "Description", "Debit", "Credit", "Balance"],
         ["2024-02-01", "Salary", "", 1000, 1000],
@@ -1073,19 +1434,36 @@ def test_preview_footer_range_and_report_for_all_formats(client, tmp_path, monke
 
 
 @pytest.mark.parametrize("extension", [".xlsx", ".xls"])
-def test_excel_invalid_only_sheet_is_not_silently_deselected(client, tmp_path, extension):
-    path = write_workbook(tmp_path / ("invalid-sheet" + extension), {
-        "Valid": [["Date", "Description", "Amount"], ["2024-02-01", "Salary", 1000]],
-        "Invalid": [["Date", "Description", "Amount"], ["invalid", "Cafe", -250]],
-    })
+def test_excel_invalid_only_sheet_is_not_silently_deselected(
+    client, tmp_path, extension
+):
+    path = write_workbook(
+        tmp_path / ("invalid-sheet" + extension),
+        {
+            "Valid": [
+                ["Date", "Description", "Amount"],
+                ["2024-02-01", "Salary", 1000],
+            ],
+            "Invalid": [["Date", "Description", "Amount"], ["invalid", "Cafe", -250]],
+        },
+    )
     files = {"files": (path.name, path.read_bytes())}
     preview = client.post("/preview", files=files).json()
     assert preview["review_required"]
     assert preview["files"][0]["sheets"][1]["selected"]
     assert preview["counts"]["unresolved"] == 1
     assert client.post("/analyze", files=files).status_code == 422
-    preview = update_import(client, preview, action="correct", file=0, table=1, row=2,
-                            date="2024-02-02", description="Cafe", amount="-250")
+    preview = update_import(
+        client,
+        preview,
+        action="correct",
+        file=0,
+        table=1,
+        row=2,
+        date="2024-02-02",
+        description="Cafe",
+        amount="-250",
+    )
     assert preview["counts"]["corrected"] == 1
     assert preview["debit_total"] == 250
     assert confirm_import(client, preview).status_code == 200
@@ -1097,10 +1475,18 @@ PRIVACY_CSV = """Date,Description,Debit,Credit,Balance
 """
 
 
-def test_private_and_standard_reports_have_equal_totals_and_explicit_downloads(client, tmp_path, monkeypatch):
+def test_private_and_standard_reports_have_equal_totals_and_explicit_downloads(
+    client, tmp_path, monkeypatch
+):
     monkeypatch.setattr(fast_api, "generate_report", generate_report)
-    standard = client.post("/analyze", files={"files": ("standard.csv", PRIVACY_CSV)}).json()
-    private = client.post("/preview", files={"files": ("private.csv", PRIVACY_CSV)}, data={"mode": "private"}).json()
+    standard = client.post(
+        "/analyze", files={"files": ("standard.csv", PRIVACY_CSV)}
+    ).json()
+    private = client.post(
+        "/preview",
+        files={"files": ("private.csv", PRIVACY_CSV)},
+        data={"mode": "private"},
+    ).json()
     assert private["mode"] == "private"
     assert private["credit_total"] == 60000.25 and private["debit_total"] == 1250.15
     result = confirm_import(client, private).json()
@@ -1118,7 +1504,10 @@ def test_private_and_standard_reports_have_equal_totals_and_explicit_downloads(c
     for url in (standard["report_url"], result["report_url"]):
         download = client.get(url + "/download")
         assert download.status_code == 200
-        assert 'attachment; filename="kaaslens-report.html"' == download.headers["content-disposition"]
+        assert (
+            'attachment; filename="kaaslens-report.html"'
+            == download.headers["content-disposition"]
+        )
         assert download.headers["cache-control"] == "no-store"
         assert "₹58,750.10" in download.text
         assert "Download CSV" in download.text and "Download PDF" in download.text
@@ -1130,30 +1519,54 @@ def test_private_and_standard_reports_have_equal_totals_and_explicit_downloads(c
     assert list((tmp_path / "data").iterdir()) == []
 
 
-def test_private_review_edit_exit_and_expiry_leave_rules_and_standard_intact(client, tmp_path):
-    rules_store.save_rules([{"category": "Dining", "patterns": ["cafe"], "txn_type": "debit"}])
+def test_private_review_edit_exit_and_expiry_leave_rules_and_standard_intact(
+    client, tmp_path
+):
+    rules_store.save_rules(
+        [{"category": "Dining", "patterns": ["cafe"], "txn_type": "debit"}]
+    )
     rules_path = tmp_path / "data" / "rules.json"
     existing_rules = rules_path.read_bytes()
-    standard = client.post("/analyze", files={"files": ("saved.csv", PRIVACY_CSV)}).json()
+    standard = client.post(
+        "/analyze", files={"files": ("saved.csv", PRIVACY_CSV)}
+    ).json()
     saved_id = standard["report_url"].rsplit("/", 1)[-1]
-    response = client.post("/analyze", files={"files": ("private.csv", PRIVACY_CSV)}, data={"mode": "private"})
+    response = client.post(
+        "/analyze",
+        files={"files": ("private.csv", PRIVACY_CSV)},
+        data={"mode": "private"},
+    )
     assert response.status_code == 200
     session_id = response.json()["report_url"].rsplit("/", 1)[-1]
     url = f"/review/{session_id}"
     page = client.get(url)
     assert page.headers["cache-control"] == "no-store"
     assert 'id="remember-rules"' not in page.text
-    assert client.post(url, json={"overrides": {"1": "Dining"}, "remember": True}).status_code == 400
+    assert (
+        client.post(
+            url, json={"overrides": {"1": "Dining"}, "remember": True}
+        ).status_code
+        == 400
+    )
     edited = client.post(url, json={"overrides": {"1": "Dining"}})
     assert edited.status_code == 200 and edited.headers["cache-control"] == "no-store"
-    assert fast_api.private_sessions[session_id].data["df"].at[1, "category"] == "Dining"
+    assert (
+        fast_api.private_sessions[session_id].data["df"].at[1, "category"] == "Dining"
+    )
     assert rules_path.read_bytes() == existing_rules
     assert client.delete(f"/api/sessions/{session_id}").status_code == 200
     for path in (f"/report/{session_id}", f"/report/{session_id}/download", url):
         response = client.get(path)
-        assert response.status_code == 404 and response.headers["cache-control"] == "no-store"
+        assert (
+            response.status_code == 404
+            and response.headers["cache-control"] == "no-store"
+        )
     assert client.post(url, json={"overrides": {"1": "Dining"}}).status_code == 404
-    next_private = client.post("/analyze", files={"files": ("temporary.csv", PRIVACY_CSV)}, data={"mode": "private"}).json()
+    next_private = client.post(
+        "/analyze",
+        files={"files": ("temporary.csv", PRIVACY_CSV)},
+        data={"mode": "private"},
+    ).json()
     next_id = next_private["report_url"].rsplit("/", 1)[-1]
     fast_api.private_sessions[next_id].touched -= const.PRIVATE_IDLE_SECONDS + 1
     assert client.get(next_private["report_url"]).status_code == 404
@@ -1163,13 +1576,32 @@ def test_private_review_edit_exit_and_expiry_leave_rules_and_standard_intact(cli
 
 
 def test_standard_remember_rules_matches_merchant_and_direction(client, tmp_path):
-    rules_store.save_rules([{"category": "Dining", "patterns": ["cafe"], "txn_type": "debit"}])
-    result = client.post("/analyze", files={"files": ("saved.csv", PRIVACY_CSV.replace("XYZ unmatched test (shop).", "UPI/Swiggy/1234567890"))}).json()
+    rules_store.save_rules(
+        [{"category": "Dining", "patterns": ["cafe"], "txn_type": "debit"}]
+    )
+    result = client.post(
+        "/analyze",
+        files={
+            "files": (
+                "saved.csv",
+                PRIVACY_CSV.replace(
+                    "XYZ unmatched test (shop).", "UPI/Swiggy/1234567890"
+                ),
+            )
+        },
+    ).json()
     session_id = result["report_url"].rsplit("/", 1)[-1]
     page = client.get(f"/review/{session_id}")
     assert 'id="remember-rules"' in page.text
-    assert client.post(f"/review/{session_id}", json={"overrides": {"1": "Dining"}, "remember": True}).status_code == 200
+    assert (
+        client.post(
+            f"/review/{session_id}",
+            json={"overrides": {"1": "Dining"}, "remember": True},
+        ).status_code
+        == 200
+    )
     from app.categorization.categorizer import categorize_transaction
+
     description = "UPI/Swiggy/9999999999"
     assert categorize_transaction(description, -1, "debit") == "Dining"
     assert categorize_transaction("UPI/Another/1234567890", -1, "debit") == "Other"
@@ -1182,8 +1614,12 @@ def test_standard_remember_rules_matches_merchant_and_direction(client, tmp_path
 
 
 def test_retention_settings_apply_to_live_reports_and_startup(client, tmp_path):
-    assert client.get("/api/settings").json() == {"retention_days": const.ARTIFACT_RETENTION_DAYS}
-    assert client.post("/api/settings", json={"retention_days": True}).status_code == 400
+    assert client.get("/api/settings").json() == {
+        "retention_days": const.ARTIFACT_RETENTION_DAYS
+    }
+    assert (
+        client.post("/api/settings", json={"retention_days": True}).status_code == 400
+    )
     assert client.post("/api/settings", json={"retention_days": 0}).status_code == 400
     result = client.post("/analyze", files={"files": ("old.csv", VALID_CSV)}).json()
     identifier = result["report_url"].rsplit("/", 1)[-1]
@@ -1196,8 +1632,14 @@ def test_retention_settings_apply_to_live_reports_and_startup(client, tmp_path):
     assert client.post("/api/settings", json={"retention_days": 1}).status_code == 200
     assert not session.exists() and not report.exists()
     recent = client.post("/analyze", files={"files": ("recent.csv", VALID_CSV)}).json()
-    private = client.post("/analyze", files={"files": ("private.csv", VALID_CSV)}, data={"mode": "private"}).json()
-    preview = client.post("/preview", files={"files": ("draft.csv", VALID_CSV)}, data={"mode": "private"}).json()
+    private = client.post(
+        "/analyze",
+        files={"files": ("private.csv", VALID_CSV)},
+        data={"mode": "private"},
+    ).json()
+    preview = client.post(
+        "/preview", files={"files": ("draft.csv", VALID_CSV)}, data={"mode": "private"}
+    ).json()
     upload = tmp_path / "uploads" / "1234567890_0.csv"
     upload.write_text("interrupted upload")
     unrelated = tmp_path / "uploads" / "my-statement.csv"
@@ -1214,11 +1656,39 @@ def test_retention_settings_apply_to_live_reports_and_startup(client, tmp_path):
         assert restarted.get(recent["report_url"]).status_code == 404
 
 
-def test_private_mode_cannot_be_changed_during_confirmation_and_cancel_clears_preview(client, tmp_path):
-    assert client.post("/preview", files={"files": ("test.csv", VALID_CSV)}, data={"mode": "invalid"}).status_code == 400
-    assert client.post("/analyze", files={"files": ("test.csv", VALID_CSV)}, data={"mode": "invalid"}).status_code == 400
-    preview = client.post("/preview", files={"files": ("test.csv", VALID_CSV)}, data={"mode": "private"}).json()
-    assert client.post("/analyze", data={"preview_id": preview["preview_id"], "revision": preview["revision"], "mode": "standard"}).status_code == 400
+def test_private_mode_cannot_be_changed_during_confirmation_and_cancel_clears_preview(
+    client, tmp_path
+):
+    assert (
+        client.post(
+            "/preview",
+            files={"files": ("test.csv", VALID_CSV)},
+            data={"mode": "invalid"},
+        ).status_code
+        == 400
+    )
+    assert (
+        client.post(
+            "/analyze",
+            files={"files": ("test.csv", VALID_CSV)},
+            data={"mode": "invalid"},
+        ).status_code
+        == 400
+    )
+    preview = client.post(
+        "/preview", files={"files": ("test.csv", VALID_CSV)}, data={"mode": "private"}
+    ).json()
+    assert (
+        client.post(
+            "/analyze",
+            data={
+                "preview_id": preview["preview_id"],
+                "revision": preview["revision"],
+                "mode": "standard",
+            },
+        ).status_code
+        == 400
+    )
     assert client.delete(f"/preview/{preview['preview_id']}").status_code == 200
     assert client.get(f"/preview/{preview['preview_id']}").status_code == 410
     assert list((tmp_path / "uploads").iterdir()) == []
@@ -1227,7 +1697,9 @@ def test_private_mode_cannot_be_changed_during_confirmation_and_cancel_clears_pr
 
 @pytest.mark.parametrize("route", ["/preview", "/analyze"])
 @pytest.mark.parametrize("valid", [True, False])
-def test_large_upload_never_rolls_to_disk_even_when_rejected(client, tmp_path, monkeypatch, route, valid):
+def test_large_upload_never_rolls_to_disk_even_when_rejected(
+    client, tmp_path, monkeypatch, route, valid
+):
     import tempfile
 
     def fail_rollover(self):
@@ -1235,10 +1707,15 @@ def test_large_upload_never_rolls_to_disk_even_when_rejected(client, tmp_path, m
 
     monkeypatch.setattr(tempfile.SpooledTemporaryFile, "rollover", fail_rollover)
     content = VALID_CSV + ((" " * 100_000 + "\n") * 11 if valid else "\n" * 1_100_000)
-    response = client.post(route, files={"files": ("large.csv", content)}, data={"mode": "private"})
+    response = client.post(
+        route, files={"files": ("large.csv", content)}, data={"mode": "private"}
+    )
     assert response.status_code == (200 if valid else 422)
     if valid and route == "/preview":
-        assert client.delete(f"/preview/{response.json()['preview_id']}").status_code == 200
+        assert (
+            client.delete(f"/preview/{response.json()['preview_id']}").status_code
+            == 200
+        )
     if valid and route == "/analyze":
         identifier = response.json()["report_url"].rsplit("/", 1)[-1]
         assert client.delete(f"/api/sessions/{identifier}").status_code == 200
@@ -1249,14 +1726,18 @@ def test_large_upload_never_rolls_to_disk_even_when_rejected(client, tmp_path, m
 
 def test_private_capacity_and_idle_access(client, monkeypatch):
     monkeypatch.setattr(const, "MAX_PRIVATE_SESSIONS", 1)
-    first = client.post("/analyze", files={"files": ("one.csv", VALID_CSV)}, data={"mode": "private"}).json()
+    first = client.post(
+        "/analyze", files={"files": ("one.csv", VALID_CSV)}, data={"mode": "private"}
+    ).json()
     identifier = first["report_url"].rsplit("/", 1)[-1]
     session = fast_api.private_sessions[identifier]
     session.touched -= const.PRIVATE_IDLE_SECONDS / 2
     before = session.touched
     assert client.get(first["report_url"]).status_code == 200
     assert session.touched > before
-    preview = client.post("/preview", files={"files": ("two.csv", VALID_CSV)}, data={"mode": "private"}).json()
+    preview = client.post(
+        "/preview", files={"files": ("two.csv", VALID_CSV)}, data={"mode": "private"}
+    ).json()
     assert confirm_import(client, preview).status_code == 409
     assert client.delete(f"/api/sessions/{identifier}").status_code == 200
     assert confirm_import(client, preview).status_code == 200
@@ -1264,6 +1745,7 @@ def test_private_capacity_and_idle_access(client, monkeypatch):
 
 def test_incomplete_multipart_closes_memory_upload(client, tmp_path, monkeypatch):
     import starlette.formparsers as formparsers
+
     original = formparsers.SpooledTemporaryFile
     opened = []
 
@@ -1273,15 +1755,28 @@ def test_incomplete_multipart_closes_memory_upload(client, tmp_path, monkeypatch
         return file
 
     monkeypatch.setattr(formparsers, "SpooledTemporaryFile", track_file)
-    body = b'--test\r\nContent-Disposition: form-data; name="files"; filename="test.csv"\r\n\r\n' + b"a" * 1_100_000
-    response = client.post("/preview", content=body, headers={"Content-Type": "multipart/form-data; boundary=test"})
+    body = (
+        b'--test\r\nContent-Disposition: form-data; name="files"; filename="test.csv"\r\n\r\n'
+        + b"a" * 1_100_000
+    )
+    response = client.post(
+        "/preview",
+        content=body,
+        headers={"Content-Type": "multipart/form-data; boundary=test"},
+    )
     assert response.status_code == 400
     assert opened and all(file.closed and not file._rolled for file in opened)
     assert list((tmp_path / "uploads").iterdir()) == []
 
 
-def test_failed_private_confirmation_does_not_persist_and_can_retry(client, tmp_path, monkeypatch):
-    preview = client.post("/preview", files={"files": ("private.csv", VALID_CSV)}, data={"mode": "private"}).json()
+def test_failed_private_confirmation_does_not_persist_and_can_retry(
+    client, tmp_path, monkeypatch
+):
+    preview = client.post(
+        "/preview",
+        files={"files": ("private.csv", VALID_CSV)},
+        data={"mode": "private"},
+    ).json()
     renderer = fast_api.render_report
 
     def fail_render(*args, **kwargs):
@@ -1289,7 +1784,9 @@ def test_failed_private_confirmation_does_not_persist_and_can_retry(client, tmp_
 
     monkeypatch.setattr(fast_api, "render_report", fail_render)
     response = confirm_import(client, preview)
-    assert response.status_code == 500 and "synthetic private detail" not in response.text
+    assert (
+        response.status_code == 500 and "synthetic private detail" not in response.text
+    )
     assert not fast_api.private_sessions
     assert list((tmp_path / "reports").iterdir()) == []
     assert list((tmp_path / "sessions").iterdir()) == []
@@ -1305,8 +1802,15 @@ def test_phase5_account_registration_independent_of_rules_and_history(client, tm
     assert registered["masked_number"] == "****1234"
     identifier = registered["id"]
     body["nickname"] = "Primary"
-    assert client.put(f"/api/accounts/{identifier}", json=body).json()["accounts"][0]["nickname"] == "Primary"
-    report = client.post("/analyze", files={"files": ("salary.csv", VALID_CSV)}).json()["report_url"]
+    assert (
+        client.put(f"/api/accounts/{identifier}", json=body).json()["accounts"][0][
+            "nickname"
+        ]
+        == "Primary"
+    )
+    report = client.post("/analyze", files={"files": ("salary.csv", VALID_CSV)}).json()[
+        "report_url"
+    ]
     assert client.post("/api/rules/reset").status_code == 200
     assert client.delete(f"/api/sessions/{report.rsplit('/', 1)[1]}").status_code == 200
     assert client.get("/api/accounts").json()["accounts"][0]["id"] == identifier
@@ -1328,20 +1832,29 @@ PHASE5_IN = """Date,Description,Debit,Credit,Reference No
 def phase5_preview(client, incoming=PHASE5_IN, **form):
     accounts = []
     for bank in ("HDFC", "SBI"):
-        accounts = client.post("/api/accounts", json={
-            "nickname": bank, "bank": bank, "masked_number": "****1234"
-        }).json()["accounts"]
-    preview = client.post("/preview", files=[
-        ("files", ("out.csv", PHASE5_OUT)), ("files", ("in.csv", incoming))
-    ], data=form).json()
+        accounts = client.post(
+            "/api/accounts",
+            json={"nickname": bank, "bank": bank, "masked_number": "****1234"},
+        ).json()["accounts"]
+    preview = client.post(
+        "/preview",
+        files=[("files", ("out.csv", PHASE5_OUT)), ("files", ("in.csv", incoming))],
+        data=form,
+    ).json()
     url = f"/preview/{preview['preview_id']}"
     # Matching references without assigned ownership do not mark transfers.
     assert preview["transfers"] == []
     for index, account in enumerate(accounts):
-        preview = client.post(url, json={
-            "revision": preview["revision"], "action": "account", "file": index,
-            "table": 0, "account_id": account["id"]
-        }).json()
+        preview = client.post(
+            url,
+            json={
+                "revision": preview["revision"],
+                "action": "account",
+                "file": index,
+                "table": 0,
+                "account_id": account["id"],
+            },
+        ).json()
     return preview, url
 
 
@@ -1353,40 +1866,83 @@ def test_phase5_registered_reference_transfer_and_date_selection(client):
     assert preview["transaction_count"] == 3
     group = preview["transfers"][0]
     assert group["certain"] and len(group["decision"]) == 2
-    session = client.post("/analyze", data={
-        "preview_id": preview["preview_id"], "revision": preview["revision"]
-    }).json()["report_url"].rsplit("/", 1)[1]
-    result = analyze(fast_api._load_session(session)["df"])
-    assert (result.cash_in, result.cash_out, result.net_cash_flow, result.net_savings) == (
-        60000, 30000, 30000, 40000
+    session = (
+        client.post(
+            "/analyze",
+            data={"preview_id": preview["preview_id"], "revision": preview["revision"]},
+        )
+        .json()["report_url"]
+        .rsplit("/", 1)[1]
     )
-    assert len(result.accounts) == 1 and result.transactions["treatment"].tolist().count("transfer") == 1
+    result = analyze(fast_api._load_session(session)["df"])
+    assert (
+        result.cash_in,
+        result.cash_out,
+        result.net_cash_flow,
+        result.net_savings,
+    ) == (60000, 30000, 30000, 40000)
+    assert (
+        len(result.accounts) == 1
+        and result.transactions["treatment"].tolist().count("transfer") == 1
+    )
     assert client.get(url).status_code == 410
 
 
 def test_phase5_uncertain_transfer_and_reversible_private_treatment(client, tmp_path):
     from app.analysis.analyzer import analyze
 
-    incoming = PHASE5_IN.replace("04/01/2024", "03/01/2024").replace("TRN000001", "OTHER0001")
+    incoming = PHASE5_IN.replace("04/01/2024", "03/01/2024").replace(
+        "TRN000001", "OTHER0001"
+    )
     preview, url = phase5_preview(client, incoming, mode="private")
     group = preview["transfers"][0]
     assert not preview["can_confirm"] and group["decision"] is None
-    assert client.post("/analyze", data={
-        "preview_id": preview["preview_id"], "revision": preview["revision"]
-    }).status_code == 422
-    preview = client.post(url, json={"revision": preview["revision"], "action": "transfer",
-                                     "group": group["id"], "marked": []}).json()
+    assert (
+        client.post(
+            "/analyze",
+            data={"preview_id": preview["preview_id"], "revision": preview["revision"]},
+        ).status_code
+        == 422
+    )
+    preview = client.post(
+        url,
+        json={
+            "revision": preview["revision"],
+            "action": "transfer",
+            "group": group["id"],
+            "marked": [],
+        },
+    ).json()
     assert preview["can_confirm"]
-    session = client.post("/analyze", data={"preview_id": preview["preview_id"], "revision": preview["revision"]}).json()["report_url"].rsplit("/", 1)[1]
+    session = (
+        client.post(
+            "/analyze",
+            data={"preview_id": preview["preview_id"], "revision": preview["revision"]},
+        )
+        .json()["report_url"]
+        .rsplit("/", 1)[1]
+    )
     data = fast_api._load_session(session)
     assert (data["df"]["treatment"] == "transfer").sum() == 0
     debit = data["df"].index[data["df"]["description"] == "Transfer out"][0]
     url = f"/treatment/{session}"
-    assert client.post(url, json={"overrides": {str(debit): "refund"}}).status_code == 400
-    assert client.post(url, json={"overrides": {str(debit): "transfer"}}).status_code == 200
+    assert (
+        client.post(url, json={"overrides": {str(debit): "refund"}}).status_code == 400
+    )
+    assert (
+        client.post(url, json={"overrides": {str(debit): "transfer"}}).status_code
+        == 200
+    )
     result = analyze(fast_api._load_session(session)["df"])
-    assert (result.cash_in, result.cash_out, result.total_expenses) == (70000, 30000, 20000)
-    assert client.post(url, json={"overrides": {str(debit): "purchase"}}).status_code == 200
+    assert (result.cash_in, result.cash_out, result.total_expenses) == (
+        70000,
+        30000,
+        20000,
+    )
+    assert (
+        client.post(url, json={"overrides": {str(debit): "purchase"}}).status_code
+        == 200
+    )
     assert analyze(fast_api._load_session(session)["df"]).total_expenses == 30000
     assert not list((tmp_path / "sessions").iterdir())
     assert not list((tmp_path / "reports").iterdir())
@@ -1397,20 +1953,34 @@ def test_phase5_refund_category_correction(client):
     from app.analysis.analyzer import analyze
 
     content = "Date,Description,Amount\n01/02/2024,Unknown refund,500\n"
-    report = client.post("/analyze", files={"files": ("refund.csv", content)}).json()["report_url"]
+    report = client.post("/analyze", files={"files": ("refund.csv", content)}).json()[
+        "report_url"
+    ]
     session = report.rsplit("/", 1)[1]
     result = analyze(fast_api._load_session(session)["df"])
     assert result.total_income == 0 and result.total_expenses == -500
     assert result.by_category[0].category == "Unallocated refunds"
     url = f"/treatment/{session}"
-    assert client.post(url, json={"overrides": {"0": {
-        "treatment": "refund", "refund_category": "Dining"
-    }}}).status_code == 200
-    assert analyze(fast_api._load_session(session)["df"]).by_category[0].category == "Dining"
+    assert (
+        client.post(
+            url,
+            json={
+                "overrides": {"0": {"treatment": "refund", "refund_category": "Dining"}}
+            },
+        ).status_code
+        == 200
+    )
+    assert (
+        analyze(fast_api._load_session(session)["df"]).by_category[0].category
+        == "Dining"
+    )
     assert client.post(url, json={"overrides": {"0": "income"}}).status_code == 200
     assert analyze(fast_api._load_session(session)["df"]).total_income == 500
 
-def test_dashboard_edit_preserves_row_identity_and_does_not_reclassify_peers(client, monkeypatch):
+
+def test_dashboard_edit_preserves_row_identity_and_does_not_reclassify_peers(
+    client, monkeypatch
+):
     monkeypatch.setattr(fast_api, "generate_report", generate_report)
     csv = """Date,Description,Amount
 03/02/2024,UPI/Swiggy/1234567890,-500
@@ -1428,39 +1998,75 @@ def test_dashboard_edit_preserves_row_identity_and_does_not_reclassify_peers(cli
     assert f'data-idx="{idx}" data-cat="Dining"' in html
     info = client.get(f"{review}/categories/{idx}").json()
     assert info["merchant"] == "Swiggy" and info["matches"][0].endswith("Dining")
-    saved = client.post(review, json={"overrides": {str(idx): "Shopping"}, "remember": True}).json()
-    assert saved["rules"] == [{"category": "Shopping", "txn_type": "debit", "patterns": ["Swiggy"], "source": "merchant"}]
+    saved = client.post(
+        review, json={"overrides": {str(idx): "Shopping"}, "remember": True}
+    ).json()
+    assert saved["rules"] == [
+        {
+            "category": "Shopping",
+            "txn_type": "debit",
+            "patterns": ["Swiggy"],
+            "source": "merchant",
+        }
+    ]
     future = client.post("/analyze", files={"files": ("future.csv", csv)}).json()
     imported = fast_api._load_session(future["report_url"].split("/")[-1])["df"]
-    assert imported.loc[imported.amount < 0, "category"].tolist() == ["Shopping", "Shopping"]
+    assert imported.loc[imported.amount < 0, "category"].tolist() == [
+        "Shopping",
+        "Shopping",
+    ]
     assert imported.loc[imported.amount > 0, "refund_category"].item() == "Dining"
     current = fast_api._load_session(session_id)["df"]
     assert current.loc[current.amount == -500, "category"].item() == "Shopping"
     assert current.loc[current.amount == -20000, "category"].item() == "Dining"
     refund = current.index[current.amount == 500][0]
     assert client.post(review, json={"overrides": {str(refund): "Shopping"}}).is_success
-    assert fast_api._load_session(session_id)["df"].at[refund, "refund_category"] == "Shopping"
-    assert client.request("DELETE", "/api/rules/merchant", json=saved["rules"][0]).is_success
-    assert client.request("DELETE", "/api/rules/merchant", json=saved["rules"][0]).status_code == 409
-    assert client.get(f"{review}/categories/{idx}").json()["matches"][0].endswith("Dining")
+    assert (
+        fast_api._load_session(session_id)["df"].at[refund, "refund_category"]
+        == "Shopping"
+    )
+    assert client.request(
+        "DELETE", "/api/rules/merchant", json=saved["rules"][0]
+    ).is_success
+    assert (
+        client.request(
+            "DELETE", "/api/rules/merchant", json=saved["rules"][0]
+        ).status_code
+        == 409
+    )
+    assert (
+        client.get(f"{review}/categories/{idx}").json()["matches"][0].endswith("Dining")
+    )
 
 
-@pytest.mark.parametrize("description", ["UPI", "UPI/Someone@bank/1234567890", "XYZ unmatched test (shop)."])
+@pytest.mark.parametrize(
+    "description", ["UPI", "UPI/Someone@bank/1234567890", "XYZ unmatched test (shop)."]
+)
 def test_generic_review_does_not_save_narrations(client, description):
     csv = f"Date,Description,Amount\n01/02/2024,{description},-100\n"
     result = client.post("/analyze", files={"files": ("one.csv", csv)}).json()
     session_id = result["report_url"].split("/")[-1]
-    response = client.post(f"/review/{session_id}", json={"overrides": {"0": "Dining"}, "remember": True})
+    response = client.post(
+        f"/review/{session_id}", json={"overrides": {"0": "Dining"}, "remember": True}
+    )
     assert "more specific" in response.json()["notice"]
     assert not rules_store.RULES_FILE.exists()
     assert fast_api._load_session(session_id)["df"].at[0, "category"] == "Dining"
 
 
 @pytest.mark.parametrize("scope", ["credit", "debit", "both"])
-@pytest.mark.parametrize(("pattern", "case_sensitive"), [
-    ("Shop.", False), ("case:Shop.", True), (r"re:Shop\.", False), (r"re:case:Shop\.", True)
-])
-def test_settings_check_uses_categorizer_order_and_syntax(client, pattern, case_sensitive, scope):
+@pytest.mark.parametrize(
+    ("pattern", "case_sensitive"),
+    [
+        ("Shop.", False),
+        ("case:Shop.", True),
+        (r"re:Shop\.", False),
+        (r"re:case:Shop\.", True),
+    ],
+)
+def test_settings_check_uses_categorizer_order_and_syntax(
+    client, pattern, case_sensitive, scope
+):
     from app.categorization.categorizer import categorize_transaction
 
     rules = [
@@ -1470,14 +2076,24 @@ def test_settings_check_uses_categorizer_order_and_syntax(client, pattern, case_
     assert client.post("/api/rules", json=rules).is_success
     for direction in ("credit", "debit"):
         for description in ("Shop.", "shop.", "ShopX"):
-            check = client.post("/api/rules/check", json={
-                "rules": rules, "description": description, "direction": direction
-            }).json()
-            expected = (scope in (direction, "both") and description.endswith(".")
-                        and (not case_sensitive or description == "Shop."))
+            check = client.post(
+                "/api/rules/check",
+                json={
+                    "rules": rules,
+                    "description": description,
+                    "direction": direction,
+                },
+            ).json()
+            expected = (
+                scope in (direction, "both")
+                and description.endswith(".")
+                and (not case_sensitive or description == "Shop.")
+            )
             assert check["conflicts"]
             assert check["matches"] == (["1. First", "2. Second"] if expected else [])
-            assert (categorize_transaction(description, 1, direction) == "First") == expected
+            assert (
+                categorize_transaction(description, 1, direction) == "First"
+            ) == expected
     assert client.get("/api/rules").json() == rules
 
 
@@ -1505,7 +2121,9 @@ def test_full_history_and_corrected_summary(client, tmp_path):
     assert library.text.count('<strong class="total"><span>₹') == 30
     assert 'aria-expanded="false" aria-controls="recent-sessions"' in home
     assert home.count('<strong class="total"><span>₹') == 9
-    assert client.post(f"/treatment/{sid}", json={"overrides": {"1": "transfer"}}).is_success
+    assert client.post(
+        f"/treatment/{sid}", json={"overrides": {"1": "transfer"}}
+    ).is_success
     history = client.get("/api/history")
     assert history.headers["cache-control"] == "no-store"
     assert history.text.count('class="session-entry"') == 12
@@ -1517,9 +2135,16 @@ def test_full_history_and_corrected_summary(client, tmp_path):
 
 @pytest.mark.parametrize("mode", ["standard", "private"])
 def test_resume_pending_review_and_expiration(client, tmp_path, mode):
-    data = client.post("/preview", data={"mode": mode}, files={
-        "files": ("draft.csv", "Date,Description,Amount\n2026-01-01,Pay,120\nbad,Store,-10")
-    }).json()
+    data = client.post(
+        "/preview",
+        data={"mode": mode},
+        files={
+            "files": (
+                "draft.csv",
+                "Date,Description,Amount\n2026-01-01,Pay,120\nbad,Store,-10",
+            )
+        },
+    ).json()
     route = f"/preview/{data['preview_id']}"
     fields = {"row:0:0:3": ["2026-01-03", "Edited", "-15"]}
     request = {"revision": data["revision"], "drafts": fields}
@@ -1536,10 +2161,19 @@ def test_resume_pending_review_and_expiration(client, tmp_path, mode):
     assert resumed["transaction_count"] == 1
     assert resumed["revision"] == saved.json()["revision"]
     assert resumed["idle_seconds"] == 900
-    corrected = client.post(route, json={
-        "revision": resumed["revision"], "action": "correct", "file": 0,
-        "table": 0, "row": 3, "date": "2026-01-03", "description": "Edited", "amount": "-15",
-    })
+    corrected = client.post(
+        route,
+        json={
+            "revision": resumed["revision"],
+            "action": "correct",
+            "file": 0,
+            "table": 0,
+            "row": 3,
+            "date": "2026-01-03",
+            "description": "Edited",
+            "amount": "-15",
+        },
+    )
     assert corrected.is_success
     restored = client.get(route).json()
     assert restored["drafts"] == {}
@@ -1556,17 +2190,28 @@ def test_resume_pending_review_and_expiration(client, tmp_path, mode):
 def test_resume_accounts_and_discard(client):
     data = client.post("/preview", files={"files": ("review.csv", VALID_CSV)}).json()
     route = f"/preview/{data['preview_id']}"
-    account = client.post("/api/accounts", json={
-        "nickname": "Test", "bank": "Example", "masked_number": "****2345",
-    }).json()["accounts"][0]
+    account = client.post(
+        "/api/accounts",
+        json={
+            "nickname": "Test",
+            "bank": "Example",
+            "masked_number": "****2345",
+        },
+    ).json()["accounts"][0]
     updated = client.get(route).json()
     assert updated["accounts"] == [account]
     assert updated["revision"] > data["revision"]
     assert client.get(route).json()["revision"] == updated["revision"]
-    assigned = client.post(route, json={
-        "action": "account", "file": 0, "table": 0, "account_id": account["id"],
-        "revision": updated["revision"],
-    }).json()
+    assigned = client.post(
+        route,
+        json={
+            "action": "account",
+            "file": 0,
+            "table": 0,
+            "account_id": account["id"],
+            "revision": updated["revision"],
+        },
+    ).json()
     assert assigned["files"][0]["tables"][0]["account_id"] == account["id"]
     client.delete(f"/api/accounts/{account['id']}")
     removed = client.get(route).json()
@@ -1580,30 +2225,50 @@ def test_draft_limits_and_confirmation(client):
     data = client.post("/preview", files={"files": ("review.csv", VALID_CSV)}).json()
     route = f"/preview/{data['preview_id']}"
     for invalid in ({"password": ["secret"]}, {"dates": [{}]}, []):
-        assert client.post(route + "/drafts", json={
-            "revision": data["revision"], "drafts": invalid
-        }).status_code == 400
-    assert client.post(route + "/drafts", json={
-        "revision": data["revision"], "drafts": {"dates": ["x" * 140000]}
-    }).status_code == 413
+        assert (
+            client.post(
+                route + "/drafts",
+                json={"revision": data["revision"], "drafts": invalid},
+            ).status_code
+            == 400
+        )
+    assert (
+        client.post(
+            route + "/drafts",
+            json={"revision": data["revision"], "drafts": {"dates": ["x" * 140000]}},
+        ).status_code
+        == 413
+    )
     assert client.get(route).json()["drafts"] == {}
-    draft = client.post(route + "/drafts", json={
-        "revision": data["revision"], "drafts": {"dates": ["2024-01-01", ""]}
-    }).json()
-    assert client.post("/analyze", json={
-        "preview_id": data["preview_id"], "revision": data["revision"]
-    }).status_code == 409
-    pending = client.post("/analyze", json={
-        "preview_id": data["preview_id"], "revision": draft["revision"]
-    })
+    draft = client.post(
+        route + "/drafts",
+        json={"revision": data["revision"], "drafts": {"dates": ["2024-01-01", ""]}},
+    ).json()
+    assert (
+        client.post(
+            "/analyze",
+            json={"preview_id": data["preview_id"], "revision": data["revision"]},
+        ).status_code
+        == 409
+    )
+    pending = client.post(
+        "/analyze",
+        json={"preview_id": data["preview_id"], "revision": draft["revision"]},
+    )
     assert pending.status_code == 422 and "pending edits" in pending.json()["error"]
-    applied = client.post(route, json={
-        "revision": draft["revision"], "action": "dates", "date_from": "2024-01-01"
-    }).json()
+    applied = client.post(
+        route,
+        json={
+            "revision": draft["revision"],
+            "action": "dates",
+            "date_from": "2024-01-01",
+        },
+    ).json()
     assert applied["drafts"] == {}
-    result = client.post("/analyze", json={
-        "preview_id": data["preview_id"], "revision": applied["revision"]
-    }).json()
+    result = client.post(
+        "/analyze",
+        json={"preview_id": data["preview_id"], "revision": applied["revision"]},
+    ).json()
     assert client.get(route).status_code == 410
     assert "review.csv" in client.get("/report").text
     assert "drafts" not in fast_api._load_session(result["report_url"].split("/")[-1])
@@ -1612,16 +2277,32 @@ def test_draft_limits_and_confirmation(client):
 @pytest.mark.parametrize("mode", ["standard", "private"])
 @pytest.mark.parametrize("operation", ["remove", "replace"])
 def test_hidden_sheet_drafts_survive_visible_saves(client, tmp_path, mode, operation):
-    book = write_workbook(tmp_path / "pending.xlsx", {
-        "First": [["Date", "Description", "Amount"], ["bad", "Memo", -10], ["2026-01-01", "Pay", 20]],
-        "Second": [["Date", "Description", "Amount"], ["2026-02-01", "Store", -2]],
-    })
-    data = client.post("/preview", data={"mode": mode}, files={"files": (book.name, book.read_bytes())}).json()
+    book = write_workbook(
+        tmp_path / "pending.xlsx",
+        {
+            "First": [
+                ["Date", "Description", "Amount"],
+                ["bad", "Memo", -10],
+                ["2026-01-01", "Pay", 20],
+            ],
+            "Second": [["Date", "Description", "Amount"], ["2026-02-01", "Store", -2]],
+        },
+    )
+    data = client.post(
+        "/preview", data={"mode": mode}, files={"files": (book.name, book.read_bytes())}
+    ).json()
     path = f"/preview/{data['preview_id']}"
-    edits = {"row:0:0:2": ["2026-01-02", "Correction", "-10"], "mapping:0:0": ["1", "0", "1", "2"]}
+    edits = {
+        "row:0:0:2": ["2026-01-02", "Correction", "-10"],
+        "mapping:0:0": ["1", "0", "1", "2"],
+    }
     sheet = {"action": "select", "file": 0, "table": 0}
-    saved = client.post(path + "/drafts", json={"revision": data["revision"], "drafts": edits}).json()
-    hidden = client.post(path, json={**sheet, "selected": False, "revision": saved["revision"]}).json()
+    saved = client.post(
+        path + "/drafts", json={"revision": data["revision"], "drafts": edits}
+    ).json()
+    hidden = client.post(
+        path, json={**sheet, "selected": False, "revision": saved["revision"]}
+    ).json()
     assert hidden["drafts"] == {} and hidden["can_confirm"]
     assert hidden["draft_limits"]["groups"] == 510
     # Each request fits on its own, but the hidden edits count against both limits.
@@ -1629,20 +2310,36 @@ def test_hidden_sheet_drafts_survive_visible_saves(client, tmp_path, mode, opera
         {f"row:0:1:{i}": ["x"] for i in range(511)},
         {"row:0:1:2": ["x" * (hidden["draft_limits"]["bytes"] - 5)]},
     ):
-        response = client.post(path + "/drafts", json={"revision": hidden["revision"], "drafts": overflow})
-        assert response.status_code == 413 and "Apply or undo" in response.json()["error"]
+        response = client.post(
+            path + "/drafts", json={"revision": hidden["revision"], "drafts": overflow}
+        )
+        assert (
+            response.status_code == 413 and "Apply or undo" in response.json()["error"]
+        )
     dates = {"dates": ["2025-01-01", ""]}
-    changed = client.post(path + "/drafts", json={"revision": hidden["revision"], "drafts": dates}).json()
+    changed = client.post(
+        path + "/drafts", json={"revision": hidden["revision"], "drafts": dates}
+    ).json()
     assert client.get(path).json()["drafts"] == dates
-    restored = client.post(path, json={**sheet, "selected": True, "revision": changed["revision"]}).json()
+    restored = client.post(
+        path, json={**sheet, "selected": True, "revision": changed["revision"]}
+    ).json()
     assert restored["drafts"] == edits | dates
-    revision = client.post(path, json={**sheet, "selected": False, "revision": restored["revision"]}).json()["revision"]
+    revision = client.post(
+        path, json={**sheet, "selected": False, "revision": restored["revision"]}
+    ).json()["revision"]
     if operation == "remove":
-        response = client.post(path, json={"revision": revision, "action": "remove", "file": 0})
+        response = client.post(
+            path, json={"revision": revision, "action": "remove", "file": 0}
+        )
     else:
-        response = client.post(path + "/files/0", data={"revision": revision}, files={
-            "file": ("new.csv", VALID_CSV),
-        })
+        response = client.post(
+            path + "/files/0",
+            data={"revision": revision},
+            files={
+                "file": ("new.csv", VALID_CSV),
+            },
+        )
     assert response.is_success and response.json()["drafts"] == dates
     assert fast_api.previews[data["preview_id"]].drafts == dates
 
@@ -1652,14 +2349,69 @@ def test_draft_limit_keeps_revision_and_allows_single_correction(client):
     data = client.post("/preview", files={"files": ("pending.csv", csv)}).json()
     path = f"/preview/{data['preview_id']}"
     fields = {"row:0:0:4": ["2026-02-01", "Meal", "-20"]}
-    saved = client.post(path + "/drafts", json={"revision": data["revision"], "drafts": fields}).json()
-    for drafts in ({"dates": ["x" * 140000]}, {f"row:0:0:{i}": ["x"] for i in range(513)}):
-        response = client.post(path + "/drafts", json={"revision": saved["revision"], "drafts": drafts})
+    saved = client.post(
+        path + "/drafts", json={"revision": data["revision"], "drafts": fields}
+    ).json()
+    for drafts in (
+        {"dates": ["x" * 140000]},
+        {f"row:0:0:{i}": ["x"] for i in range(513)},
+    ):
+        response = client.post(
+            path + "/drafts", json={"revision": saved["revision"], "drafts": drafts}
+        )
         assert response.status_code == 413
         assert client.get(path).json()["drafts"] == fields
-    applied = client.post(path, json={
-        "revision": saved["revision"], "action": "correct", "file": 0, "table": 0, "row": 3,
-        "date": "2026-01-02", "description": "Market", "amount": "-5",
-    }).json()
+    applied = client.post(
+        path,
+        json={
+            "revision": saved["revision"],
+            "action": "correct",
+            "file": 0,
+            "table": 0,
+            "row": 3,
+            "date": "2026-01-02",
+            "description": "Market",
+            "amount": "-5",
+        },
+    ).json()
     assert applied["counts"]["corrected"] == 1
     assert applied["drafts"] == fields
+
+
+def test_pdf_review_cannot_be_bypassed(client, caplog):
+    from test_pdf_importer import spatial_pdf
+
+    content = spatial_pdf(
+        [
+            ["Date", "Description", "Details", "Amount"],
+            ["01/02/2024", "Private marker", "Alternate", "-25.15"],
+        ]
+    )
+    files = {"files": ("ledger.pdf", content)}
+    assert client.post("/analyze", files=files).status_code == 422
+    data = client.post("/preview", files=files).json()
+    assert not data["can_confirm"]
+    route = f"/preview/{data['preview_id']}"
+    updated = update_import(
+        client,
+        data,
+        action="mapping",
+        file=0,
+        table=0,
+        header_row=1,
+        mapping={"date": 0, "description": 2, "amount": 3},
+    )
+    assert updated["sample"][0]["description"] == "Alternate"
+    assert confirm_import(client, data).status_code == 409
+    restored = update_import(
+        client,
+        updated,
+        action="mapping",
+        file=0,
+        table=0,
+        header_row=1,
+        mapping={"date": 0, "description": 1, "amount": 3},
+    )
+    assert restored["sample"][0]["description"] == "Private marker"
+    assert client.delete(route).is_success and client.get(route).status_code == 410
+    assert "Private marker" not in caplog.text and "%PDF-" not in caplog.text

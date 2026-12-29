@@ -12,6 +12,7 @@ DATE_ALIASES = [
     "Txn Date",
     "Transaction Dt",
     "Posting Date",
+    "Post Date",
     "Date",
     "Value Date",
     "Value Dt",

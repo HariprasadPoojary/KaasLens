@@ -451,3 +451,45 @@ Schedule the warning from the existing tab deadline. Recheck it when the page be
 Use [Playwright for Python](https://playwright.dev/python/) in an optional dependency group. Run the app on a temporary loopback port with isolated directories and synthetic statements. Run both pytest suites in a read-only GitHub Actions workflow alongside lint, type and lockfile checks.
 
 **Consequences.** Preview data stays in memory. If deletion cannot reach the app, the abandoned preview expires normally. Background tabs may delay timers. The server remains authoritative. Browser installation is needed only for browser tests. The regular test suite stays independent of browser availability.
+
+## ADR-031 — Positional continuity for digital statements
+
+- Status: Accepted
+- Related tasks: [P9A.1–P9A.3](../roadmap.md#phase-9a-digital-statement-imports)
+- Extends ADR-003, ADR-005 and ADR-008
+
+**Context.** Repeated headings can move or use different aliases. A value date can sit alongside the posting date. A headerless shift can move a debit into the credit column.
+
+**Decision.** Keep the bounded local worker and shared aliases. Prefer unambiguous ruled grids. Join aligned heading fragments only when they resolve to recognized fields. Recompute geometry for repeated headings with the same field positions. Reject incompatible continuations and preserve uncertain rows for review. Keep numeric-only lines separate from narration. Require selectable text on every page.
+
+**Rationale and alternatives.** Positional review mappings remain valid across equivalent headings. Guessing reordered columns, matching bank names or applying OCR would require additional evidence. The existing normalization and overlap rules remain authoritative.
+
+**Consequences.** A changed layout may need a separate export. A PDF made of outlines can look clear and still have no selectable characters. Native verification applies only to the checked layout.
+
+## ADR-032 — Outlined SBI headings and independent summary checks
+
+- Status: Accepted
+- Related tasks: [P9A.1 and P9A.3](../roadmap.md#phase-9a-digital-statement-imports)
+- Extends ADR-031
+
+**Context.** A supplied selectable SBI export draws six of seven headings as outlines. Its transaction text, final Balance heading and printed summary remain readable. The bank label alone cannot establish column meaning.
+
+**Decision.** For this layout require the institution label on the first ledger page, a specific seven-cell border pattern with only Balance selectable, repeated compatible grids, two readable dates per row and a unique final statement summary. Use Post Date. Require both printed transaction counts and both paise totals to match. Feed opening and closing anchors into the shared reconciler. Discard cover metadata and retain ledger page and line locations.
+
+**Rationale and alternatives.** These independent checks constrain the inferred mapping. Guessing based on column count could invert signs. OCR remains outside scope.
+
+**Consequences.** Missing or conflicting evidence requires another export. This covers one native layout. The [synthetic test](../tests/test_pdf_importer.py) exercises rejection and distinct value and posting dates.
+
+## ADR-033 — Browser printing and chart capture
+
+- Status: Accepted
+- Related tasks: [P9B.1–P9B.3](../roadmap.md#phase-9b-pdf-report-exports)
+- Extends ADR-012, ADR-027 and ADR-029
+
+**Context.** A browser print event cannot await asynchronous chart image conversion. Chromium also omits button text on repeated table headings.
+
+**Decision.** Use the same A4 print styles, visibility choice and complete transaction source for both paths. The button awaits lazy charts and decoded images before mounting them together. Direct printing scales inline SVG and shows a retry message if chart layers are absent. Print headings as text. Use the browser's page margin area for pagination.
+
+**Rationale and alternatives.** This works offline without a server renderer or additional financial data copies. Browser pagination can differ across engines.
+
+**Consequences.** Test actual A4 output in Chromium. Saved reports regenerate with template 26 when session data exists. Standalone copies require a new download.

@@ -24,27 +24,40 @@
 	padding: 20px;
 	border-right: 1px solid var(--line);
 }
-.summary > div:last-child { border-right: none }
-.dashboard-heading h1 { margin-bottom: 4px }
-.dashboard-heading strong { color: var(--muted); font-weight: 500 }
+.summary > div:last-child {
+	border-right: none;
+}
+.dashboard-heading h1 {
+	margin-bottom: 4px;
+}
+.dashboard-heading strong {
+	color: var(--muted);
+	font-weight: 500;
+}
 @media screen {
-    .figure b {
-        text-decoration: underline dotted #859ba4 1px;
-        text-underline-offset: 4px;
-    }
-    #report:not(.totals-visible) .figure .total { text-decoration: none }
-    .figure:hover b { text-decoration: underline solid currentColor 1px }
-    .summary .metric > span::after {
-        content: "";
-        display: inline-block;
-        width: 6px;
-        height: 6px;
-        margin: 0 0 2px 8px;
-        border: solid currentColor;
-        border-width: 1.5px 1.5px 0 0;
-        transform: rotate(45deg);
-    }
-    .summary .metric:hover { color: var(--jade) }
+	.figure b {
+		text-decoration: underline dotted #859ba4 1px;
+		text-underline-offset: 4px;
+	}
+	#report:not(.totals-visible) .figure .total {
+		text-decoration: none;
+	}
+	.figure:hover b {
+		text-decoration: underline solid currentColor 1px;
+	}
+	.summary .metric > span::after {
+		content: "";
+		display: inline-block;
+		width: 6px;
+		height: 6px;
+		margin: 0 0 2px 8px;
+		border: solid currentColor;
+		border-width: 1.5px 1.5px 0 0;
+		transform: rotate(45deg);
+	}
+	.summary .metric:hover {
+		color: var(--jade);
+	}
 }
 .figure,
 .sort,
@@ -97,7 +110,9 @@
 	gap: 20px;
 }
 @media screen and (min-width: 1051px) {
-	.overview { grid-template-columns: minmax(0, 1.6fr) minmax(392px, 1fr) }
+	.overview {
+		grid-template-columns: minmax(0, 1.6fr) minmax(392px, 1fr);
+	}
 }
 .plots .panel {
 	padding: 20px;
@@ -191,7 +206,8 @@ td .figure {
 #toggle-filters {
 	display: none;
 }
-.results, .pager {
+.results,
+.pager {
 	display: flex;
 	align-items: center;
 	flex-wrap: wrap;
@@ -224,7 +240,8 @@ td .figure {
 	font-size: 16px;
 	color: var(--jade);
 }
-#txn-table tbody tr:hover, #txn-table tbody tr:focus-within {
+#txn-table tbody tr:hover,
+#txn-table tbody tr:focus-within {
 	background: var(--wash);
 }
 #txn-table th[aria-sort]:not([aria-sort="none"]) button {
@@ -370,16 +387,40 @@ dialog input[type="text"],
 	}
 }
 @media screen and (max-width: 380px) {
-    .summary { grid-template-columns: minmax(0, 1fr) }
-    .summary .metric { display: flex; align-items: center; margin-bottom: 4px }
-    .summary .metric b { margin-top: 0 }
-    .summary .figure:not(.metric) { display: flex }
+	.summary {
+		grid-template-columns: minmax(0, 1fr);
+	}
+	.summary .metric {
+		display: flex;
+		align-items: center;
+		margin-bottom: 4px;
+	}
+	.summary .metric b {
+		margin-top: 0;
+	}
+	.summary .figure:not(.metric) {
+		display: flex;
+	}
+}
+.print-advice {
+	color: var(--muted);
+	font-size: 13px;
+}
+.print-label {
+	display: none;
+}
+@page {
+	size: A4;
+	margin: 11mm 11mm 15mm;
+	@bottom-center {
+		content: "KaasLens   /   " counter(page) " of " counter(pages);
+		color: #526575;
+		font:
+			9pt "Segoe UI",
+			sans-serif;
+	}
 }
 @media print {
-	@page {
-		size: A4;
-		margin: 11mm;
-	}
 	body {
 		background: white;
 		print-color-adjust: exact;
@@ -389,6 +430,27 @@ dialog input[type="text"],
 		padding: 0;
 		width: 100%;
 	}
+	.print-label {
+		display: block;
+		color: var(--jade);
+		font-weight: 600;
+		border-bottom: 1pt solid var(--line);
+		padding-bottom: 4pt;
+	}
+	.dashboard-heading h1 {
+		font-size: 18pt;
+		margin: 5pt 0 0;
+	}
+	.context,
+	.scroll {
+		margin-top: 5pt;
+	}
+	.panel h2 {
+		font-size: 13pt;
+		margin: 0 0 5pt;
+	}
+	.print-advice,
+	.hoverlayer,
 	#report:not(.totals-visible) #transactions,
 	.mast,
 	.tools,
@@ -407,21 +469,109 @@ dialog input[type="text"],
 		display: block;
 	}
 	.panel {
-		padding: 10px;
+		padding: 4pt 0;
 		border: none;
-		margin-top: 10px;
+		margin-top: 6pt;
 	}
 	.plots .panel,
 	.summary,
 	tr {
 		break-inside: avoid;
 	}
-	h2 {
+	h2,
+	#transactions > .line,
+	thead,
+	.print-label {
 		break-after: avoid;
+	}
+	.plots .panel {
+		display: block;
+	}
+	.distribution {
+		grid-template-columns: 36% minmax(0, 1fr);
+	}
+	.slice-key button {
+		font-size: 9pt;
+		padding: 3pt 0;
+	}
+	.plotly-graph-div {
+		min-height: 0 !important;
+		height: auto !important;
+	}
+	.plotly-graph-div .svg-container {
+		width: 100% !important;
+		height: auto !important;
+		aspect-ratio: var(--chart-ratio);
+		max-height: 155mm;
+	}
+	.svg-container .main-svg {
+		width: 100%;
+		height: 100%;
+	}
+	.scroll thead {
+		display: table-header-group;
+	}
+	.scroll th,
+	.scroll td {
+		vertical-align: top;
+		overflow-wrap: anywhere;
+	}
+	.scroll td .figure {
+		white-space: normal;
+		max-width: 100%;
+		font-size: inherit;
+	}
+	#txn-table {
+		table-layout: fixed;
+		line-height: 1.35;
+	}
+	#txn-table th:nth-child(1) {
+		width: 13%;
+	}
+	#txn-table th:nth-child(2) {
+		width: 27%;
+	}
+	#txn-table th:nth-child(3) {
+		width: 14%;
+	}
+	#txn-table th:nth-child(4) {
+		width: 10%;
+	}
+	#txn-table th:nth-child(5) {
+		width: 11%;
+	}
+	#txn-table th:nth-child(7) {
+		width: 15%;
+		text-align: right;
+	}
+	#txn-table td:last-child {
+		font-variant-numeric: tabular-nums;
+		text-align: right;
+	}
+	#txn-table .sort {
+		display: none;
+	}
+	#txn-table [data-heading]::before {
+		content: attr(data-heading);
+	}
+	#txn-table .edit {
+		font: inherit;
+		max-width: 100%;
+		overflow-wrap: anywhere;
+	}
+	#txn-table .oversized {
+		break-inside: auto;
+	}
+	.print-failed main {
+		display: none;
+	}
+	.print-failed::before {
+		content: "Charts unavailable. Cancel printing and retry with Download PDF.";
 	}
 	.print-chart {
 		display: block;
 		width: 100%;
+		height: auto;
 		max-height: 155mm;
 		object-fit: contain;
 	}

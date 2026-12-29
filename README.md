@@ -27,6 +27,14 @@ For development, see [Run with automatic reload](#run-with-automatic-reload).
 
 The transaction table shows 50 rows per page. Search, filters and sorting apply across all pages. On small screens, open **Filters** for date, category, direction and treatment. Editing requires the running application. Accounts and categorization rules can be managed from the navigation bar.
 
+### Import a digital PDF
+
+Use the original bank download. Try selecting a transaction in the PDF viewer first. Printing a statement to another PDF can turn its text into outlines. If even one page needs OCR, KaasLens rejects that file. Replace it with a selectable-text PDF, CSV or workbook.
+
+In Preview, enter the password only beside the locked file. An incorrect password can be retried without reselecting other statements. After unlocking, check the posting dates, debit and credit columns, running balances and page locations. Correct or explicitly skip uncertain entries before confirming. A resumed unlocked preview does not need the password again.
+
+Native checks cover a ruled Axis layout and a seven-column SBI layout with a final summary. SBI exports with outlined headings require matching borders and printed debit and credit counts and totals. Layouts can vary by channel. See [bank coverage](roadmap.md#phase-9-digital-pdf-coverage) for the synthetic examples and limits.
+
 ### Resume an import
 
 During preview, open **Accounts**, **Settings** or **Reports** in the same tab. Select **Import** to return to the same position and expanded sections. Newly registered accounts are available when you return. Refreshing the page also restores the review.
@@ -48,6 +56,8 @@ Both modes clear the preview after confirmation, 15 minutes of inactivity or an 
 
 ### Share or export a report
 
+Choose **Download PDF** or use the browser print command, then select **Save as PDF** on A4. Check the visibility label and page count in print preview. Turn off browser headers and footers to avoid adding a local path or report URL. If chart preparation fails, retry **Download PDF**. Reload the report if the problem persists.
+
 - With amounts hidden, choose **Download PDF · Masked** to share charts and category shares without monetary amounts or the transaction table. KaasLens masks common currency formats in merchant descriptions and notes. Check the preview for names, account labels and any sensitive free text, including amounts without currency markers, before sharing.
 - Select **Show amounts** and then **Download PDF · Full** to include all transactions, even when a filter is active. Printing from the browser follows the same setting.
 - CSV includes the matching transaction rows. Offline HTML includes every transaction, and anyone with the file can reveal amounts. Download a fresh copy to get the latest print behavior.
@@ -56,7 +66,7 @@ Both modes clear the preview after confirmation, 15 minutes of inactivity or an 
 
 - Imports recognize common date, description, debit, credit, signed amount, direction and balance headers. Ambiguous columns and unresolved rows require review. Running balances are reconciled before date filtering. Originals are not modified.
 - Uploads are limited to 10 files, 10 MiB per file and 50 MiB per request. PDF imports require selectable text in a recognizable table; scanned PDFs need another export format. Locked PDFs can be unlocked in the preview.
-- Excel supports up to 50 sheets, 100,000 rows per sheet and 128 columns. Encrypted workbooks and formulas without cached values may need a fresh export. Text PDFs support up to 200 pages. Each preview also has a combined limit of 100,000 source rows and 500,000 cells, so split very large imports into smaller batches.
+- Excel supports up to 50 sheets, 100,000 rows per sheet and 128 columns. Encrypted workbooks and formulas without cached values may need a fresh export. Text PDFs support up to 200 pages, 500,000 characters, 50,000 physical lines and 128 columns. The local worker stops after 25 seconds. Each preview also has a combined limit of 100,000 source rows and 500,000 cells, so split very large imports into smaller batches.
 - Duplicate removal requires reliable cross-source evidence; uncertain overlaps require a decision. Support varies by bank and export layout; see the [verification records](roadmap.md#bank-coverage).
 - Axis and SBI layouts have been checked against local native exports. Synthetic examples also cover HDFC, ICICI, Kotak, IDFC FIRST, Canara and PNB workbook layouts. Exact native formats vary by bank and download channel.
 - Cash flow follows transaction signs and includes transfers. Financial summaries exclude confirmed internal transfers. Net expenses equal gross purchases less refunds in the refund receipt period; savings equal income less net expenses. Amounts are rounded to paise, and dates default to day-first when ambiguous. Check source balances and warnings before relying on totals.
