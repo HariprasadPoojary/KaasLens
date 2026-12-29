@@ -121,7 +121,16 @@ uv run mypy
 uv lock --check --offline
 ```
 
-After each code change, run `uv run ruff format` with the paths of the Python files you edited before running tests. Pre-commit also formats staged Python files before linting and type checking. If Ruff rewrites a file, review and re-stage the changes, then retry the commit.
+After each code change, format new and edited files before running tests. Substitute your changed paths in these examples.
+
+```powershell
+uv run ruff format app/const.py
+uv run --locked pre-commit run prettier --files app/templates/index.html app/templates/css/base.css app/templates/js/preview.js
+```
+
+Pre-commit downloads and caches Node.js and Prettier on first use. The app itself runs without Node.js. Prettier skips the Jinja template `app/templates/report.html`. Its separate CSS and JavaScript files are still formatted. HTML formatting leaves embedded scripts and styles alone to preserve template placeholders.
+
+Both formatters also run on staged files before linting and type checking. If either rewrites a file, review and re-stage the changes, then retry the commit.
 
 The [browser regression suite](tests/browser/test_workflows.py) uses a temporary local server, isolated folders and synthetic statements. Run it separately with the optional Playwright dependency.
 

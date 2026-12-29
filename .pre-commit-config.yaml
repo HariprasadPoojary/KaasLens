@@ -12,6 +12,14 @@ repos:
         entry: uv run --locked ruff format
         language: system
         types_or: [python, pyi]
+      - id: prettier
+        name: Prettier
+        language: node
+        language_version: '22.22.0'
+        additional_dependencies: [prettier@3.6.2]
+        entry: prettier --write
+        files: '\.(html|css|js)$'
+        exclude: '^app/templates/report\.html$'
       - id: ruff
         name: Ruff
         entry: uv run --locked ruff check
