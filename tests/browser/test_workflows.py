@@ -62,7 +62,9 @@ def server(tmp_path: Path, monkeypatch: pytest.MonkeyPatch) -> Iterator[str]:
 
 
 @pytest.fixture
-def page(browser: Browser, server: str) -> Iterator[Page]:
+def page(
+    browser: Browser, server: str, request: pytest.FixtureRequest
+) -> Iterator[Page]:
     with browser.new_context(base_url=server) as context:
         page = context.new_page()
         errors: list[str] = []
@@ -72,10 +74,14 @@ def page(browser: Browser, server: str) -> Iterator[Page]:
             if msg.type != "error":
                 return
             # Chromium also logs HTTP errors for the deliberately failed preview requests.
-            if "/preview/" in msg.location["url"] and msg.text.startswith(
+            if "/preview" in msg.location["url"] and msg.text.startswith(
                 "Failed to load resource"
             ):
                 if "503" in msg.text or "410" in msg.text:
+                    return
+                if request.node.name.startswith(
+                    ("test_pdf_review_and_reopen", "test_outlined_heading")
+                ) and ("400" in msg.text or "422" in msg.text):
                     return
             errors.append(msg.text)
 
@@ -278,3 +284,305 @@ def test_category_and_treatment_changes(page: Page) -> None:
     expect(credit).to_be_hidden()
     page.locator("#save").click()
     expect(page.locator("#txn-table tbody")).to_contain_text("Refund")
+
+
+@pytest.mark.parametrize("mode", ["standard", "private"])
+def test_pdf_review_and_reopen(page: Page, mode: str, tmp_path: Path) -> None:
+    from test_pdf_importer import statement_pdf
+
+    page.locator(f'input[value="{mode}"]').check()
+    locked = statement_pdf("fixture-key", invalid=True)
+    page.locator("#file-input").set_input_files(
+        {"name": "bank.pdf", "mimeType": "application/pdf", "buffer": locked}
+    )
+    page.locator("#dropzone").evaluate("""zone => {
+        const dataTransfer = new DataTransfer();
+        for (const name of ["broken.pdf","remove.pdf"])
+            dataTransfer.items.add(new File(["broken"],name,{type:"application/pdf"}));
+        zone.dispatchEvent(new DragEvent("drop",{dataTransfer}));
+    }""")
+    page.locator("#analyze-btn").click()
+    password = page.locator('input[type="password"]')
+    expect(password).to_have_count(1)
+    password.fill("wrong")
+    page.get_by_text("Unlock PDF", exact=True).click()
+    expect(page.get_by_text("Incorrect PDF password", exact=False)).to_be_visible()
+    expect(page.locator("#confirm-btn")).to_be_disabled()
+    password.fill("fixture-key")
+    page.get_by_text("Unlock PDF", exact=True).click()
+    expect(password).to_have_count(0)
+    page.locator(".remove-file").last.click()
+    expect(page.locator(".remove-file")).to_have_count(2)
+    row = page.locator('[data-draft^="row:"]').first
+    expect(row).to_contain_text("PDF page 2, line 4")
+    row.get_by_text("Skip row").click()
+    row.get_by_text("Restore original").click()
+    row.locator('input[type="date"]').fill("2024-01-06")
+    row.get_by_text("Save correction").click()
+    expect(row).to_contain_text("Corrected")
+    picker = page.locator('#preview-panel input[type="file"]')
+    picker.set_input_files(
+        {"name": "bad.pdf", "mimeType": "application/pdf", "buffer": b"bad"}
+    )
+    with page.expect_response(lambda res: "/files/" in res.url and res.status == 422):
+        page.get_by_text("Replace file").click()
+    expect(row).to_contain_text("Corrected")
+    picker.set_input_files(
+        {
+            "name": "copy.csv",
+            "mimeType": "text/csv",
+            "buffer": b"Date,Description,Debit,Credit\n05/01/2024,UPI Coffee Shop,25.15,\n",
+        }
+    )
+    page.get_by_text("Replace file").click()
+    page.locator('[data-draft^="overlap:"] input').last.check()
+    page.get_by_text("Save overlap decision").click()
+    expect(page.locator("#confirm-btn")).to_be_enabled()
+    page.reload()
+    expect(page.locator("#confirm-btn")).to_be_enabled()
+    expect(password).to_have_count(0)
+    storage = page.evaluate("JSON.stringify([localStorage,sessionStorage])")
+    assert all(
+        token not in storage
+        for token in ("fixture-key", "%PDF-", "JVBER", "UPI Coffee")
+    )
+    dates = page.locator('[data-section="dates"]')
+    if not dates.evaluate("el => el.open"):
+        dates.locator("summary").click()
+    dates.locator("input").first.fill("2024-01-05")
+    dates.get_by_text("Apply date filter").click()
+    expect(page.locator(".preview-table tbody tr")).to_have_count(2)
+    page.locator("#confirm-btn").click()
+    page.locator("#toggle-totals").click()
+    expect(page.locator("#txn-table tbody tr")).to_have_count(2)
+    page.locator("#daily").scroll_into_view_if_needed()
+    page.wait_for_function("document.querySelector('#daily').data?.length")
+    assert sum(
+        page.evaluate("document.querySelector('#daily').data[0].y")
+    ) == pytest.approx(125.25)
+    page.locator("#daily").evaluate(
+        "el => el.emit('plotly_click',{points:[{pointNumber:0,data:el.data[0]}]})"
+    )
+    expect(page.locator("#txn-table tbody tr")).to_have_count(1)
+    page.locator("#txn-table tbody button").first.click()
+    page.locator("#correction select").first.select_option("Dining")
+    page.locator("#correction button[type=submit]").click()
+    expect(page.locator("#txn-table tbody")).to_contain_text("Dining")
+    expect(page.locator('[data-kind="expenses"] .total').first).to_contain_text(
+        "125.25"
+    )
+    if mode == "private":
+        page.locator("#end-private").click()
+        expect(page.locator("#selection-panel")).to_be_visible()
+    page.get_by_role("link", name="Reports", exact=True).click()
+    expect(page.locator(".session-entry")).to_have_count(int(mode == "standard"))
+    if mode == "standard":
+        page.locator(".session-item").click()
+        expect(page.locator("#txn-table tbody")).to_contain_text("Dining")
+    for path in tmp_path.rglob("*"):
+        if path.is_file():
+            content = path.read_bytes()
+            assert (
+                b"fixture-key" not in content
+                and locked not in content
+                and b"%PDF-" not in content
+            )
+
+
+def printed_report(page: Page, button: bool, target: Path) -> str:
+    if button:
+        # Let Chromium print while the real button's decoded images are mounted.
+        page.evaluate("""() => {
+            window.print = () => new Promise(resolve => window.finishPrint = resolve);
+        }""")
+        page.locator("#pdf").click()
+        page.wait_for_function("!!window.finishPrint")
+        expect(page.locator("#toggle-totals")).to_be_disabled()
+        expect(page.locator(".print-chart")).to_have_count(4)
+    try:
+        page.pdf(path=target, format="A4", print_background=True)
+    finally:
+        if button:
+            page.evaluate("() => { window.finishPrint(); delete window.finishPrint; }")
+    expect(page.locator(".print-chart")).to_have_count(0)
+    expect(page.locator("#toggle-totals")).to_be_enabled()
+    with pdfplumber.open(target) as pdf:
+        texts = []
+        for sheet in pdf.pages:
+            text = sheet.extract_text()
+            assert "Charts unavailable" not in text
+            assert len(text.strip()) > 22
+            for word in sheet.extract_words():
+                assert 27 < word["x0"] < word["x1"] < sheet.width - 27, word
+                assert 26 < word["top"] < word["bottom"] < sheet.height - 5, word
+            if "MARK" in text or "RRRRR" in text:
+                assert "Description" in text and "Amount" in text
+            texts.append(text)
+        if button:
+            assert sum(len(sheet.images) for sheet in pdf.pages) >= 4
+        return "\n".join(texts)
+
+
+@pytest.mark.parametrize("mode", ["standard", "private"])
+@pytest.mark.parametrize("ext", ["pdf", "xlsx", "csv"])
+def test_print_matrix(page: Page, tmp_path: Path, mode: str, ext: str) -> None:
+    from test_excel_importer import write_workbook
+    from test_pdf_importer import statement_pdf
+
+    content = STATEMENT
+    amount = "321.09"
+    if ext == "pdf":
+        content = statement_pdf()
+        amount = "100.10"
+    if ext == "xlsx":
+        rows = [line.split(",") for line in STATEMENT.decode().splitlines()]
+        content = write_workbook(
+            tmp_path / "sample.xlsx", {"Ledger": rows}
+        ).read_bytes()
+    page.locator(f'input[value="{mode}"]').check()
+    page.locator("#file-input").set_input_files(
+        {
+            "name": f"sample.{ext}",
+            "mimeType": "application/octet-stream",
+            "buffer": content,
+        }
+    )
+    page.locator("#analyze-btn").click()
+    page.locator("#confirm-btn").click()
+    expect(page.locator("#report")).to_be_visible()
+    for full in (False, True):
+        if full:
+            page.locator("#toggle-totals").click()
+            page.locator("#txn-search").fill("Salary")
+        for button in (False, True):
+            text = printed_report(page, button, tmp_path / f"{full}-{button}.pdf")
+            assert ("Full report" if full else "Masked report") in text
+            assert ("Treatment" in text) == full
+            assert (amount in text) == full
+            assert ("₹" in text) == full
+    expect(page.locator("#txn-table tbody tr")).to_have_count(1)
+    if mode == "standard":
+        (saved,) = api.REPORT_DIR.glob("*.html")
+        saved.write_text("old copy", encoding="utf8")
+        page.reload()
+        expect(page.locator(".print-label")).to_have_count(1)
+
+
+def test_long_offline_print_and_retry(page: Page, tmp_path: Path) -> None:
+    import csv
+
+    rules.save_rules(
+        [
+            {
+                "category": "Meals and refreshments during long international journeys",
+                "patterns": ["Repeat Cafe"],
+                "txn_type": "debit",
+            }
+        ]
+    )
+    lines = ["Date,Description,Amount"]
+    for i in range(112):
+        label = "subset" if i < 55 else "other"
+        detail = "R" * 3200 + " ENDREF" if i == 72 else "Example"
+        lines.append(f"2024-{1 + i % 12:02}-01,MARK{i:03} {label} {detail},10.25")
+    lines += ["2024-01-01,Repeat Cafe,-25.15"] * 2
+    page.locator("#file-input").set_input_files(
+        {
+            "name": "many.csv",
+            "mimeType": "text/csv",
+            "buffer": "\n".join(lines).encode(),
+        }
+    )
+    page.locator("#analyze-btn").click()
+    page.locator("#confirm-btn").click()
+    with page.expect_download() as download:
+        page.get_by_text("Download HTML").click()
+    offline = tmp_path / "offline.html"
+    download.value.save_as(offline)
+    page.context.set_offline(True)
+    page.goto(offline.resolve().as_uri())
+    expect(page.locator("#report")).to_be_visible()
+    hidden = printed_report(page, False, tmp_path / "masked.pdf")
+    assert "MARK" not in hidden and "₹" not in hidden
+    page.locator("#toggle-totals").click()
+    page.locator("#txn-search").fill("subset")
+    page.locator(".pager .next").first.click()
+    expect(page.locator("#txn-table tbody tr")).to_have_count(5)
+    with page.expect_download() as filtered:
+        page.locator("#csv").click()
+    with filtered.value.path().open(encoding="utf-8-sig") as stream:
+        entries = list(csv.DictReader(stream))
+    assert len(entries) == 55 and all(row["amount"] == "10.25" for row in entries)
+    page.evaluate("""() => {
+        const original = HTMLImageElement.prototype.decode;
+        HTMLImageElement.prototype.decode = function() {
+            HTMLImageElement.prototype.decode = original;
+            return Promise.reject(new Error("test"));
+        };
+    }""")
+    errors = []
+
+    def dismiss_failure(dialog):
+        errors.append(dialog.message)
+        dialog.dismiss()
+
+    page.once("dialog", dismiss_failure)
+    page.locator("#pdf").click()
+    expect(page.locator("#pdf")).to_be_enabled()
+    assert errors and "retry" in errors[0]
+    expect(page.locator(".print-chart")).to_have_count(0)
+    for button in (True, False):
+        text = printed_report(page, button, tmp_path / f"long-{button}.pdf")
+        for i in range(112):
+            assert text.count(f"MARK{i:03}") == 1
+        assert "ENDREF" in text
+        assert text.count("+₹10.25") == 112 and text.count("−₹25.15") == 2
+        assert "1,097.70" in text
+        expect(page.locator("#txn-table tbody tr")).to_have_count(5)
+        expect(page.locator("#txn-search")).to_have_value("subset")
+    page.locator("#toggle-totals").click()
+    masked = printed_report(page, True, tmp_path / "remasked.pdf")
+    assert "MARK" not in masked and "25.15" not in masked and "₹" not in masked
+
+
+def test_outlined_heading_replacement(page: Page) -> None:
+    from test_pdf_importer import outlined_ledger
+
+    page.locator("#file-input").set_input_files(
+        {
+            "name": "incomplete.pdf",
+            "mimeType": "application/pdf",
+            "buffer": outlined_ledger(debit="15.25"),
+        }
+    )
+    page.locator("#analyze-btn").click()
+    expect(page.locator("#preview-panel")).to_contain_text("Cannot verify PDF")
+    expect(page.locator("#confirm-btn")).to_be_disabled()
+    page.locator('#preview-panel input[type="file"]').set_input_files(
+        {
+            "name": "complete.pdf",
+            "mimeType": "application/pdf",
+            "buffer": outlined_ledger(),
+        }
+    )
+    page.get_by_text("Replace file").click()
+    expect(page.locator("#preview-panel")).to_contain_text("PDF page 3, line 2")
+    page.locator("#confirm-btn").click()
+    page.locator("#toggle-totals").click()
+    expect(page.locator("#financial-summary")).to_contain_text("975.10")
+    expect(page.locator("#txn-table tbody tr")).to_have_count(2)
+
+
+def test_empty_expense_print(page: Page, tmp_path: Path) -> None:
+    page.locator("#file-input").set_input_files(
+        {
+            "name": "income.csv",
+            "mimeType": "text/csv",
+            "buffer": b"Date,Description,Amount\n2024-01-02,Salary,2020.10\n",
+        }
+    )
+    page.locator("#analyze-btn").click()
+    page.locator("#confirm-btn").click()
+    expect(page.locator("#report")).to_be_visible()
+    text = printed_report(page, False, tmp_path / "income.pdf")
+    assert "No purchases or refunds to summarize" in text and "2020.10" not in text

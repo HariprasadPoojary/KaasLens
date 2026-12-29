@@ -11,16 +11,32 @@ let sortKey = "date",
 	ascending = false,
 	scope = {};
 const pageSize = 50;
-let rows = [], matches = [], page = 0;
+let rows = [],
+	matches = [],
+	page = 0;
 // Only visible transactions need table cells and editing controls.
 function transaction(record) {
 	const d = record.dataset;
-	const capitalize = value => value.charAt(0).toUpperCase() + value.slice(1);
+	const capitalize = (value) =>
+		value.charAt(0).toUpperCase() + value.slice(1);
 	const description = record.textContent;
-	const values = [d.label, description, d.cat, capitalize(d.type),
-		d.treatment === "transfer" ? "Internal transfer" : capitalize(d.treatment),
-		d.account, d.money];
-	return {dataset: {...d}, description, values, search: values.join(" ").toLowerCase()};
+	const values = [
+		d.label,
+		description,
+		d.cat,
+		capitalize(d.type),
+		d.treatment === "transfer"
+			? "Internal transfer"
+			: capitalize(d.treatment),
+		d.account,
+		d.money,
+	];
+	return {
+		dataset: { ...d },
+		description,
+		values,
+		search: values.join(" ").toLowerCase(),
+	};
 }
 
 function rowElement(record) {
@@ -32,7 +48,10 @@ function rowElement(record) {
 		const edit = document.createElement("button");
 		edit.className = "edit";
 		edit.textContent = record.dataset.cat;
-		edit.setAttribute("aria-label", "Edit category for " + record.description);
+		edit.setAttribute(
+			"aria-label",
+			"Edit category for " + record.description,
+		);
 		row.cells[2].replaceChildren(edit);
 	}
 	return row;
@@ -48,7 +67,9 @@ function showPage(index) {
 	const pages = Math.ceil(matches.length / pageSize);
 	page = Math.max(0, Math.min(index, pages - 1));
 	const start = page * pageSize;
-	$("#txn-table tbody").replaceChildren(...matches.slice(start, start + pageSize).map(rowElement));
+	$("#txn-table tbody").replaceChildren(
+		...matches.slice(start, start + pageSize).map(rowElement),
+	);
 	for (const pager of all(".pager")) {
 		pager.hidden = pages <= 1;
 		const picker = pager.querySelector("select");
@@ -66,13 +87,39 @@ function showPage(index) {
 // Only full reports print transaction rows, independent of filters or pagination.
 const amountsVisible = () => $("#report").classList.contains("totals-visible");
 window.addEventListener("beforeprint", () => {
-	renderAllCharts();
+	// Native print events cannot wait for PNG conversion. Plotly draws these
+	// SVG traces synchronously. Scale the existing viewports only in print.
+	if (!document.body.classList.contains("print-ready")) {
+		renderAllCharts().catch(() => {});
+		for (const chart of all(".plotly-graph-div")) {
+			const layers = [...chart.querySelectorAll(".main-svg")];
+			if (!layers.length) document.body.classList.add("print-failed");
+			for (const svg of layers) {
+				const width = svg.getAttribute("width"),
+					height = svg.getAttribute("height");
+				svg.setAttribute("viewBox", `0 0 ${width} ${height}`);
+				chart.style.setProperty(
+					"--chart-ratio",
+					`${width} / ${height}`,
+				);
+			}
+		}
+	}
 	if (!amountsVisible()) return;
 	const fragment = document.createDocumentFragment();
-	for (const row of rows) fragment.append(rowElement(row));
+	for (const row of rows) {
+		const element = rowElement(row);
+		if (row.description.length > 1200) element.classList.add("oversized");
+		fragment.append(element);
+	}
 	$("#txn-table tbody").replaceChildren(fragment);
 });
 window.addEventListener("afterprint", () => {
+	document.body.classList.remove("print-failed");
+	for (const svg of all(".plotly-graph-div .main-svg"))
+		svg.removeAttribute("viewBox");
+	for (const chart of all(".plotly-graph-div"))
+		chart.style.removeProperty("--chart-ratio");
 	if (amountsVisible()) showPage(page);
 });
 const fields = () => all("#filters input, #filters select");
@@ -112,8 +159,7 @@ function filterTable(editedId) {
 			(scope.account === undefined ||
 				String(scope.account) === d.group) &&
 			(!scope.categories || scope.categories.includes(d.cat)) &&
-			(!scope.description ||
-				scope.description === row.description);
+			(!scope.description || scope.description === row.description);
 		if (match) {
 			matches.push(row);
 			if (d.treatment in totals)
@@ -121,9 +167,16 @@ function filterTable(editedId) {
 		}
 	}
 	const count = matches.length;
-	const active = fields().filter((field) => field.id !== "txn-search" && field.value).length;
-	$("#toggle-filters").textContent = active ? `Filters (${active})` : "Filters";
-	const position = editedId == null ? 0 : matches.findIndex(row => row.dataset.idx === editedId);
+	const active = fields().filter(
+		(field) => field.id !== "txn-search" && field.value,
+	).length;
+	$("#toggle-filters").textContent = active
+		? `Filters (${active})`
+		: "Filters";
+	const position =
+		editedId == null
+			? 0
+			: matches.findIndex((row) => row.dataset.idx === editedId);
 	showPage(position < 0 ? page : Math.floor(position / pageSize));
 	$("#scope").textContent =
 		scope.description ||
@@ -137,8 +190,15 @@ function filterTable(editedId) {
 	const counter = $("#txn-count");
 	counter.textContent = `${count} of ${rows.length} transactions`;
 	if (purchase || refund) {
-		counter.append("\nPurchases ", maskedAmount(purchase), " − refunds ", maskedAmount(refund),
-			" = ", maskedAmount(purchase - refund), " net expenses");
+		counter.append(
+			"\nPurchases ",
+			maskedAmount(purchase),
+			" − refunds ",
+			maskedAmount(refund),
+			" = ",
+			maskedAmount(purchase - refund),
+			" net expenses",
+		);
 	}
 	$("#txn-empty").hidden = count !== 0;
 	$("#csv").disabled = count === 0;
@@ -173,15 +233,22 @@ function sortTable(key, asc) {
 	sortKey = key;
 	ascending = asc;
 	// Read the sort key once per row instead of on every comparison.
-	const keyed = rows.map(row => ({
+	const keyed = rows.map((row) => ({
 		row,
-		value: key === "amount" ? Number(row.dataset.amount)
-			: key === "description" ? row.description.toLowerCase()
-			: row.dataset[key === "category" ? "cat" : key].toLowerCase(),
+		value:
+			key === "amount"
+				? Number(row.dataset.amount)
+				: key === "description"
+					? row.description.toLowerCase()
+					: row.dataset[
+							key === "category" ? "cat" : key
+						].toLowerCase(),
 	}));
-	keyed.sort(({ value: x }, { value: y }) =>
-		(x < y ? -1 : x > y ? 1 : 0) * (asc ? 1 : -1));
-	rows = keyed.map(item => item.row);
+	keyed.sort(
+		({ value: x }, { value: y }) =>
+			(x < y ? -1 : x > y ? 1 : 0) * (asc ? 1 : -1),
+	);
+	rows = keyed.map((item) => item.row);
 	for (const button of all(".sort")) {
 		const active = key === button.dataset.sort;
 		button.parentNode.setAttribute(
@@ -238,35 +305,49 @@ function downloadTransactionsCsv() {
 
 async function downloadPdf() {
 	// Keep the chart images and printed sections in the same privacy state.
+	if ($("#pdf").disabled) return;
+	const full = amountsVisible();
 	$("#pdf").disabled = true;
 	$("#toggle-totals").disabled = true;
 	try {
+		await document.fonts.ready;
 		await renderAllCharts();
+		const images = [];
 		for (const chart of all(".plotly-graph-div")) {
 			const img = new Image();
 			img.className = "print-chart";
 			img.alt = chart.getAttribute("aria-label");
 			// Plotly exports a separate SVG outside the report, beyond the reach of its CSS.
-			const layout = {...chart.layout};
-			if (!amountsVisible()) {
+			const layout = { ...chart.layout };
+			if (!full) {
 				for (const axis of ["xaxis", "yaxis"]) {
 					if (layout[axis]?.tickprefix === "₹")
-						layout[axis] = {...layout[axis], showticklabels: false};
+						layout[axis] = {
+							...layout[axis],
+							showticklabels: false,
+						};
 				}
 			}
-			img.src = await Plotly.toImage({data: chart.data, layout}, {
-				format: "png",
-				width: chart.id === "share" ? 260 : 690,
-				height: chart.layout.height,
-				scale: 2,
-			});
+			img.src = await Plotly.toImage(
+				{ data: chart.data, layout },
+				{
+					format: "png",
+					width: chart.id === "share" ? 260 : 690,
+					height: chart.layout.height,
+					scale: 2,
+				},
+			);
 			await img.decode();
-			chart.after(img);
+			images.push([chart, img]);
 		}
+		if (full !== amountsVisible()) throw new Error("Visibility changed");
+		for (const [chart, img] of images) chart.after(img);
 		document.body.classList.add("print-ready");
-		window.print();
+		await window.print();
 	} catch {
-		alert("Could not prepare the charts. Reload the report and try again.");
+		alert(
+			"Could not prepare all charts. Select Download PDF to retry. If this continues, reload the report.",
+		);
 	} finally {
 		document.body.classList.remove("print-ready");
 		all(".print-chart").forEach((i) => i.remove());
@@ -281,7 +362,14 @@ let figures;
 const pendingCharts = new WeakMap();
 
 function renderChart(el) {
-	if (!pendingCharts.has(el)) pendingCharts.set(el, drawChart(el));
+	if (!pendingCharts.has(el))
+		pendingCharts.set(
+			el,
+			drawChart(el).catch((error) => {
+				pendingCharts.delete(el);
+				throw error;
+			}),
+		);
 	return pendingCharts.get(el);
 }
 
@@ -292,7 +380,8 @@ async function drawChart(el) {
 		script.textContent = source.textContent;
 		source.replaceWith(script);
 	}
-	const id = el.id, fig = figures[id];
+	const id = el.id,
+		fig = figures[id];
 	if (el.clientWidth < 430) fig.layout.xaxis.nticks = 3;
 	if (id === "daily" && el.clientWidth < 430) fig.layout.height = 268;
 	el.style.minHeight = fig.layout.height + "px";
@@ -327,15 +416,19 @@ function renderAllCharts() {
 function observeCharts() {
 	figures = JSON.parse($("#figures").textContent);
 	if (!window.IntersectionObserver) return renderAllCharts();
-	chartObserver = new IntersectionObserver(entries => {
-		for (const {target, isIntersecting} of entries) {
-			if (!isIntersecting || !target.isConnected) continue;
-			chartObserver.unobserve(target);
-			renderChart(target).catch(() => {
-				target.textContent = "Chart unavailable. See the report tables for exact values.";
-			});
-		}
-	}, {rootMargin: "100px"});
+	chartObserver = new IntersectionObserver(
+		(entries) => {
+			for (const { target, isIntersecting } of entries) {
+				if (!isIntersecting || !target.isConnected) continue;
+				chartObserver.unobserve(target);
+				renderChart(target).catch(() => {
+					target.textContent =
+						"Chart unavailable. See the report tables for exact values.";
+				});
+			}
+		},
+		{ rootMargin: "100px" },
+	);
 	for (const chart of all(".plotly-graph-div")) chartObserver.observe(chart);
 }
 
@@ -354,13 +447,17 @@ function bindDashboard(state = {}, editedId) {
 		f.value = value;
 	}
 	const toggle = $("#toggle-filters");
-	toggle.onclick = () => toggle.setAttribute("aria-expanded",
-		toggle.getAttribute("aria-expanded") !== "true");
+	toggle.onclick = () =>
+		toggle.setAttribute(
+			"aria-expanded",
+			toggle.getAttribute("aria-expanded") !== "true",
+		);
 	for (const picker of all(".pager select")) {
 		picker.onchange = () => goToPage(picker.selectedIndex);
 	}
 	for (const button of all(".pager button")) {
-		button.onclick = () => goToPage(page + (button.matches(".next") ? 1 : -1));
+		button.onclick = () =>
+			goToPage(page + (button.matches(".next") ? 1 : -1));
 	}
 	$("#filters").oninput = () => filterTable();
 	$("#filters").onsubmit = (event) => event.preventDefault();
@@ -388,7 +485,7 @@ function bindDashboard(state = {}, editedId) {
 			link.rel = "noopener";
 		}
 	}
-	$("#txn-table").onclick = event => {
+	$("#txn-table").onclick = (event) => {
 		const button = event.target.closest(".edit");
 		if (button) editCategory(button.closest("tr"));
 	};

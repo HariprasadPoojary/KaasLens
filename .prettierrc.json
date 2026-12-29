@@ -1,0 +1,11 @@
+{
+  "printWidth": 100,
+  "tabWidth": 2,
+  "endOfLine": "auto",
+  "overrides": [
+    {
+      "files": "app/templates/*.html",
+      "options": { "embeddedLanguageFormatting": "off" }
+    }
+  ]
+}

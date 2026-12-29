@@ -178,7 +178,7 @@ Use stable ADR identifiers. Add a record for a significant new decision or chang
 ## ADR-016 — Calendar month comparisons within one report
 
 - Status: Accepted
-- Related tasks: [Phase 9, P9.1–P9.6](../roadmap.md#phase-9-spending-comparisons) (backlog 4.1)
+- Related tasks: [Phase 10, P9.1–P9.6](../roadmap.md#phase-10-spending-comparisons) (backlog 4.1)
 
 **Context.** Users need to understand why spending changed between months. The first and last transactions describe activity, but they cannot establish statement coverage. A date filter can explicitly exclude part of a month. Reports must retain that distinction after corrections, reopening and offline download.
 
@@ -204,7 +204,7 @@ An absent category contributes zero in an available month. Where changes are all
 ## ADR-017 — Merchant grouping and saved report assignments
 
 - Status: Accepted
-- Related tasks: [Phase 10, P10.1–P10.7](../roadmap.md#phase-10-merchant-grouping) (backlog 4.5)
+- Related tasks: [Phase 11, P10.1–P10.7](../roadmap.md#phase-11-merchant-grouping) (backlog 4.5)
 
 **Context.** Different payment methods and reference numbers can split one merchant across many descriptions. A shared brand can also cover distinct services. Users need to review matches and reproduce a saved report after their preferred grouping changes.
 
@@ -220,7 +220,7 @@ Suggest new variations in the report. Let users preview and confirm suggestions 
 | Refresh one saved report | Recompute automatic matches. Restore original grouping for removed matches. Preserve manual assignments by group ID through renames. Leave rows with deleted manual targets ungrouped and flag them for review. Preserve retention age. |
 | Use Private mode | Start with saved groups. Keep edits and assignments in that report's memory only and discard them with the session under [ADR-007](#adr-007--standard-and-private-analysis-lifecycles). |
 
-**Financial semantics.** Grouping changes presentation only. Aggregate all eligible transactions across payment methods before ranking. Follow [ADR-010](#adr-010--separate-cash-flow-and-financial-treatment) for purchases and refunds. Exclude income and internal transfers. Calculate signed net spending in integer paise and show all three amounts by merchant and category. Rank by descending net spending by default. Keep ungrouped rows in totals and preserve [Phase 9 comparisons](#adr-016--calendar-month-comparisons-within-one-report).
+**Financial semantics.** Grouping changes presentation only. Aggregate all eligible transactions across payment methods before ranking. Follow [ADR-010](#adr-010--separate-cash-flow-and-financial-treatment) for purchases and refunds. Exclude income and internal transfers. Calculate signed net spending in integer paise and show all three amounts by merchant and category. Rank by descending net spending by default. Keep ungrouped rows in totals and preserve [Phase 10 comparisons](#adr-016--calendar-month-comparisons-within-one-report).
 
 **Rationale and alternatives.** Matching whole descriptions misses changing references. Automatically combining a brand's services can hide distinctions users care about. Confirmed aliases reduce repeat review. Keeping assignments with each report prevents a later mapping change from silently altering an export or a report regenerated after an unrelated correction. Updating every saved report automatically would lose that consistency.
 
@@ -229,11 +229,11 @@ Suggest new variations in the report. Let users preview and confirm suggestions 
 ## ADR-018 — Recurring payments and subscriptions
 
 - Status: Accepted
-- Related tasks: [Phase 11, P11.1–P11.8](../roadmap.md#phase-11-recurring-payments-and-subscriptions) (backlog 4.2)
+- Related tasks: [Phase 12, P11.1–P11.8](../roadmap.md#phase-12-recurring-payments-and-subscriptions) (backlog 4.2)
 
 **Context.** A statement can show repeated charges without proving a subscription is active. One provider can collect several bills, and routine shopping can resemble a variable bill. Users need to inspect the evidence, correct matches and understand when a payment estimate is uncertain.
 
-**Decision.** Evaluate all confirmed purchases in one report locally under [ADR-010](#adr-010--separate-cash-flow-and-financial-treatment). Exclude income, refunds and internal transfers. Use the report's [Phase 10 merchant assignments](#adr-017--merchant-grouping-and-saved-report-assignments) or reliable exact merchant names. Keep known accounts separate and skip ambiguous merchant identities for automatic matching. Use distinct report rows for inspection. Never count one row in two series or multiple payments in one window as separate cycles.
+**Decision.** Evaluate all confirmed purchases in one report locally under [ADR-010](#adr-010--separate-cash-flow-and-financial-treatment). Exclude income, refunds and internal transfers. Use the report's [Phase 11 merchant assignments](#adr-017--merchant-grouping-and-saved-report-assignments) or reliable exact merchant names. Keep known accounts separate and skip ambiguous merchant identities for automatic matching. Use distinct report rows for inspection. Never count one row in two series or multiple payments in one window as separate cycles.
 
 **Fixed payments.** Require an exact amount in integer paise. Two matching scheduled occurrences are **Possible**, three or more are **Likely**. Keep user confirmation separate from confidence. Flag a different charge at the same merchant on schedule for price review. Only confirmation changes the amount used for future matches. Preserve previous amounts and dates.
 
@@ -250,7 +250,7 @@ Suggest new variations in the report. Let users preview and confirm suggestions 
 | Half-yearly | 6 calendar months | 3 |
 | Yearly | 12 calendar months | 3 |
 
-Keep month-end schedules at month-end. If a scheduled day is absent, use the last day of that month and restore the original day when available. Label dates as estimates. Apply [Phase 9 coverage evidence](#adr-016--calendar-month-comparisons-within-one-report) to the relevant account and full window, including any part in an adjacent month. Use the report period when assessing a gap. Transaction dates alone cannot establish full coverage.
+Keep month-end schedules at month-end. If a scheduled day is absent, use the last day of that month and restore the original day when available. Label dates as estimates. Apply [Phase 10 coverage evidence](#adr-016--calendar-month-comparisons-within-one-report) to the relevant account and full window, including any part in an adjacent month. Use the report period when assessing a gap. Transaction dates alone cannot establish full coverage.
 
 | Evidence | Report status |
 | --- | --- |
@@ -270,7 +270,7 @@ Apply Settings changes to future uploads. Preserve Standard report snapshots unt
 ## ADR-019 — Retrospective category budgets
 
 - Status: Accepted
-- Related tasks: [Phase 12, P12.1–P12.7](../roadmap.md#phase-12-retrospective-category-budgets) (backlog 4.3)
+- Related tasks: [Phase 13, P12.1–P12.7](../roadmap.md#phase-13-retrospective-category-budgets) (backlog 4.3)
 
 **Context.** Users review statements after spending has occurred. They need to compare a short upload or several months of transactions against category limits without entering transactions regularly or maintaining a history of budgets.
 
@@ -299,7 +299,7 @@ For example, May 15 through August 14 is one quarter. The monthly view shows two
 ## ADR-020 — Selective local backup and restore
 
 - Status: Accepted
-- Related tasks: [Phase 13, P13.1–P13.7](../roadmap.md#phase-13-rule-backup-and-restore) (backlog 5.1)
+- Related tasks: [Phase 14, P13.1–P13.7](../roadmap.md#phase-14-rule-backup-and-restore) (backlog 5.1)
 
 **Context.** Users may want to move their preferences to another installation or recover a single collection while keeping newer work elsewhere. Rule order affects categorization. Recurring payment patterns can depend on merchant groups and registered accounts.
 
@@ -328,7 +328,7 @@ For example, May 15 through August 14 is one quarter. The monthly view shows two
 ## ADR-021 — Public repository and private reporting
 
 - Status: Accepted
-- Related tasks: [P14.1–P14.3 and P14.10](../roadmap.md#phase-14-open-source-readiness-and-public-launch)
+- Related tasks: [P14.1–P14.3 and P14.10](../roadmap.md#phase-15-open-source-readiness-and-public-launch)
 
 **Context.** Git tracks local rule settings despite an ignore entry. Earlier commits can retain files removed from the latest tree. Backlog 5.3 mentioned MIT, but the repository lacks a license file and the owner has deferred license selection.
 
@@ -341,7 +341,7 @@ For example, May 15 through August 14 is one quarter. The monthly view shows two
 ## ADR-022 — Standalone desktop application
 
 - Status: Accepted
-- Related tasks: [P14.4–P14.7](../roadmap.md#phase-14-open-source-readiness-and-public-launch)
+- Related tasks: [P14.4–P14.7](../roadmap.md#phase-15-open-source-readiness-and-public-launch)
 
 **Context.** The source launcher in [ADR-013](#adr-013--local-application-launcher) requires Python and uv. Packaged users need the same local analysis, reports and privacy controls on Windows x64, macOS Apple Silicon and Linux x64.
 
@@ -354,7 +354,7 @@ For example, May 15 through August 14 is one quarter. The monthly view shows two
 ## ADR-023 — Release verification and publication
 
 - Status: Accepted
-- Related tasks: [P14.7–P14.11](../roadmap.md#phase-14-open-source-readiness-and-public-launch)
+- Related tasks: [P14.7–P14.11](../roadmap.md#phase-15-open-source-readiness-and-public-launch)
 
 **Context.** Contributors need repeatable checks. Users downloading packaged software need a way to verify its origin and the exact files reviewed by maintainers.
 
@@ -451,3 +451,45 @@ Schedule the warning from the existing tab deadline. Recheck it when the page be
 Use [Playwright for Python](https://playwright.dev/python/) in an optional dependency group. Run the app on a temporary loopback port with isolated directories and synthetic statements. Run both pytest suites in a read-only GitHub Actions workflow alongside lint, type and lockfile checks.
 
 **Consequences.** Preview data stays in memory. If deletion cannot reach the app, the abandoned preview expires normally. Background tabs may delay timers. The server remains authoritative. Browser installation is needed only for browser tests. The regular test suite stays independent of browser availability.
+
+## ADR-031 — Positional continuity for digital statements
+
+- Status: Accepted
+- Related tasks: [P9A.1–P9A.3](../roadmap.md#phase-9a-digital-statement-imports)
+- Extends ADR-003, ADR-005 and ADR-008
+
+**Context.** Repeated headings can move or use different aliases. A value date can sit alongside the posting date. A headerless shift can move a debit into the credit column.
+
+**Decision.** Keep the bounded local worker and shared aliases. Prefer unambiguous ruled grids. Join aligned heading fragments only when they resolve to recognized fields. Recompute geometry for repeated headings with the same field positions. Reject incompatible continuations and preserve uncertain rows for review. Keep numeric-only lines separate from narration. Require selectable text on every page.
+
+**Rationale and alternatives.** Positional review mappings remain valid across equivalent headings. Guessing reordered columns, matching bank names or applying OCR would require additional evidence. The existing normalization and overlap rules remain authoritative.
+
+**Consequences.** A changed layout may need a separate export. A PDF made of outlines can look clear and still have no selectable characters. Native verification applies only to the checked layout.
+
+## ADR-032 — Outlined SBI headings and independent summary checks
+
+- Status: Accepted
+- Related tasks: [P9A.1 and P9A.3](../roadmap.md#phase-9a-digital-statement-imports)
+- Extends ADR-031
+
+**Context.** A supplied selectable SBI export draws six of seven headings as outlines. Its transaction text, final Balance heading and printed summary remain readable. The bank label alone cannot establish column meaning.
+
+**Decision.** For this layout require the institution label on the first ledger page, a specific seven-cell border pattern with only Balance selectable, repeated compatible grids, two readable dates per row and a unique final statement summary. Use Post Date. Require both printed transaction counts and both paise totals to match. Feed opening and closing anchors into the shared reconciler. Discard cover metadata and retain ledger page and line locations.
+
+**Rationale and alternatives.** These independent checks constrain the inferred mapping. Guessing based on column count could invert signs. OCR remains outside scope.
+
+**Consequences.** Missing or conflicting evidence requires another export. This covers one native layout. The [synthetic test](../tests/test_pdf_importer.py) exercises rejection and distinct value and posting dates.
+
+## ADR-033 — Browser printing and chart capture
+
+- Status: Accepted
+- Related tasks: [P9B.1–P9B.3](../roadmap.md#phase-9b-pdf-report-exports)
+- Extends ADR-012, ADR-027 and ADR-029
+
+**Context.** A browser print event cannot await asynchronous chart image conversion. Chromium also omits button text on repeated table headings.
+
+**Decision.** Use the same A4 print styles, visibility choice and complete transaction source for both paths. The button awaits lazy charts and decoded images before mounting them together. Direct printing scales inline SVG and shows a retry message if chart layers are absent. Print headings as text. Use the browser's page margin area for pagination.
+
+**Rationale and alternatives.** This works offline without a server renderer or additional financial data copies. Browser pagination can differ across engines.
+
+**Consequences.** Test actual A4 output in Chromium. Saved reports regenerate with template 26 when session data exists. Standalone copies require a new download.

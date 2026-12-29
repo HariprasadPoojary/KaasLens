@@ -17,7 +17,7 @@ The application is aimed at personal bank statements, including Indian bank form
 ## Pull request title and summary
 
 - When the user asks for a pull request title or summary, inspect the current branch diff, relevant roadmap task, and verification results.
-- Give the title first, followed by the PR body formatted according to [.github/PULL_REQUEST_TEMPLATE.md](.github/PULL_REQUEST_TEMPLATE.md).
+- Always provide the PR title and summary in two separate, copy-pasteable fenced code blocks. Put only the title in the first block (`text`) and the complete PR body in the second block (`markdown`), following [.github/PULL_REQUEST_TEMPLATE.md](.github/PULL_REQUEST_TEMPLATE.md). Keep labels and commentary outside both blocks.
 - Use a concise, imperative title that identifies the outcome. Include a stable roadmap task ID at the start when the work implements or completes one, for example `P2.4 Preserve genuine repeat payments`.
 - Keep the `## Summary` section brief and explain the purpose and user-visible outcome.
 - Populate `## Changes` with concrete, reviewer-focused bullets covering implementation, tests, documentation, and any roadmap or ADR updates.
@@ -27,10 +27,10 @@ The application is aimed at personal bank statements, including Indian bank form
 ## Run and project layout
 
 - Python 3.14+ is specified in `pyproject.toml`; dependencies are managed with `uv`.
-- After each code change, run the full test suite with `.\.venv\Scripts\pytest.exe`.
+- After every code change, format all changed and newly created files before running the full test suite with `.\.venv\Scripts\pytest.exe`. Pass Python paths to `.\.venv\Scripts\ruff.exe format` and HTML, CSS and JavaScript paths to `uv run --locked pre-commit run prettier --files`. Skip a formatter when there are no applicable files. Keep the Jinja template `app/templates/report.html` excluded from Prettier.
 - After implementing each new feature or roadmap sub-phase, test its affected end-to-end workflows in a real browser against the running local app. Use synthetic statements and isolated data directories for tests that change or delete saved state. Exercise the actual UI controls, relevant success and failure paths, generated reports and any affected exports. Check browser console errors, fix regressions and repeat the affected browser checks. Record the browser verification results in `roadmap.md` before marking the feature complete. API tests and JavaScript syntax checks are additional verification.
 - Before committing, run `.\.venv\Scripts\ruff.exe check .` and `.\.venv\Scripts\mypy.exe` from the existing `.venv`.
-- Install the Git hooks with `uv run pre-commit install`; the configured pre-commit hooks run both checks and validate the staged application version.
+- Install the Git hooks with `uv run pre-commit install`. The hooks validate the staged application version and run Ruff and Prettier on staged files before linting and type checking. If formatting changes files, review and re-stage those changes before retrying the commit.
 - Start the web application from the repository root with `uv run python -m app`. For development reload, use `uv run python -m app --reload`. Install locked dependencies with `uv sync --locked`.
 - `app/` is organized into `statements/` (imports and review), `categorization/` (rules and matching), `analysis/` (accounts, treatments and financial summaries), and `web/` (page assets and report rendering). Use `from app.<package>.<module> import ...` for these modules.
 - `app/__main__.py` launches the FastAPI application in `app/fast_api.py`.

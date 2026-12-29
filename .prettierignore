@@ -1,0 +1,13 @@
+# Jinja report template
+/app/templates/report.html
+
+# Local data, generated files and dependencies
+/uploads/
+/reports/
+/sessions/
+/data/
+/.venv/
+/.agents/
+/build/
+/dist/
+vendor/
