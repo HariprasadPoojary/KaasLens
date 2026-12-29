@@ -1,17 +1,19 @@
 # KaasLens implementation roadmap
 
-**Next priority — [Phase 9. Spending comparisons](#phase-9-spending-comparisons).**
-Users will upload all relevant statements together, compare two calendar months and inspect the transactions behind each change.
+**Next priority — [Phase 9. PDF processing](#phase-9-pdf-processing).**
+Users should be able to review a bank PDF and get the same transactions and totals as an equivalent CSV or Excel statement. After import parity is verified, improve the PDF reports users download or print.
 
-[Phase 10. Merchant grouping](#phase-10-merchant-grouping) follows Phase 9. Users will see one spending total per merchant while retaining original bank descriptions.
+[Phase 10. Spending comparisons](#phase-10-spending-comparisons) follows Phase 9. Users will upload all relevant statements together, compare two calendar months and inspect the transactions behind each change.
 
-[Phase 11. Recurring payments and subscriptions](#phase-11-recurring-payments-and-subscriptions) uses those merchant names and statement coverage to help users identify regular charges and estimate when they may recur.
+[Phase 11. Merchant grouping](#phase-11-merchant-grouping) follows Phase 10. Users will see one spending total per merchant while retaining original bank descriptions.
 
-[Phase 12. Retrospective category budgets](#phase-12-retrospective-category-budgets) compares one report's spending with current limits in Settings. Users can review past statements without keeping a budget history.
+[Phase 12. Recurring payments and subscriptions](#phase-12-recurring-payments-and-subscriptions) uses those merchant names and statement coverage to help users identify regular charges and estimate when they may recur.
 
-[Phase 13. Rule backup and restore](#phase-13-rule-backup-and-restore) lets users move selected preferences between installations and preview what a restore will replace.
+[Phase 13. Retrospective category budgets](#phase-13-retrospective-category-budgets) compares one report's spending with current limits in Settings. Users can review past statements without keeping a budget history.
 
-[Phase 14. Open-source readiness and public launch](#phase-14-open-source-readiness-and-public-launch) prepares the public GitHub repository and the first desktop downloads for Windows, macOS and Linux.
+[Phase 14. Rule backup and restore](#phase-14-rule-backup-and-restore) lets users move selected preferences between installations and preview what a restore will replace.
+
+[Phase 15. Open-source readiness and public launch](#phase-15-open-source-readiness-and-public-launch) prepares the public GitHub repository and the first desktop downloads for Windows, macOS and Linux.
 
 Phases 1A–8 are complete. [Phase 8](#phase-8-resumable-imports-and-reports) added resumable statement reviews and a dedicated Reports page. Verification records appear below.
 The [completed baseline](#completed-baseline) records the previous roadmap through item 3.3.
@@ -36,12 +38,15 @@ Architectural decisions and their rationale are recorded in [docs/adr.md](docs/a
 | [6. Interface](#phase-6-dashboard-and-application-redesign) | Explore totals and correct transactions from the dashboard | 3, 4 and 5 |
 | [7. Release](#phase-7-compatibility-and-release-checks) | See tested layouts, limitations and usage guidance | 1–6 |
 | [8. Resumable imports and reports](#phase-8-resumable-imports-and-reports) | Resume temporary statement reviews and browse saved reports | 2, 3, 5 and 6 |
-| [9. Spending comparisons](#phase-9-spending-comparisons) | Compare two calendar months within one report | 2, 3, 5, 6 and 7 |
-| [10. Merchant grouping](#phase-10-merchant-grouping) | Group merchant names, inspect spending by category and refresh saved reports on request | 3, 5 and 6, with Phase 9 regression checks |
-| [11. Recurring payments and subscriptions](#phase-11-recurring-payments-and-subscriptions) | Review fixed charges, track variable bills and inspect estimated payment dates | 3, 5, 6, 9 and 10 |
-| [12. Retrospective category budgets](#phase-12-retrospective-category-budgets) | Compare spending with limits | 9 |
-| [13. Rule backup and restore](#phase-13-rule-backup-and-restore) | Move selected settings between installations | 10–12 |
-| [14. Open-source readiness and public launch](#phase-14-open-source-readiness-and-public-launch) | Install a desktop release | 7 and 8 |
+| [9. PDF processing](#phase-9-pdf-processing) | Import digital bank PDFs and export readable reports | 4 and 8 |
+| [10. Spending comparisons](#phase-10-spending-comparisons) | Compare two calendar months within one report | 2, 3, 5, 6 and 7 |
+| [11. Merchant grouping](#phase-11-merchant-grouping) | Group merchant names, inspect spending by category and refresh saved reports on request | 3, 5 and 6, with Phase 10 regression checks |
+| [12. Recurring payments and subscriptions](#phase-12-recurring-payments-and-subscriptions) | Review fixed charges, track variable bills and inspect estimated payment dates | 3, 5, 6, 10 and 11 |
+| [13. Retrospective category budgets](#phase-13-retrospective-category-budgets) | Compare spending with limits | 10 |
+| [14. Rule backup and restore](#phase-14-rule-backup-and-restore) | Move selected settings between installations | 11–13 |
+| [15. Open-source readiness and public launch](#phase-15-open-source-readiness-and-public-launch) | Install a desktop release | 7 and 8 |
+
+Phase 9 introduces P9A for imports and P9B for exports. The former phases 9–14 are now 10–15 and retain their existing task IDs (P9–P14) for Git and ADR references.
 
 The insertion of Phase 8 shifted the six unstarted phases and their task prefixes from 8–13 to 9–14. Completed task IDs are unchanged.
 
@@ -373,7 +378,55 @@ Use isolated upload, session, report and settings directories for tests. Cover s
   - **I6** Parsed the workflow locally and verified the pinned action inputs. The Ubuntu runner reported a mypy error on the Windows-only PDF worker flag.
   - **I6 follow-up (1.6.5)** Reproduced the error locally with `mypy --platform linux`. Moved the flag lookup into an explicit Windows branch. Both Windows and Linux-targeted mypy checks passed across 35 files, along with all 355 regular tests, Ruff and offline lockfile validation.
 
-## Phase 9. Spending comparisons
+## Phase 9. PDF processing
+
+**Planned · Next priority.** Import digital bank statements with selectable text, including password-protected PDFs, through the same workflow as CSV and Excel. Equivalent statements must produce the same financial dashboard, charts and transaction list. Build on [Phase 4](#phase-4-text-pdf-imports).
+
+Keep rejecting the affected file if any page requires optical character recognition (OCR). Explain how to supply a digital PDF, CSV or Excel export. [Backlog item 5.5](#later-backlog) covers OCR after Phase 9.
+
+### Phase 9A. Digital statement imports
+
+**Proposed design.** Extend the existing local reader. A PDF contributes the same fields as a CSV or workbook, with page and line locations for review. For example, a payment description that wraps onto the next page should appear as one transaction with both source locations. A second line containing a new amount must be accounted for separately.
+
+| Step | Component | Result |
+| --- | --- | --- |
+| Validate and extract | [PDF worker](app/statements/pdf_importer.py) | Ordered, immutable `SourceRow` records with physical locations, or a file error |
+| Normalize | [Shared row parser](app/statements/statement_rows.py) | Date, description, signed amount and type, plus available balance, reference and account evidence |
+| Review | [Import review](app/statements/import_review.py) and [API](app/fast_api.py) | Revisioned candidates, corrections, reconciliation and overlap decisions |
+| Confirm | Existing categorizer, analyzer and [report builder](app/web/report_builder.py) | The same dashboard, charts, transactions and export controls for every format |
+
+- [ ] **P9A.1 Extend local extraction.** Start with a failing layout example and preserve working Phase 4 cases.
+  - [ ] **P9A.1a Establish coverage.** Track Axis, SBI, HDFC, ICICI, Kotak, IDFC FIRST, Canara and PNB individually in the bank coverage record. Follow the [bank format guide](docs/bank-formats.md). Record the source, channel, header structure, amount convention, page breaks and limitations for each target. Label generic hypotheses, documented synthetic layouts and verified native exports separately. Leave unsupported claims unverified.
+  - [ ] **P9A.1b Build paired fixtures.** Extend [ReportLab fixtures](tests/test_pdf_importer.py) with invented transactions and matching CSV, XLS and XLSX files. Record independent expected rows, page ranges, candidate counts, warnings and totals in the [fixture documentation](tests/fixtures/README.md). Include a locked PDF and an unfamiliar layout without a bank name. Keep real statements out of Git.
+  - [ ] **P9A.1c Detect columns.** Prefer ruled cell borders when the ledger is unambiguous. For unruled pages, group words by position and derive boundaries from recognized headers. Combine split headings only when the resulting mapping is unique. Use [shared aliases](app/const.py) for posting dates, descriptions, split debit/credit, signed amounts, direction, references and balances. Test competing value dates, centered values, wide descriptions and shifted columns.
+  - [ ] **P9A.1d Reconstruct rows across pages.** Match repeated headers by field meaning and rebuild positions for each recognized header. Accept a headerless continuation only with compatible geometry and field alignment. Join description fragments only with clear evidence. Preserve the start and end locations. Distinguish repeated page furniture and summary totals from transactions. Test genuine repeat payments, a missing date, a new amount near a footer and a transaction outside the detected table.
+  - [ ] **P9A.1e Bound failures.** Keep [ADR-008](docs/adr.md#adr-008--local-text-pdf-extraction-and-password-handling) limits of 10 MiB, 200 pages, 500,000 characters, 50,000 lines, 128 columns and a 25-second worker timeout. Test limits, worker failure, wrong signatures, corruption, inconsistent page counts, scans and mixed pages. Reject the affected file when the ledger cannot be recovered safely. Never return only the readable pages or log statement contents.
+- [ ] **P9A.2 Review extracted data.** Preserve the shared workflow and its existing API contracts.
+  - [ ] **P9A.2a Check financial values.** Apply [ADR-004](docs/adr.md#adr-004--signed-money-paise-precision-and-full-statement-reconciliation) before filtering dates. Test ascending and descending rows, Indian digit grouping, fractional rupees, DR/CR suffixes, reversed columns and missing or inconsistent balances. Flag discrepancies and block unresolved direction. Do not infer signs from categories.
+  - [ ] **P9A.2b Recover individual files.** Exercise upload, drag and drop, replacement, removal and password retry in a mixed batch. Prompt only for locked files. Unlock in the worker, discard the password and release encrypted bytes after success. Confirm or resume without another prompt. Verify that no passwords or original or decrypted PDFs reach logs, browser storage, sessions or reports.
+  - [ ] **P9A.2c Resolve uncertain rows.** Show page and line ranges in samples, warnings, corrections and skipped entries. Exercise correction, skip, restore and remapping from immutable rows. Check stale revisions (409), expired previews (410), cancellation, resume and confirmation under [ADR-028](docs/adr.md#adr-028--resumable-imports-and-reports). Check direct `/analyze` uploads enforce the same review rules as `/preview`.
+  - [ ] **P9A.2d Resolve mixed uploads.** Apply [ADR-006](docs/adr.md#adr-006--evidence-based-overlap-removal) to overlapping PDF and spreadsheet rows. Check one strong match counts once, masked account evidence alone requires review and two genuine repeat payments survive. Preserve unaffected files and review choices after a failed replacement.
+- [ ] **P9A.3 Verify parity before starting 9B.**
+  - [ ] **P9A.3a Compare formats.** Run paired fixtures across all eight targets plus a generic fallback. Check each against independent expectations and compare equivalent inputs under identical rules and review choices. Match dates, descriptions, signs, types, balances where supplied, categories, counts, cash movement, spending and chart data. Allow format-specific source locations. For a ₹1,000.25 credit and ₹25.15 debit from zero, expect two rows and ₹975.10 net.
+  - [ ] **P9A.3b Exercise the dashboard.** Extend [browser workflows](tests/browser/test_workflows.py) with isolated Standard and Private imports, a failed unlock followed by retry, a blocked ambiguous row, correction, resume, overlap review and date filtering. Confirm chart values and transaction drill-down, edit a category and check regenerated totals. Reopen a Standard report and verify Private leaves no history. Record evidence and remaining layout gaps per bank.
+
+### Phase 9B. PDF report exports
+
+**Proposed design.** After P9A.3 passes, improve the existing browser print path for every input format. Keep the PDF button and direct browser printing available in the app and standalone HTML. Use pdfplumber to check generated files in tests. No new runtime renderer is proposed.
+
+- [ ] **P9B.1 Improve page layout and charts.**
+  - [ ] **P9B.1a Define the print layout.** Update [report markup](app/templates/report.html) and [print CSS](app/templates/css/report.css). Keep A4 margins, a compact report heading, visibility label and footer clear of content. Keep headings with the first item, hide controls and avoid blank pages. Test short and long reports, wide monthly summaries, long category names and empty sections.
+  - [ ] **P9B.1b Prepare charts.** In [report JavaScript](app/templates/js/report.js), finish lazy chart rendering before capturing Plotly images. Size images to the printable area, preserve aspect ratios and wait for decoding. Test dense axes, long legends, rupee glyphs and charts below the fold. Check direct printing before scrolling as well as the PDF button.
+  - [ ] **P9B.1c Protect visibility.** Follow [ADR-027](docs/adr.md#adr-027--masked-and-full-pdf-exports) and [ADR-029](docs/adr.md#adr-029--protect-temporary-edits-and-masked-exports). Hold the selected mode through capture. In masked output hide monetary values in summaries, chart axes and labels, currency-marked text and notes. Omit the transaction section. Preserve permitted dates, names and shares. Remind users that unmarked numbers can remain in free text.
+  - [ ] **P9B.1d Recover cleanly.** Simulate a chart conversion or image decoding failure. Explain how to retry and prevent partial output. After failure, cancellation or printing, remove temporary images and restore controls, visibility, filters and the current page. Repeat the export in the other mode to detect stale images.
+- [ ] **P9B.2 Paginate full transaction tables.**
+  - [ ] **P9B.2a Lay out rows.** Repeat table headings, align dates and two-decimal amounts, wrap long descriptions and unbroken references, and keep ordinary rows together. Allow an oversized row to continue without truncation. Check first, middle and last pages for collisions with headers or footers.
+  - [ ] **P9B.2b Verify completeness.** With a restrictive filter and a later screen page selected, export a multi-page fixture with unique markers and genuine repeats. Check every confirmed transaction appears exactly once in full output, including rows hidden on screen. Reconcile signed amounts to the dashboard. Confirm filtered CSV and complete offline HTML retain their existing behavior.
+- [ ] **P9B.3 Verify Phase 9.**
+  - [ ] **P9B.3a Inspect actual PDFs.** Extend Playwright coverage for PDF, CSV and Excel reports in both privacy modes. Test masked and full output through the PDF button and direct print. Use pdfplumber to check page text, table headings, row markers, amounts and page bounds. Visually inspect rendered pages for missing charts, exposed amounts in images, clipping and overlap. Repeat offline and verify saved reports regenerate with updated assets where session data is available.
+  - [ ] **P9B.3b Record release evidence.** Update usage and coverage documentation with verified layouts, recovery steps, scan limitations and export privacy. For both sub-phases run `.\.venv\Scripts\pytest.exe`, `uv run --locked --group browser pytest tests/browser`, Ruff, mypy and `uv lock --check`. Use synthetic data and isolated directories. Record results, browser console checks, failures and retests beside the affected tasks before checking them off.
+
+## Phase 10. Spending comparisons
 
 **Planned · Backlog 4.1.** Compare two calendar months from one confirmed analysis. Users can upload one statement or several together and resolve overlaps during import. Custom periods and comparisons across separately saved reports are outside this phase.
 
@@ -397,12 +450,12 @@ Follow [ADR-016](docs/adr.md#adr-016--calendar-month-comparisons-within-one-repo
 - [ ] **P9.5 Preserve exports and privacy.** Embed the data needed to change months and inspect transactions in standalone HTML. Keep filtered CSV and full-report printing behavior.
   - **Verify** downloaded HTML with networking disabled. After a drill-down, check signed CSV values and confirm print output includes the selected comparison, warnings and the full transaction list. End a Private session and check isolated directories and history for unintended saved data.
 
-- [ ] **P9.6 Verify and document Phase 9.** Document the single-session workflow, coverage limits and calculation examples. Run overlapping synthetic statements through preview, correction, confirmation, comparison and export. Confirm excluded duplicates stay excluded and genuine repeat payments remain.
+- [ ] **P9.6 Verify and document Phase 10.** Document the single-session workflow, coverage limits and calculation examples. Run overlapping synthetic statements through preview, correction, confirmation, comparison and export. Confirm excluded duplicates stay excluded and genuine repeat payments remain.
   - **Release checks.** Follow [Checks for every change](#checks-for-every-change). Run the full suite after each code change and exercise affected success, failure and recovery paths in a real browser after each sub-phase. Check console errors, fix regressions and repeat affected checks. Synchronize the project version and lockfile for each completed app change, validate the lockfile and run Ruff and mypy before committing.
 
-## Phase 10. Merchant grouping
+## Phase 11. Merchant grouping
 
-**Planned · High priority · Backlog 4.5.** Review suggested names or group selected transactions in the report. Reuse approved names on future uploads. Keep original descriptions, transaction counts, categories, financial treatments and Phase 9 figures intact.
+**Planned · High priority · Backlog 4.5.** Review suggested names or group selected transactions in the report. Reuse approved names on future uploads. Keep original descriptions, transaction counts, categories, financial treatments and Phase 10 figures intact.
 
 Follow [ADR-017](docs/adr.md#adr-017--merchant-grouping-and-saved-report-assignments). Implement P10.1–P10.7 in order. Record automated and browser results under each task as work lands.
 
@@ -420,27 +473,27 @@ Follow [ADR-017](docs/adr.md#adr-017--merchant-grouping-and-saved-report-assignm
   - **Verify** with two saved reports that refreshing one leaves the other and previous downloads unchanged. Test removals, stale edits and failed refreshes. Preserve the prior report on failure and its retention age on refresh.
 
 - [ ] **P10.5 Rank merchants and inspect categories.** Aggregate purchases and refunds in integer paise across payment methods before ranking. Exclude income and internal transfers. Show one total per merchant with expandable categories. Default to descending net spending and sort the full list by purchases, refunds or net spending. Link each amount to exactly its contributing transactions.
-  - **Verify** that purchases of ₹5,000, ₹2,000 and ₹800 in three categories with a ₹1,000 refund in the first yield ₹7,800 purchased, ₹1,000 refunded and ₹6,800 net. Check refund-only groups, sorting, drill-downs and corrections. Reconcile categories and confirm grouping alone leaves Phase 9 comparisons unchanged.
+  - **Verify** that purchases of ₹5,000, ₹2,000 and ₹800 in three categories with a ₹1,000 refund in the first yield ₹7,800 purchased, ₹1,000 refunded and ₹6,800 net. Check refund-only groups, sorting, drill-downs and corrections. Reconcile categories and confirm grouping alone leaves Phase 10 comparisons unchanged.
 
 - [ ] **P10.6 Preserve merchant details in exports.** Show a searchable Merchant field alongside original descriptions. Append Merchant to filtered CSV with formula protection. Retain sorting and drill-downs in standalone HTML and print the full report. Exclude saved alias lists and editing controls from downloads.
   - **Verify** offline HTML with networking disabled. Check filtered CSV rows, signed amounts, formula-like names and original descriptions. Print with filters active and check the full transaction list. Repeat exports in Private mode.
 
-- [ ] **P10.7 Verify and document Phase 10.** Document matching limits, manual choices, Settings, refresh behavior, Private mode and exports. Exercise the full workflow with synthetic overlapping statements, genuine repeats, mixed payment methods and refunds.
+- [ ] **P10.7 Verify and document Phase 11.** Document matching limits, manual choices, Settings, refresh behavior, Private mode and exports. Exercise the full workflow with synthetic overlapping statements, genuine repeats, mixed payment methods and refunds.
   - **Release checks.** Follow [Checks for every change](#checks-for-every-change). Run the full suite after each code change. Exercise affected success, failure and recovery paths in a real browser after each sub-phase. Check console errors, fix regressions and repeat affected checks. Synchronize and validate the version and lockfile for each completed app change. Run Ruff and mypy before committing.
 
-## Phase 11. Recurring payments and subscriptions
+## Phase 12. Recurring payments and subscriptions
 
 **Planned · High priority · Backlog 4.2.** Suggest recurring fixed charges and let users set up variable bills. Show the merchant, frequency, estimated next date and supporting transactions. Keep estimates separate from recorded spending.
 
 Follow [ADR-018](docs/adr.md#adr-018--recurring-payments-and-subscriptions). Implement P11.1–P11.8 in order. Record automated and browser results under each task as work lands.
 
-- [ ] **P11.1 Identify eligible payments.** Use all confirmed purchases in one report, including UPI purchases, regardless of table filters or merchant ranking. Use Phase 10 assignments or reliable exact merchant names. Keep known accounts separate. Preserve distinct transaction identities for inspection.
-  - **Verify** that approved aliases match across payment methods. Exclude ambiguous names from automatic matching. Test overlapping imports, genuine repeats, separate accounts, refunds, income and internal transfers. Reconcile transaction counts, financial totals, Phase 9 comparisons and Phase 10 summaries before and after detection.
+- [ ] **P11.1 Identify eligible payments.** Use all confirmed purchases in one report, including UPI purchases, regardless of table filters or merchant ranking. Use Phase 11 assignments or reliable exact merchant names. Keep known accounts separate. Preserve distinct transaction identities for inspection.
+  - **Verify** that approved aliases match across payment methods. Exclude ambiguous names from automatic matching. Test overlapping imports, genuine repeats, separate accounts, refunds, income and internal transfers. Reconcile transaction counts, financial totals, Phase 10 comparisons and Phase 11 summaries before and after detection.
 
 - [ ] **P11.2 Detect fixed schedules.** Match exact amounts in integer paise on the six schedules in ADR-018. Label two matching occurrences **Possible** and three or more **Likely**. Count each scheduled occurrence once. Flag a different amount on schedule as a possible price change and require confirmation before including it.
   - **Verify** all six frequencies at and just outside both window boundaries. Test one-off and irregular purchases, same-day repeats, two plans at one merchant and competing matches. Three monthly ₹499 payments followed by ₹599 must retain three matches pending review.
 
-- [ ] **P11.3 Estimate dates and explain gaps.** Anchor estimates to the original schedule. Use Phase 9 coverage for the entire payment window. Show Expected, Possibly stopped, Insufficient data or Resumed separately from confidence. Keep missed estimates visible with their status.
+- [ ] **P11.3 Estimate dates and explain gaps.** Anchor estimates to the original schedule. Use Phase 10 coverage for the entire payment window. Show Expected, Possibly stopped, Insufficient data or Resumed separately from confidence. Keep missed estimates visible with their status.
   - **Verify** January 31 through February 28 or 29 to March 31. A monthly payment due April 5 remains Expected through April 8. After that window, test complete, partial and unknown coverage, then a May match. Check late postings, windows spanning months and legacy sessions.
 
 - [ ] **P11.4 Save confirmed and dismissed patterns locally.** Reuse decisions on future Standard uploads. Preserve each report's results and manual choices on reopen, correction and regeneration. Start Private reports with saved patterns and keep changes in memory only.
@@ -456,10 +509,10 @@ Follow [ADR-018](docs/adr.md#adr-018--recurring-payments-and-subscriptions). Imp
 - [ ] **P11.7 Preserve recurring payment details in exports.** Include estimates, warnings and transaction inspection in standalone HTML. Print the full report with recurrence details. Keep filtered CSV limited to actual transactions. Exclude editable controls and the saved pattern collection from downloads.
   - **Verify** offline inspection with networking disabled. Print with a table filter active and compare CSV rows and signed amounts with the filtered transactions. Repeat in Private mode. Confirm no projected payment appears as a transaction.
 
-- [ ] **P11.8 Verify and document Phase 11.** Explain confidence, schedule windows, coverage limits, price changes, variable bills, Settings, refresh and privacy. Exercise synthetic multi-statement uploads through review, a later upload, reopening and export.
+- [ ] **P11.8 Verify and document Phase 12.** Explain confidence, schedule windows, coverage limits, price changes, variable bills, Settings, refresh and privacy. Exercise synthetic multi-statement uploads through review, a later upload, reopening and export.
   - **Release checks.** Follow [Checks for every change](#checks-for-every-change). Run the full suite after each code change. Exercise affected success, failure and recovery paths in a real browser after each sub-phase. Check console errors, fix regressions and repeat affected checks. Synchronize and validate the version and lockfile for each completed app change. Run Ruff and mypy before committing.
 
-## Phase 12. Retrospective category budgets
+## Phase 13. Retrospective category budgets
 
 **Planned · Medium priority · Backlog 4.3.** Let users set category limits in Settings and select **Compare budget** from a report to see how spending measured up over the dates covered.
 
@@ -468,14 +521,14 @@ Follow [ADR-019](docs/adr.md#adr-019--retrospective-category-budgets). Implement
 - [ ] **P12.1 Configure category limits in Settings.** Store only the current monthly, quarterly, half-yearly and yearly amounts for each category locally. Accept nonnegative amounts to two decimal places. Distinguish a zero limit from a blank field. Allow clearing individual values and resetting all limits after confirmation. Keep unmatched category names available for review after rule edits.
   - **Verify** independent limits across restarts. Test invalid amounts, failed saves, renamed categories and reset cancellation. Preserve prior values on failure. Confirm reset leaves rules, retention and reports unchanged.
 
-- [ ] **P12.2 Establish the statement period.** Use one report's confirmed rows and Phase 9 coverage evidence within the import date restrictions. Ignore transaction table filters. If dates are missing, suggest the first and last transaction dates for confirmation or correction once per active report session. Identify known gaps even after confirmation.
+- [ ] **P12.2 Establish the statement period.** Use one report's confirmed rows and Phase 10 coverage evidence within the import date restrictions. Ignore transaction table filters. If dates are missing, suggest the first and last transaction dates for confirmation or correction once per active report session. Identify known gaps even after confirmation.
   - **Verify** quiet days at both ends, legacy reports, overlaps and a missing February. Reject reversed dates and confirmation ranges that omit included rows. Allow narrower ranges for comparison. Distinguish a covered month without transactions from a missing statement.
 
 - [ ] **P12.3 Build periods and prorate partial ranges.** Default to calendar months. When no full month fits, compare the whole short range once. Offer quarters, half years and years starting on the statement's first day, plus custom dates within the report. Use independent limits for complete standard periods. Show leftover dates separately. Apply the monthly proration rule in ADR-019 to partial and custom ranges.
   - **Verify** three monthly results and one independent quarterly result for April–June. At ₹6,000 per month, April 1–15 gets ₹3,000 and April 16–May 15 gets ₹5,903.23. Test leap days, month ends, year boundaries, inclusive endpoints and missing limits.
 
-- [ ] **P12.4 Calculate category results.** Reuse Phase 9 spending rules. Show the limit, actual net spending, remaining amount, overspending and an under, met or over verdict. Include budgeted categories with no purchases. Cap remaining at the limit. For known gaps or unset limits, show available spending and the reason for withholding the balance and verdict.
-  - **Verify** exact equality, zero limits, empty categories, refunds exceeding purchases and corrected transactions. Reconcile spending to the selected rows. Exclude income, internal transfers and Phase 11 estimates. Check that budgets never change financial totals.
+- [ ] **P12.4 Calculate category results.** Reuse Phase 10 spending rules. Show the limit, actual net spending, remaining amount, overspending and an under, met or over verdict. Include budgeted categories with no purchases. Cap remaining at the limit. For known gaps or unset limits, show available spending and the reason for withholding the balance and verdict.
+  - **Verify** exact equality, zero limits, empty categories, refunds exceeding purchases and corrected transactions. Reconcile spending to the selected rows. Exclude income, internal transfers and Phase 12 estimates. Check that budgets never change financial totals.
 
 - [ ] **P12.5 Connect reports to the Budgets page.** Open the selected report's comparison from **Compare budget** in the running app. Display dates, period controls, coverage warnings and category results. Link to Settings and recalculate on return. Explain missing limits and expired reports.
   - **Verify** switching periods, narrowing to a covered range, editing a limit and returning to the same report. Test keyboard navigation, narrow screens and expired sessions. Check that standalone HTML works offline without the app action and that print and filtered CSV remain unchanged.
@@ -483,14 +536,14 @@ Follow [ADR-019](docs/adr.md#adr-019--retrospective-category-budgets). Implement
 - [ ] **P12.6 Preserve privacy and report isolation.** Calculate on demand without saving results or limit history. Read current limits in Private mode and discard temporary edits and date confirmations with the session. Keep settings out of exports. Preserve saved reports and retention age.
   - **Verify** two reports with different dates in isolated data directories. Reopen an older report after a Settings change and check the new verdict without rewriting the report. Test Private exit, expiry, restart and report deletion. Confirm temporary edits never affect Standard settings.
 
-- [ ] **P12.7 Verify and document Phase 12.** Explain Settings, period boundaries, proration, refunds, missing coverage and how edits affect earlier statements. Exercise synthetic uploads through comparison, correction and repeat review.
+- [ ] **P12.7 Verify and document Phase 13.** Explain Settings, period boundaries, proration, refunds, missing coverage and how edits affect earlier statements. Exercise synthetic uploads through comparison, correction and repeat review.
   - **Release checks.** Follow [Checks for every change](#checks-for-every-change). Run the full suite after each code change. Exercise success, failure and recovery paths in a real browser after each sub-phase. Check console errors, fix regressions and repeat affected checks. Synchronize the version and validate the lockfile for each completed app change. Run Ruff and mypy before committing.
 
-## Phase 13. Rule backup and restore
+## Phase 14. Rule backup and restore
 
 **Planned · Medium priority · Backlog 5.1.** Let users back up local settings and restore whole sections without changing unrelated preferences or rewriting saved reports.
 
-Follow [ADR-020](docs/adr.md#adr-020--selective-local-backup-and-restore). Implement P13.1–P13.7 in order once the settings from Phases 10–12 are available. Record automated and browser results under each task as work lands.
+Follow [ADR-020](docs/adr.md#adr-020--selective-local-backup-and-restore). Implement P13.1–P13.7 in order once the settings from Phases 11–13 are available. Record automated and browser results under each task as work lands.
 
 - [ ] **P13.1 Define the portable backup format.** Use a versioned local JSON file with five optional sections. Preserve effective rule order, category, pattern syntax, direction and merchant origin, including defaults on a fresh installation.
   - **Verify** Round-trip overlapping rules between two isolated installations. Check first-match priority, refunds, merchant undo and reset. Distinguish absent, empty and unreadable data.
@@ -510,10 +563,10 @@ Follow [ADR-020](docs/adr.md#adr-020--selective-local-backup-and-restore). Imple
 - [ ] **P13.6 Reconnect inactive entries.** In Settings, explain missing references and let users explicitly reconnect affected patterns. Preserve account scope and distinguish confirmed patterns from dismissals.
   - **Verify** Test missing groups and omitted accounts, including identical display names. Inactive patterns neither match nor suppress suggestions. Verify reconnection on a new upload and preserve saved report snapshots.
 
-- [ ] **P13.7 Verify and document Phase 13.** Document the format, privacy warning, replacement rules and recovery steps. Test a complete move between isolated installations and a selective restore on an existing one.
+- [ ] **P13.7 Verify and document Phase 14.** Document the format, privacy warning, replacement rules and recovery steps. Test a complete move between isolated installations and a selective restore on an existing one.
   - **Release checks.** Follow [Checks for every change](#checks-for-every-change). Run the full suite after each code change. Record real browser checks with synthetic data per task, including error paths, keyboard use, console checks, restart, Private isolation and unchanged reports. Follow repository version, lockfile, Ruff and mypy checks.
 
-## Phase 14. Open-source readiness and public launch
+## Phase 15. Open-source readiness and public launch
 
 **Planned · Medium priority · Backlog 5.3.** Publish reviewed source history and the first standalone LedgerLens release for Windows x64, macOS on Apple Silicon and Linux x64.
 
@@ -557,19 +610,21 @@ Follow [ADR-021](docs/adr.md#adr-021--public-repository-and-private-reporting), 
 
 These items retain their original IDs. They can be scheduled separately after the reliability and redesign work.
 
-Item **4.1** moved to [Phase 9](#phase-9-spending-comparisons) as P9.1–P9.6.
+Item **4.1** moved to [Phase 10](#phase-10-spending-comparisons) as P9.1–P9.6.
 
-Item **4.5** moved to [Phase 10](#phase-10-merchant-grouping) as P10.1–P10.7.
+Item **4.5** moved to [Phase 11](#phase-11-merchant-grouping) as P10.1–P10.7.
 
-Item **4.2** moved to [Phase 11](#phase-11-recurring-payments-and-subscriptions) as P11.1–P11.8.
+Item **4.2** moved to [Phase 12](#phase-12-recurring-payments-and-subscriptions) as P11.1–P11.8.
 
-Item **4.3** (monthly category budgets) moved to [Phase 12](#phase-12-retrospective-category-budgets) as P12.1–P12.7.
+Item **4.3** (monthly category budgets) moved to [Phase 13](#phase-13-retrospective-category-budgets) as P12.1–P12.7.
 
-Item **5.1** moved to [Phase 13](#phase-13-rule-backup-and-restore) as P13.1–P13.7.
+Item **5.1** moved to [Phase 14](#phase-14-rule-backup-and-restore) as P13.1–P13.7.
 
-Item **5.3** moved to [Phase 14](#phase-14-open-source-readiness-and-public-launch) as P14.1–P14.11.
+Item **5.3** moved to [Phase 15](#phase-15-open-source-readiness-and-public-launch) as P14.1–P14.11.
 
 - [ ] **5.4 OFX evaluation.** Document use cases, sample availability, maintenance, privacy and dependency risks. Record a decision and require fixtures and regression tests before claiming support. Excel is the first priority in Phase 1A.
+
+- [ ] **5.5 Local OCR for bank statements.** After Phase 9, revisit [ADR-008](docs/adr.md#adr-008--local-text-pdf-extraction-and-password-handling) for scanned and mixed-page PDFs. Evaluate recognition errors in amounts and signs and how users can verify uncertain rows before analysis.
 
 ## Development maintenance
 
