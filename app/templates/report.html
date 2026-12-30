@@ -28,7 +28,7 @@
 {% if session_id %}{{ navigation|safe }}{% endif %}
 <main id="report" data-session="{{ session_id or '' }}" data-private="{{ 'yes' if private else 'no' }}">
     <div class="print-label">
-        KaasLens · <span id="print-period">Calendar Month</span> · <span class="masked-pdf">Masked report · Transactions omitted</span><span class="full-pdf">Full report · All transactions</span>
+        KaasLens · <span id="print-period">Calendar Month</span> · <span id="print-range">All periods</span> · <span class="masked-pdf">Masked report · Transactions omitted</span><span class="full-pdf">Full report · All transactions</span>
     </div>
     <div class="line dashboard-heading">
         <div>
@@ -42,6 +42,7 @@
             {% if private %}<button class="danger" id="end-private">End private session</button>{% endif %}
         </div>
     </div>
+    <p class="print-advice" id="pdf-scope"></p>
     {% if session_id %}<p class="print-advice" id="html-advice">HTML includes every transaction and any manual opening salary, even when amounts are hidden.</p>{% endif %}
     <p class="print-advice masked-pdf">Masked PDFs keep names, dates, shares and unmarked numbers in notes. Check the preview before sharing.</p>
     {% if private %}
@@ -59,6 +60,7 @@
             <a href="/treatment/{{ session_id }}">Review transfers and refunds</a>
         </div>{% endif %}
     </div>
+    <script type="application/json" id="statement-coverage">{{ result.transactions.attrs.get("coverage", {})|tojson }}</script>
     <script type="application/json" id="period-preferences">{}</script>
     <section id="period-controls" class="tools" aria-label="Reporting cycle" hidden>
         <div class="line">
@@ -96,7 +98,28 @@
             </form>
             <div id="period-error" class="neg" role="alert"></div>
         </details>
+        <div class="period-nav">
+            <div id="browse-controls">
+                <button id="previous-period">Previous</button>
+                <select id="browse-period" aria-label="Reporting period"></select>
+                <button id="next-period">Next</button>
+            </div>
+            <div id="compare-controls" hidden>
+                <label>Baseline <select id="baseline"></select></label>
+                <label>Comparison <select id="comparison"></select></label>
+                <button id="swap-periods">Swap periods</button>
+            </div>
+            <button id="compare-periods" aria-pressed="false">Compare periods</button>
+        </div>
+        <p id="navigation-note" role="status"></p>
     </section>
+    <div id="coverage-note" class="notice" hidden></div>
+    <section id="comparison-panel" class="panel" hidden>
+        <h2>Summary and categories</h2>
+        <div id="comparison-notes"></div>
+        <div class="scroll" tabindex="0"><table id="comparison-table"></table></div>
+    </section>
+    <div id="dashboard-content">
     <div id="allocation-summary"></div>
     <section id="financial-summary" class="panel summary" aria-label="Financial summary">
         <div>
@@ -149,7 +172,7 @@
             {% else %}<p>No purchases in this period. Refunds are counted separately.</p>{% endif %}
         </section>
     </div>
-    <section class="panel">
+    <section class="panel" id="cash-accounts">
         <h2>Cash flow by account</h2>
         <div class="scroll" tabindex="0"><table>
             <thead><tr><th>Account</th><th>Cash in</th><th>Cash out</th><th>Net cash flow</th></tr></thead>
@@ -214,7 +237,7 @@
     {% endfor %}
     {% for title, merchants in [('Top merchants',result.top_merchants),('UPI / transfer purchases',result.upi_debits)] %}
     {% if merchants %}
-    <section class="panel">
+    <section class="panel" id="{{ 'merchants' if loop.first else 'upi' }}">
         <h2>{{ title }}</h2>
         <div class="scroll" tabindex="0"><table>
             <thead><tr><th>Description</th><th>Category</th><th>Transactions</th><th>Purchases</th></tr></thead>
@@ -226,6 +249,7 @@
     </section>
     {% endif %}
     {% endfor %}
+    </div>
     {% macro pager() %}
     <div class="pager tools" hidden>
         <button class="previous" type="button">Previous</button>
@@ -267,7 +291,7 @@
             </div>
             {% if session_id %}<span class="sub">Edit categories directly in the table</span>{% endif %}
             <div id="feedback" role="status"></div>
-            <p id="txn-empty" hidden>No transactions match these filters. Check the dates or clear filters to see all transactions.</p>
+            <p id="txn-empty" hidden>No transactions match these filters. Check the dates or clear filters to see posted transactions in this view.</p>
         </div>
         <div class="scroll" tabindex="0">
             <table id="txn-table" tabindex="-1">
@@ -284,6 +308,7 @@
                 {% for row in table_transactions.itertuples() %}
                 <div data-idx="{{ row.Index }}" data-cat="{{ row.category }}" data-type="{{ row.type }}"
                     data-date="{{ row.date_iso }}" data-amount="{{ '%.2f'|format(row.amount) }}"
+                    {% set parts = row.description|amount_parts %}{% if parts|length > 1 %}data-parts="{{ parts|tojson|forceescape }}"{% endif %}
                     data-account="{{ row.account }}" data-group="{{ result.account_groups.get(row.Index,0) }}" data-treatment="{{ row.treatment }}"
                     data-label="{{ row.date }}" data-money="{{ "+" if row.amount > 0 }}{{ money(row.amount) }}">{{ row.description }}</div>
                 {% endfor %}
@@ -292,7 +317,7 @@
         {{ pager() }}
     </section>
         {% if result.import_review %}
-        <div class="panel">
+        <div class="panel import-audit">
             <strong>Import review</strong>
             {% set counts = result.import_review.counts %}
             <p>{{ counts.candidates }} candidates / {{ counts.imported }} imported / {{ counts.corrected }} corrected / {{ counts.skipped }} skipped / {{ counts.duplicates }} duplicates / {{ counts.filtered }} date-filtered / {{ counts.final }} included</p>
@@ -307,7 +332,7 @@
         </div>
         {% endif %}
 		{% if result.warnings %}
-		<div class="notice">
+		<div class="notice import-audit">
 			<strong>Import notes</strong>
 			{% for w in result.warnings %} {{ note(w) }}{% if not loop.last %} / {%
 			endif %}{% endfor %}

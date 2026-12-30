@@ -39,11 +39,16 @@ function transaction(record, order) {
   };
 }
 
-function rowElement(record) {
+function rowElement(record, printing = false) {
   const row = document.createElement("tr");
   Object.assign(row.dataset, record.dataset);
   for (const text of record.values) row.insertCell().textContent = text;
   row.cells[6].className = Number(record.dataset.amount) > 0 ? "pos" : "neg";
+  if (!printing && scope.period && allocatedCredits.has(record)) {
+    const label = document.createElement("small");
+    label.textContent = "Allocated to " + monthLabel(allocatedCredits.get(record));
+    row.cells[0].append(document.createElement("br"), label);
+  }
   if (session) {
     const edit = document.createElement("button");
     edit.className = "edit";
@@ -83,9 +88,13 @@ const amountsVisible = () => $("#report").classList.contains("totals-visible");
 window.addEventListener("beforeprint", () => {
   // Native print events cannot wait for PNG conversion. Plotly draws these
   // SVG traces synchronously. Scale the existing viewports only in print.
+  if ($("#pdf").disabled && !document.body.classList.contains("print-ready")) {
+    document.body.classList.add("print-failed");
+    return;
+  }
   if (!document.body.classList.contains("print-ready")) {
     renderAllCharts().catch(() => {});
-    for (const chart of all(".plotly-graph-div")) {
+    for (const chart of printCharts()) {
       const layers = [...chart.querySelectorAll(".main-svg")];
       if (!layers.length) document.body.classList.add("print-failed");
       for (const svg of layers) {
@@ -99,7 +108,8 @@ window.addEventListener("beforeprint", () => {
   if (!amountsVisible()) return;
   const fragment = document.createDocumentFragment();
   for (const row of rows) {
-    const element = rowElement(row);
+    if (postedMembership && !postedMembership.has(row)) continue;
+    const element = rowElement(row, true);
     if (row.description.length > 1200) element.classList.add("oversized");
     fragment.append(element);
   }
@@ -115,10 +125,13 @@ const fields = () => all("#filters input, #filters select");
 const filters = () => Object.fromEntries(fields().map((f) => [f.id.slice(4), f.value]));
 
 function maskedAmount(paise) {
+  return maskedText(money(paise));
+}
+function maskedText(text) {
   const wrapper = document.createElement("span");
   wrapper.className = "total";
   const value = document.createElement("span");
-  value.textContent = money(paise);
+  value.textContent = text;
   wrapper.append(value);
   return wrapper;
 }
@@ -127,7 +140,7 @@ function filterTable(editedId) {
   const f = filters();
   const query = f.search.trim().toLowerCase();
   const period = reportPeriods.get(scope.period);
-  const membership = period && new Set(period.entries);
+  const membership = period ? new Set(period.entries) : postedMembership;
   matches = [];
   for (const row of rows) {
     const d = row.dataset;
@@ -161,7 +174,7 @@ function filterTable(editedId) {
       ? rows.find((r) => r.dataset.group === String(scope.account))?.dataset.account
       : "") ||
     "";
-  if (period?.adjustment && ["income", "savings"].includes(f.treatment)) {
+  if ((period?.manual || period?.adjustment) && ["income", "savings"].includes(f.treatment)) {
     $("#scope").append(
       " · Manual opening salary ",
       maskedAmount(period.adjustment),
@@ -170,7 +183,7 @@ function filterTable(editedId) {
   }
   const { purchase, refund } = financialTotals(matches);
   const counter = $("#txn-count");
-  counter.textContent = `${count} of ${rows.length} transactions`;
+  counter.textContent = `${count} of ${period ? period.entries.length : (postedMembership?.size ?? rows.length)} transactions`;
   if (purchase || refund) {
     counter.append(
       "\nPurchases ",
@@ -195,6 +208,8 @@ function clearTableFilters() {
 function inspect(kind, options = {}) {
   fields().forEach((f) => (f.value = ""));
   scope = options;
+  if (options.period && options.period !== "all")
+    scope.identity = periodIdentity(reportPeriods.get(options.period));
   if (kind === "in" || kind === "out") $("#txn-direction").value = kind;
   else if (kind !== "all") $("#txn-treatment").value = kind;
   if (options.category) $("#txn-cat").value = options.category;
@@ -267,10 +282,20 @@ function downloadFile(blob, filename) {
   setTimeout(() => URL.revokeObjectURL(link.href), 1000);
 }
 
+function canPrint() {
+  return $("#comparison-panel").hidden || !!$("#comparison-table thead");
+}
+function printCharts() {
+  return $("#dashboard-content").hidden ? [] : all(".plotly-graph-div");
+}
+
 async function downloadPdf() {
   // Hold both the reporting cycle and visibility while capturing the charts.
   if ($("#pdf").disabled) return;
   const full = amountsVisible();
+  const report = $("#report"),
+    generation = dashboardGeneration;
+  report.inert = true;
   $("#pdf").disabled = true;
   $("#toggle-totals").disabled = true;
   $("#period-controls").inert = true;
@@ -278,7 +303,7 @@ async function downloadPdf() {
     await document.fonts.ready;
     await renderAllCharts();
     const images = [];
-    for (const chart of all(".plotly-graph-div")) {
+    for (const chart of printCharts()) {
       const img = new Image();
       img.className = "print-chart";
       img.alt = chart.getAttribute("aria-label");
@@ -305,7 +330,8 @@ async function downloadPdf() {
       await img.decode();
       images.push([chart, img]);
     }
-    if (full !== amountsVisible()) throw new Error("Visibility changed");
+    if (!report.isConnected || generation !== dashboardGeneration || full !== amountsVisible())
+      throw new Error("Report changed");
     for (const [chart, img] of images) chart.after(img);
     document.body.classList.add("print-ready");
     await window.print();
@@ -316,7 +342,8 @@ async function downloadPdf() {
   } finally {
     document.body.classList.remove("print-ready");
     all(".print-chart").forEach((i) => i.remove());
-    $("#pdf").disabled = false;
+    report.inert = false;
+    $("#pdf").disabled = !canPrint();
     $("#toggle-totals").disabled = false;
     $("#period-controls").inert = false;
   }
@@ -372,13 +399,26 @@ async function drawChart(el) {
 }
 
 function renderAllCharts() {
-  return Promise.all(all(".plotly-graph-div").map(renderChart));
+  return Promise.all(printCharts().map(renderChart));
+}
+
+function watchDashboard() {
+  if ($("#dashboard-content").hidden) return;
+  if (!chartObserver) return renderAllCharts();
+  for (const chart of all(".plotly-graph-div")) {
+    if (chart.id === "monthly" && window.Plotly) {
+      renderChart(chart).catch(() => {
+        chart.textContent = "Chart unavailable. See the report tables for exact values.";
+      });
+    } else chartObserver.observe(chart);
+  }
 }
 
 function observeCharts() {
+  chartObserver = null;
   figures = JSON.parse($("#figures").textContent);
   bindPeriods();
-  if (!window.IntersectionObserver) return renderAllCharts();
+  if (!window.IntersectionObserver) return watchDashboard();
   chartObserver = new IntersectionObserver(
     (entries) => {
       for (const { target, isIntersecting } of entries) {
@@ -391,7 +431,7 @@ function observeCharts() {
     },
     { rootMargin: "100px" },
   );
-  for (const chart of all(".plotly-graph-div")) chartObserver.observe(chart);
+  watchDashboard();
 }
 
 function bindDashboard(state = {}, editedId) {
@@ -447,8 +487,15 @@ function bindDashboard(state = {}, editedId) {
     editCategory(button.closest("tr"));
   };
   sortTable(sortKey, ascending);
+  const priorScope = scope;
   const charts = observeCharts();
-  if (scope.period && !reportPeriods.has(scope.period)) clearTableFilters();
+  if (priorScope !== scope) clearTableFilters();
+  else if (
+    scope.period &&
+    (!reportPeriods.has(scope.period) ||
+      (scope.identity && periodIdentity(reportPeriods.get(scope.period)) !== scope.identity))
+  )
+    clearTableFilters();
   else filterTable(editedId);
   return charts;
 }

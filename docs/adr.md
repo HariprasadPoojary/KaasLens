@@ -177,7 +177,7 @@ Use stable ADR identifiers. Add a record for a significant new decision or chang
 
 ## ADR-016 — Calendar month comparisons within one report
 
-- Status: Accepted
+- Status: Superseded by [ADR-036](#adr-036--spending-comparisons-by-reporting-view)
 - Related tasks: [Phase 10, P10.1–P10.6](../roadmap.md#phase-10-spending-comparisons) (backlog 4.1)
 
 **Context.** Users need to understand why spending changed between months. The first and last transactions describe activity, but they cannot establish statement coverage. A date filter can explicitly exclude part of a month. Reports must retain that distinction after corrections, reopening and offline download.
@@ -220,7 +220,7 @@ Suggest new variations in the report. Let users preview and confirm suggestions 
 | Refresh one saved report | Recompute automatic matches. Restore original grouping for removed matches. Preserve manual assignments by group ID through renames. Leave rows with deleted manual targets ungrouped and flag them for review. Preserve retention age. |
 | Use Private mode | Start with saved groups. Keep edits and assignments in that report's memory only and discard them with the session under [ADR-007](#adr-007--standard-and-private-analysis-lifecycles). |
 
-**Financial semantics.** Grouping changes presentation only. Aggregate all eligible transactions across payment methods before ranking. Follow [ADR-010](#adr-010--separate-cash-flow-and-financial-treatment) for purchases and refunds. Exclude income and internal transfers. Calculate signed net spending in integer paise and show all three amounts by merchant and category. Rank by descending net spending by default. Keep ungrouped rows in totals and preserve [Phase 10 comparisons](#adr-016--calendar-month-comparisons-within-one-report).
+**Financial semantics.** Grouping changes presentation only. Aggregate all eligible transactions across payment methods before ranking. Follow [ADR-010](#adr-010--separate-cash-flow-and-financial-treatment) for purchases and refunds. Exclude income and internal transfers. Calculate signed net spending in integer paise and show all three amounts by merchant and category. Rank by descending net spending by default. Keep ungrouped rows in totals and preserve [Phase 10 comparisons](#adr-036--spending-comparisons-by-reporting-view).
 
 **Rationale and alternatives.** Matching whole descriptions misses changing references. Automatically combining a brand's services can hide distinctions users care about. Confirmed aliases reduce repeat review. Keeping assignments with each report prevents a later mapping change from silently altering an export or a report regenerated after an unrelated correction. Updating every saved report automatically would lose that consistency.
 
@@ -250,7 +250,7 @@ Suggest new variations in the report. Let users preview and confirm suggestions 
 | Half-yearly | 6 calendar months | 3 |
 | Yearly | 12 calendar months | 3 |
 
-Keep month-end schedules at month-end. If a scheduled day is absent, use the last day of that month and restore the original day when available. Label dates as estimates. Apply [Phase 10 coverage evidence](#adr-016--calendar-month-comparisons-within-one-report) to the relevant account and full window, including any part in an adjacent month. Use the report period when assessing a gap. Transaction dates alone cannot establish full coverage.
+Keep month-end schedules at month-end. If a scheduled day is absent, use the last day of that month and restore the original day when available. Label dates as estimates. Apply [Phase 10 coverage evidence](#adr-036--spending-comparisons-by-reporting-view) to the relevant account and full window, including any part in an adjacent month. Use the statement coverage for the account even when the window crosses a payday. Transaction dates alone cannot establish full coverage.
 
 | Evidence | Report status |
 | --- | --- |
@@ -269,7 +269,7 @@ Apply Settings changes to future uploads. Preserve Standard report snapshots unt
 
 ## ADR-019 — Retrospective category budgets
 
-- Status: Accepted
+- Status: Superseded by [ADR-037](#adr-037--category-budgets-by-date-range-and-salary-cycle)
 - Related tasks: [Phase 13, P13.1–P13.7](../roadmap.md#phase-13-retrospective-category-budgets) (backlog 4.3)
 
 **Context.** Users review statements after spending has occurred. They need to compare a short upload or several months of transactions against category limits without entering transactions regularly or maintaining a history of budgets.
@@ -310,7 +310,7 @@ For example, May 15 through August 14 is one quarter. The monthly view shows two
 | Categorization rules | Selected | Effective rules including defaults when applicable, first-match order, categories, pattern syntax, direction and merchant origin under [ADR-011](#adr-011--ordered-direction-scoped-merchant-rules-and-individual-corrections) |
 | Merchant groups | Selected | Stable group identities, names and approved aliases under ADR-017 |
 | Recurring payments | Selected | Confirmed and dismissed patterns, schedules, amounts where applicable and scoped references under ADR-018 |
-| Budgets | Selected | Current category limits for each period, distinguishing zero from unset under ADR-019 |
+| Budgets | Selected | Current category limits for each period, distinguishing zero from unset under [ADR-037](#adr-037--category-budgets-by-date-range-and-salary-cycle) |
 | Registered accounts | Unchecked | Local registration and ownership settings under ADR-009 |
 
 **Privacy.** Exclude drafts, temporary Private changes, statements, transaction evidence, reports, sessions and credentials. Use portable references that do not disclose omitted account details. Keep Private changes temporary under [ADR-007](#adr-007--standard-and-private-analysis-lifecycles).
@@ -400,7 +400,7 @@ For example, May 15 through August 14 is one quarter. The monthly view shows two
 
 ## ADR-027 — Masked and full PDF exports
 
-- Status: Accepted
+- Status: Superseded for single-period print scope by [ADR-039](#adr-039--pdf-exports-for-the-selected-reporting-period). Visibility rules remain accepted.
 - Related task: [M17](../roadmap.md#review-reporting-and-settings)
 - Supersedes the print behavior in [ADR-012](#adr-012--offline-and-filtered-report-exports) and [ADR-026](#adr-026--report-amount-visibility)
 
@@ -498,13 +498,13 @@ Use [Playwright for Python](https://playwright.dev/python/) in an optional depen
 
 - Status: Accepted
 - Related tasks: [P16.1–P16.5](../roadmap.md#phase-16-flexible-reporting-cycles)
-- Extends [ADR-010](#adr-010--separate-cash-flow-and-financial-treatment) and [ADR-016](#adr-016--calendar-month-comparisons-within-one-report)
+- Extends [ADR-010](#adr-010--separate-cash-flow-and-financial-treatment) and [ADR-016](#adr-016--calendar-month-comparisons-within-one-report) (now [ADR-036](#adr-036--spending-comparisons-by-reporting-view))
 
 **Context.** A salary paid on the last working day can fund the next month's expenses. A single calendar grouping cannot show both the bank activity and the spending that salary funds. An upload or import filter may omit the previous payday entirely.
 
 **Decision.** Keep one confirmed transaction set. Derive period membership from stable row references and report preferences. Preserve posting dates, reconciliation, account cash flow and financial treatment. Calculate in integer paise. Use the same membership for totals, charts and drill-downs.
 
-- **Calendar Month** remains the default and retains calendar comparisons under ADR-016.
+- **Calendar Month** remains the default and retains calendar comparisons under [ADR-036](#adr-036--spending-comparisons-by-reporting-view).
 - **Budget Month** moves the primary Salary credit forward one calendar month by default. Users can move additional Salary credits individually. Keep other income, expenses and refunds on their bank dates. When prior pay is absent, allow a labelled manual opening amount once in the first budget month. Keep it out of bank rows and actual cash flow. Show salary allocated beyond the report separately, outside current budget income, savings and charts.
 - **Salary-to-Salary** groups all entries from the primary payday through the day before the next one. Offer it for multi-month reports with a qualifying payday. Show actual boundaries. Mark incomplete fragments Partial and omit them from default averages and comparisons. Flag an intervening month without a payday as an extended cycle and omit it from regular averages. A user may split the gap with a date alone. Never infer income or full coverage from activity dates.
 
@@ -529,3 +529,130 @@ Include the current choices and local calculation logic in downloaded HTML. A st
 **Rationale and alternatives.** Global settings could apply one report's salary decisions to another. A server-only calculation would prevent offline switching. A snapshot preserves the chosen view without requiring synchronization or new external storage.
 
 **Consequences.** Downloaded copies may contain a manually entered salary. Apply existing export privacy safeguards and explain the snapshot behavior. Verify that reopening, regeneration and offline switching agree for the same choices, that private sessions leave no saved preferences and that masked exports disclose no new amounts.
+
+## ADR-036 — Spending comparisons by reporting view
+
+- Status: Accepted
+- Related tasks: [P10.1–P10.6](../roadmap.md#phase-10-spending-comparisons), [P11.5](../roadmap.md#phase-11-merchant-grouping), [P12.3](../roadmap.md#phase-12-recurring-payments-and-subscriptions) and [P13.2](../roadmap.md#phase-13-retrospective-category-budgets)
+- Supersedes [ADR-016](#adr-016--calendar-month-comparisons-within-one-report). Applies [ADR-034](#adr-034--reporting-periods-and-salary-allocation) and [ADR-035](#adr-035--report-preferences-and-offline-copies).
+
+**Context.** A December salary may fund January, and a payday cycle can span both months. A comparison based only on posting months can disagree with the selected dashboard. A date filter alone cannot retrieve the rows behind allocated income.
+
+**Decision.** Compare two distinct periods in the same view of one confirmed report. Import statements together and resolve overlaps before analysis. Use the full report independently of transaction table filters. Keep arbitrary ranges and comparisons across saved reports outside Phase 10.
+
+| View | Membership and labels |
+| --- | --- |
+| Calendar Month (default) | Use the posting month and year for every row. |
+| Budget Month | Use the report’s salary allocations and label each month and year. Keep other rows on bank dates. Show the first month’s manual opening salary separately within income and savings. Flag missing prior pay and exclude income allocated beyond the report. |
+| Salary-to-Salary | Use the report’s inclusive cycle dates, including corrected boundaries. Skip Partial cycles by default. Label Extended cycles and allow comparison without adding them to regular averages. |
+
+Use the shared period calculations in `app/templates/js/periods.js` and stable row references for both figures and inspection. A period needs at least one confirmed member row. An allocated credit counts, but a manual adjustment alone cannot qualify a period. Default to the latest two eligible periods in chronological order. Allow nonadjacent selections. After changes to the view, dates, allocations or categories, revalidate the pair within its view. Explain any fallback or shortage of eligible periods.
+
+**Coverage.** Carry applied import bounds from preview confirmation and direct uploads through corrections, reopening and downloads. Keep only the evidence needed to evaluate the relevant dates and accounts. Do not retain extra identifiers or source rows. Two paydays establish boundaries only. A missing payday or quiet day cannot prove a statement gap.
+
+| Evidence for the pair, in order | Summary and categories |
+| --- | --- |
+| Either period is known to be incomplete, including a cutoff or a known gap | Show available figures with a warning. Hide all amount and percentage changes. |
+| Coverage is uncertain for either period, including older sessions without evidence | Show figures and eligible changes with a warning. |
+| Both periods have full coverage | Show figures and eligible changes without a coverage warning. |
+
+**Amounts and inspection.** Use integer paise and [ADR-010](#adr-010--separate-cash-flow-and-financial-treatment). Exclude internal transfers. Show purchases, refunds and net spending for both periods and each category. Deduct refunds in the period received from the same financial category, allowing negative spending. Treat an absent category in an available period as zero. Show income and savings (income less net spending) in the summary.
+
+Subtract the baseline from the comparison figure. Divide by the baseline for a percentage only when it is positive. Explain unavailable percentages. Inspect either side by replacing conflicting filters with the contributing rows. Show any manual adjustment outside the transaction list. Preserve the original bank dates and amounts in filtered CSV.
+
+**Rationale and alternatives.** Keeping calendar comparisons in every view would force users to reconcile different figures. Mixing views could count the same salary on both sides. Sharing period membership keeps totals and drill-downs consistent without changing bank activity.
+
+**Consequences.** Merchant grouping preserves all three comparisons. Recurring payment windows use posting dates and account coverage independently of cycle corrections. Keep Private choices in memory. Standalone HTML supports offline switching and inspection. Printing includes the selected comparison, warnings and full transaction list under the existing masking controls.
+
+## ADR-037 — Category budgets by date range and salary cycle
+
+- Status: Accepted
+- Related tasks: [P13.1–P13.7](../roadmap.md#phase-13-retrospective-category-budgets), [P14.1–P14.5 and P14.7](../roadmap.md#phase-14-rule-backup-and-restore) and [P15.11](../roadmap.md#phase-15-open-source-readiness-and-public-launch)
+- Supersedes [ADR-019](#adr-019--retrospective-category-budgets). Applies [ADR-034](#adr-034--reporting-periods-and-salary-allocation), [ADR-035](#adr-035--report-preferences-and-offline-copies) and [ADR-036](#adr-036--spending-comparisons-by-reporting-view).
+
+**Context.** A user may budget a fixed amount from one payday to the next. Calendar proration can change that amount with the length of the months. Budget Month allocates income and leaves category spending on its posting dates.
+
+**Decision.** Store one current limit per category for each of five independent frequencies in local Settings. Zero is a limit. Blank means unset. **Compare budget** opens the running app’s Budgets page for one report. Use its current confirmed rows and payday choices independently of table filters. Resolve stale or failed saves before using changed dates. Recalculate on demand without saving verdicts, limit history or effective dates.
+
+| Selection | Limit and boundaries |
+| --- | --- |
+| Monthly (default) | Use the monthly limit for each complete calendar month. Prorate the edges. If no full month fits, evaluate the short range once. |
+| Quarterly, half-yearly or yearly | Use the corresponding limit for each complete 3, 6 or 12 months from the statement start. Anchor each boundary to the original day, using month end if needed. End the previous period one day earlier. Prorate the remainder separately. |
+| Custom dates or partial calendar periods | Include both endpoints. For each month multiply the monthly limit by included days divided by actual days in that month. Sum exact shares and round once to the nearest paisa. |
+| Salary-to-Salary | Use Phase 16 boundaries from each payday or corrected start through the day before the next boundary. Apply the full cycle limit once per complete cycle, including an Extended cycle. Never substitute the monthly limit. |
+
+For April 16–May 15, a ₹6,000 monthly limit gives a custom allowance of ₹3,000 plus 15/31 of ₹6,000, or ₹5,903.23. If those dates form a complete salary cycle and its independent limit is ₹6,000, the allowance is ₹6,000.
+
+**Corrections.** Warn before a split increases the combined allowance. In the app, show the change for affected categories and allow cancellation. In a standalone copy, explain the rule without loading private limits or changing the saved report. Each complete resulting cycle gets its own full limit, even for one day. In a leap year, splitting January 26–February 29 at February 29 creates January 26–February 28 and February 29 alone. With full coverage and a ₹6,000 cycle limit, the combined allowance rises from ₹6,000 to ₹12,000. Undo restores one allowance. The correction creates no salary or bank row.
+
+**Coverage.** Respect import bounds and known gaps under ADR-036. If statement dates are unavailable, suggest the activity endpoints for confirmation or correction once per active report session. Keep confirmation in memory and allow narrower ranges. A payday correction cannot establish coverage. Quiet days alone do not show missing data.
+
+Show available spending and explain why balances and verdicts are withheld for missing limits, known gaps, unbounded cycle fragments or cycles clipped by the selected range. Offer a covered range or an explicit custom date comparison. A covered cycle with no purchases can still have a budget result.
+
+**Spending.** Use purchases less refunds received in the category during the period, in integer paise. Exclude income, transfers and estimates. Include budgeted categories without activity. Compare signed spending with the limit for an under, met or over verdict. Clamp remaining funds between zero and the limit. Overspending is the positive excess, otherwise zero. A net refund cannot increase the allowance.
+
+**Rationale and alternatives.** A separate limit makes the allowance predictable across payday intervals. Sharing one limit after a split would leave two corrected periods competing for one budget. The warning makes the effect of creating another period explicit.
+
+**Consequences.** Under [ADR-020](#adr-020--selective-local-backup-and-restore), include the cycle limit in Budgets. For a supported older Budgets section with no cycle value, preview it as unset and flag limits that replacement would clear. Leave absent or unselected sections unchanged. Exclude report preferences and temporary Private edits from backups and recovery files.
+
+Restoring limits may change a later budget review. Preserve the report, retention age and prior downloads. Discard temporary Private changes on exit or expiry. Keep settings and the Budgets action out of standalone reports and preserve existing print and CSV behavior.
+
+## ADR-038 — Browsing one reporting period at a time
+
+- Status: Superseded for printing by [ADR-039](#adr-039--pdf-exports-for-the-selected-reporting-period). Browsing rules remain accepted.
+- Related tasks: [P10.1–P10.6](../roadmap.md#phase-10-spending-comparisons)
+- Extends [ADR-036](#adr-036--spending-comparisons-by-reporting-view). Applies [ADR-034](#adr-034--reporting-periods-and-salary-allocation) and [ADR-035](#adr-035--report-preferences-and-offline-copies).
+
+**Context.** Users want to read a complete monthly or payday report even when they have no second period to compare. Filtering the transaction table alone leaves dashboard totals unchanged and can hide salary credited in an earlier month.
+
+**Decision.** Keep one confirmed report. Start with All periods and let users select a period directly or step through periods in order. Derive the full schedule and allocations before selecting rows. Use month and year for Calendar Month and Budget Month, and inclusive start and end dates for Salary-to-Salary. Allow Partial, Extended and corrected cycles to be browsed with their labels and coverage warnings. Explain periods without matching activity. Keep comparison eligibility separate.
+
+Recalculate the dashboard from the selected period, including rankings before any top results are taken. Keep import checks, reconciliation and the comparison choices tied to the full report. Preserve a valid selection after edits. If a change of view or payday invalidates the selection, return to All periods and explain why.
+
+| When viewing January in Budget Month | Where the credit appears |
+| --- | --- |
+| December salary allocated to January | January income, savings and their drill-downs, with the December posting date |
+| January salary allocated to February | January bank cash flow and posted transactions, then February budget income if February is in the report |
+| Manual opening salary for January | A separate adjustment to income and savings, excluded from bank rows and cash flow |
+
+**Rationale and alternatives.** A date filter cannot express these allocations. Generating separate reports for each month could lose the preceding salary or the next payday. Shared period membership keeps each figure consistent with the same period in a comparison.
+
+**Consequences.** Keep navigation local to the open report and available offline. Clearing a drill-down restores the period’s posted transactions. CSV exports the matching rows with original dates. Label printing as covering the full report under [ADR-027](#adr-027--masked-and-full-pdf-exports), then restore the on-screen selection. Standalone HTML retains all periods, so choosing one period does not restrict what a recipient can see.
+
+## ADR-039 — PDF exports for the selected reporting period
+
+- Status: Accepted
+- Related tasks: [P10.3–P10.6](../roadmap.md#phase-10-spending-comparisons), [P11.6](../roadmap.md#phase-11-merchant-grouping), [P12.7](../roadmap.md#phase-12-recurring-payments-and-subscriptions) and [P15.7](../roadmap.md#phase-15-open-source-readiness-and-public-launch)
+- Supersedes the whole-report requirement when printing a single period in [ADR-027](#adr-027--masked-and-full-pdf-exports) and [ADR-038](#adr-038--browsing-one-reporting-period-at-a-time). Retains the print paths in [ADR-033](#adr-033--browser-printing-and-chart-capture) and period calculations in [ADR-034](#adr-034--reporting-periods-and-salary-allocation).
+
+**Context.** A user reviewing one month or payday cycle needs a PDF of that period. Printing every transaction could disclose unrelated activity and leave the printed totals inconsistent with the rows.
+
+**Decision.** Download PDF and browser printing follow the active dashboard selection, including in standalone HTML. Identify the view, period and visibility mode before printing and in the output. Use the same selection for the header, summaries, charts, rankings, warnings and transaction section. All periods retains whole-report printing. Comparison printing follows [ADR-036](#adr-036--spending-comparisons-by-reporting-view).
+
+| Selected view | Contents of a Full PDF for one period |
+| --- | --- |
+| Calendar Month | Use the selected month and year for financial totals, cash flow and all posted transactions. |
+| Budget Month | Use allocated income and savings. Show cash flow and transactions posted in the chosen month. Explain incoming and outgoing salary allocations separately with original dates. A manual opening amount is an adjustment only. |
+| Salary-to-Salary | Include the starting payday through the day before the next boundary. Honor corrections and show the actual dates, Partial or Extended labels and coverage warnings. |
+
+For example, January’s Budget Month PDF can explain a salary credited in December without including December’s transaction list. A January salary allocated to February appears once in January’s posted rows and contributes to February’s budget income.
+
+**Visibility.** Full includes every posted row in scope, independent of table filters, drill-downs and pagination. Masked omits the transaction section and hides monetary values, including allocations, adjustments, chart labels and amounts in notes under [ADR-029](#adr-029--protect-temporary-edits-and-masked-exports). Exclude unrelated transaction details, summaries and comparisons in both modes.
+
+**Rationale and alternatives.** Exporting a filtered table would miss the period’s charts and could omit payments hidden by a search. Reusing the active dashboard selection keeps the output consistent with the figures the user reviewed.
+
+**Consequences.** Hold the view, period, data revision and visibility fixed while preparing charts. If preparation fails or the selection becomes invalid, explain how to retry without falling back to the whole report. Restore the on-screen period and table state after printing, cancellation or failure. Filtered CSV and interactive HTML retain their existing scope.
+
+## ADR-040 — Evidence for incomplete statement coverage
+
+- Status: Accepted
+- Related tasks: [P10.1–P10.6](../roadmap.md#phase-10-spending-comparisons)
+- Applies [ADR-036](#adr-036--spending-comparisons-by-reporting-view) and [ADR-039](#adr-039--pdf-exports-for-the-selected-reporting-period)
+
+**Context.** The current importers establish posting dates and applied filters. They cannot certify continuous statement coverage for every account. Review can also omit a candidate with a known date.
+
+**Decision.** Keep inclusive filter bounds and distinct in-range dates of explicitly skipped candidates in the confirmed dataframe metadata. Apply them to the combined report, which covers all included accounts. An affected period is incomplete. An excluded duplicate retains its confirmed counterpart and creates no gap. A Partial cycle is incomplete by definition. Otherwise show uncertain coverage, including when regenerating older sessions without this evidence.
+
+**Rationale and alternatives.** Using first and last transactions, a matching balance or two paydays as evidence of continuity would make unjustified claims about missing dates. Preserving the dates alone supports offline checks without additional account identifiers, source records or a second store.
+
+**Consequences.** A dated skip conservatively suppresses changes even if the skipped entry would have had no financial effect. An undated skip cannot be assigned to a particular period. Private reports retain evidence only in memory unless the user downloads a copy. Revisit the evidence model if a future importer can validate continuous account coverage.

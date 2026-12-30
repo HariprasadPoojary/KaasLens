@@ -1,6 +1,12 @@
 repos:
   - repo: local
     hooks:
+      - id: no-commit-on-main
+        name: Prevent commits on main
+        entry: uv run --no-sync python scripts/check_branch.py
+        language: system
+        pass_filenames: false
+        always_run: true
       - id: check-version
         name: Check application version
         entry: uv run --no-sync python scripts/check_version.py

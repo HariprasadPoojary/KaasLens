@@ -11,7 +11,14 @@ from threading import Thread
 import pdfplumber
 import pytest
 import uvicorn
-from playwright.sync_api import Browser, ConsoleMessage, Page, expect, sync_playwright
+from playwright.sync_api import (
+    FilePayload,
+    Browser,
+    ConsoleMessage,
+    Page,
+    expect,
+    sync_playwright,
+)
 
 import app.categorization.rules_store as rules
 import app.fast_api as api
@@ -396,7 +403,12 @@ def test_pdf_review_and_reopen(page: Page, mode: str, tmp_path: Path) -> None:
 
 
 def printed_report(page: Page, button: bool, target: Path) -> str:
+    charts = page.locator("#dashboard-content:not([hidden]) .plotly-graph-div").count()
     if button:
+        if page.locator("#comparison-panel").is_visible():
+            assert charts == 0
+        elif page.locator("#share").count():
+            assert charts == 4
         # Let Chromium print while the real button's decoded images are mounted.
         page.evaluate("""() => {
             window.print = () => new Promise(resolve => window.finishPrint = resolve);
@@ -405,7 +417,7 @@ def printed_report(page: Page, button: bool, target: Path) -> str:
         page.wait_for_function("!!window.finishPrint")
         expect(page.locator("#toggle-totals")).to_be_disabled()
         expect(page.locator("#period-controls")).to_have_js_property("inert", True)
-        expect(page.locator(".print-chart")).to_have_count(4)
+        expect(page.locator(".print-chart")).to_have_count(charts)
     try:
         page.pdf(path=target, format="A4", print_background=True)
     finally:
@@ -427,7 +439,7 @@ def printed_report(page: Page, button: bool, target: Path) -> str:
                 assert "Description" in text and "Amount" in text
             texts.append(text)
         if button:
-            assert sum(len(sheet.images) for sheet in pdf.pages) >= 4
+            assert sum(len(sheet.images) for sheet in pdf.pages) >= charts
         return "\n".join(texts)
 
 
@@ -1206,10 +1218,18 @@ def test_period_business_and_legacy_isolation(page: Page) -> None:
     page.locator("#confirm-btn").click()
     page.locator("#txn-table tbody tr").first.wait_for()
     legacy = api.REPORT_DIR / f"report_{page.url.split('/')[-1]}.html"
+    import pickle
+
+    session_path = api.SESSION_DIR / f"{page.url.split('/')[-1]}.pkl"
+    data = pickle.loads(session_path.read_bytes())
+    data["df"].attrs.pop("coverage", None)
+    session_path.write_bytes(pickle.dumps(data))
     legacy.write_text("older template", encoding="utf8")
     page.reload()
     expect(page.locator('#period-modes [value="calendar"]')).to_be_checked()
     expect(page.locator("#period-status")).to_contain_text("automatically")
+    page.locator("#browse-period").select_option(index=1)
+    expect(page.locator("#coverage-note")).to_contain_text("uncertain")
 
 
 def test_period_private_expiry(page: Page, tmp_path: Path) -> None:
@@ -1409,3 +1429,509 @@ def test_period_budget_print_and_pending_download(page: Page, tmp_path: Path) ->
         ):
             assert private not in masked
     assert page.evaluate("window.maskedAxis") is False
+
+
+def test_comparison_coverage(page: Page) -> None:
+    period_report(page, b"2024-12-10,Market,-25\n", december_only=True)
+    page.reload()
+    page.locator("#txn-table tbody tr").first.wait_for()
+    assert page.evaluate("""() => {
+        const evidence = JSON.parse($("#statement-coverage").textContent);
+        const cycle = {key:"2024-11-29",end:"2024-12-29"};
+        return [evidence, periodCoverage({key:"2024-12"}, evidence),
+            periodCoverage(cycle, evidence), periodCoverage(cycle),
+            periodCoverage(cycle, {gaps:["2024-12-10"]})];
+    }""") == [
+        {"start": "2024-12-01", "end": "2024-12-31", "gaps": []},
+        "uncertain",
+        "incomplete",
+        "uncertain",
+        "incomplete",
+    ]
+    for start, end, expected in [
+        ("", "2024-11-15", "incomplete"),
+        ("2024-11-10", "", "incomplete"),
+        ("", "", "uncertain"),
+    ]:
+        response = page.request.post(
+            "/analyze",
+            multipart={
+                "files": {
+                    "name": "dates.csv",
+                    "mimeType": "text/csv",
+                    "buffer": b"Date,Description,Amount\n2024-11-15,Shop,-5\n",
+                },
+                "date_from": start,
+                "date_to": end,
+            },
+        )
+        url = response.json()["report_url"]
+        page.goto(url)
+        assert (
+            page.evaluate(
+                'periodCoverage({key:"2024-11"},JSON.parse($("#statement-coverage").textContent))'
+            )
+            == expected
+        )
+        evidence = page.locator("#statement-coverage").text_content()
+        assert evidence and evidence in page.request.get(url + "/download").text()
+
+
+def test_comparison_calculations(page: Page) -> None:
+    period_report(
+        page,
+        b"2024-10-12,Zomato,-5000\n2024-11-01,Market,-2000\n2024-11-15,Zomato refund,3000\n2024-12-31,Salary,85000\n2025-01-01,January,-0.01\n2025-01-31,Salary,90000\n",
+    )
+    pair = page.evaluate("""() => {
+      const [oct, nov] = reportingSchedule(rows,{mode:"calendar"},{}).periods;
+      return comparePeriods(oct,nov);
+    }""")
+    assert pair["summary"][3] == {
+        "kind": "expenses",
+        "before": 500000,
+        "after": -100000,
+        "change": -600000,
+        "percent": "-120.0",
+    }
+    assert pair["summary"][0]["percent"] is None
+    assert page.evaluate("[changePercent(23,2000),changePercent(-23,2000)]") == [
+        "1.2",
+        "-1.2",
+    ]
+    assert len(pair["categories"]) == 2
+    for side, expected in [("before", 500000), ("after", -100000)]:
+        assert sum(c["figures"][2][side] for c in pair["categories"]) == expected
+    assert page.evaluate("""() => {
+        const {periods,nextMonth}=reportingSchedule(rows,{mode:"budget",opening:"100.50"},{});
+        const [oct,nov,dec,jan]=periods;
+        return [oct.adjustment,oct.entries.length,dec.income,jan.income,jan.savings,nextMonth.income,
+          comparePeriods(nov,oct).summary[3].percent,jan.entries.find(r=>r.salary).date,
+          financialTotals([...jan.entries,{treatment:"transfer",paise:99999}]).savings];
+    }""") == [10050, 1, 0, 8500000, 8499999, 9000000, None, "2024-12-31", 8499999]
+    assert page.evaluate("""() => {
+        const [a,b] = reportingSchedule(rows,{mode:"calendar"},{end:"2024-11-15"}).periods;
+        const pair=comparePeriods(a,b);
+        return [...pair.summary,...pair.categories.flatMap(c=>c.figures)].every(f=>f.change===null && f.percent===null);
+    }""")
+
+
+def test_browse_comparisons(page: Page) -> None:
+    period_report(
+        page,
+        b"2023-12-01,Shop,-10\n2023-12-29,Salary,100\n2024-01-02,Market,-25\n2024-01-30,Salary,200\n2024-03-01,Zomato,-14\n2024-03-28,Salary,300\n",
+    )
+    page.locator("#toggle-totals").click()
+    picker = page.locator("#browse-period")
+    summary = page.locator("#financial-summary")
+    records = page.locator("#txn-table tbody tr")
+    original = summary.inner_text()
+    expect(picker).to_have_value("")
+    assert page.locator("#browse-controls button").evaluate_all(
+        "buttons => buttons.every(button=>button.offsetHeight < 50 && button.scrollWidth<=button.clientWidth)"
+    )
+    picker.select_option("2023-12")
+    expect(page.locator("#previous-period")).to_be_disabled()
+    expect(summary).to_contain_text("₹90.00")
+    page.locator("#next-period").press("Enter")
+    expect(picker).to_have_value("2024-01")
+    expect(page.locator("#cash-accounts")).to_contain_text("₹175.00")
+    expect(page.locator("#merchants")).to_contain_text("Market")
+    expect(records).to_have_count(2)
+    assert page.evaluate("figures.daily.data[0].x") == ["2024-01-02"]
+    page.locator("#next-period").click()
+    expect(page.locator("#coverage-note")).to_contain_text("No confirmed")
+    expect(records).to_have_count(0)
+    expect(page.locator("#daily")).to_have_count(0)
+    picker.select_option("2024-03")
+    expect(page.locator("#next-period")).to_be_disabled()
+    page.locator("#previous-period").click()
+    picker.select_option("")
+    assert summary.inner_text() == original
+    picker.select_option("2023-12")
+    page.locator("#txn-search").fill("no match")
+    compare = page.locator("#compare-periods")
+    compare.click()
+    expect(page.locator("#baseline")).to_have_value("2024-01")
+    expect(page.locator("#comparison")).to_have_value("2024-03")
+    expect(page.locator('#comparison option[value="2024-01"]')).to_be_disabled()
+    page.locator("#baseline").select_option("2023-12")
+    table = page.locator("#comparison-table")
+    expect(table).to_contain_text("40.0%")
+    page.set_viewport_size({"width": 320, "height": 710})
+    assert page.evaluate("document.documentElement.scrollWidth<=innerWidth")
+    compare.click()
+    expect(picker).to_have_value("2023-12")
+    select_period(page, "budget")
+    picker.select_option("2023-12")
+    page.locator("#next-period").click()
+    expect(summary).to_contain_text("₹75.00")
+    expect(records).to_have_count(2)
+    compare.click()
+    expect(page.locator("#baseline")).to_have_value("2024-02")
+    expect(table).to_contain_text("₹200.00")
+    page.locator("#baseline").select_option("2024-01")
+    expect(table).to_contain_text("₹100.00")
+    compare.click()
+    select_period(page, "salary")
+    picker.select_option(index=1)
+    expect(page.locator("#coverage-note")).to_contain_text("Incomplete")
+    picker.select_option(index=3)
+    expect(summary).to_contain_text("Extended")
+    compare.click()
+    expect(table).to_contain_text("Extended")
+    expect(table).not_to_contain_text("Partial")
+    page.locator("#payday-settings summary").click()
+    page.locator("#boundary").fill("2024-02-29")
+    page.locator("#correction-form button").first.click()
+    expect(table).to_contain_text("Corrected start")
+    expect(page.locator("#navigation-note")).to_contain_text("changed")
+    compare.click()
+    expect(picker).to_have_value("")
+    picker.select_option(index=4)
+    expect(records).to_have_count(1)
+    expect(summary).to_contain_text("Corrected start")
+    page.locator("#next-period").click()
+    expect(summary).to_contain_text("Partial")
+
+
+def test_browse_one_month(page: Page) -> None:
+    period_report(page, b"2024-01-05,Market,-1\n")
+    expect(page.locator("#compare-periods")).to_be_disabled()
+    page.locator("#browse-period").select_option("2024-01")
+    expect(page.locator("#next-period")).to_be_disabled()
+    expect(page.locator("#previous-period")).to_be_disabled()
+    expect(page.locator("#navigation-note")).to_contain_text(
+        "upload statements together"
+    )
+
+
+@pytest.mark.parametrize("mode", ["standard", "private"])
+def test_comparison_inspection(page: Page, mode: str) -> None:
+    if mode == "private":
+        page.locator('[value="private"]').first.check()
+    page.locator(".date-options summary").click()
+    page.locator("#date-to").fill("2025-01-15")
+    period_report(
+        page,
+        b"2024-12-01,Rent,-45000\n2024-12-31,Salary,85000\n2025-01-01,Zomato,-55\n2025-01-03,Zomato refund,25\n2025-01-14,Market,-1\n",
+    )
+    page.locator("#toggle-totals").click()
+    select_period(page, "budget")
+    page.locator("#payday-settings summary").click()
+    page.locator("#opening").fill("80000")
+    page.locator("#opening").press("Enter")
+    picker = page.locator("#browse-period")
+    picker.select_option("2025-01")
+    page.locator("#txn-search").fill("no match")
+    page.locator('#financial-summary [data-kind="income"]').click()
+    records = page.locator("#txn-table tbody tr")
+    expect(records).to_have_count(1)
+    expect(records).to_contain_text("31 Dec 2024")
+    expect(records).to_contain_text("Allocated to Jan 2025")
+    page.locator('#filters [type="reset"]').click()
+    expect(records).to_have_count(3)
+    page.locator("#compare-periods").click()
+    table = page.locator("#comparison-table")
+    expect(page.locator("#coverage-note")).to_contain_text("Changes are hidden")
+    expect(table.locator("thead th")).to_have_count(3)
+    table.locator('button[data-kind="savings"]').first.click()
+    expect(page.locator("#scope")).to_contain_text("₹80,000.00")
+    expect(records).to_have_count(1)
+    expect(records).to_contain_text("Rent")
+    dining = table.locator("tbody").filter(has_text="Dining")
+    for kind, count in [("purchase", 1), ("refund", 1), ("expenses", 2)]:
+        dining.locator(f'button[data-kind="{kind}"]').last.click()
+        expect(records).to_have_count(count)
+        expect(page.locator("#txn-table tbody")).not_to_contain_text("Market")
+    expect(page.locator("#txn-count")).to_contain_text("₹30.00")
+    page.get_by_role("button", name="Edit category for Zomato", exact=True).click()
+    page.locator("#category").select_option("Groceries")
+    if page.locator("#remember").is_visible():
+        page.locator("#remember").uncheck()
+    page.get_by_role("button", name="Save category").click()
+    expect(page.locator("#feedback")).to_contain_text("Category saved")
+    expect(page.locator("#baseline")).to_have_value("2024-12")
+    expect(page.locator("#comparison")).to_have_value("2025-01")
+    expect(dining).to_contain_text("−₹25.00")
+    expect(table).to_contain_text("₹84,969.00")
+    expect(table.locator("thead th")).to_have_count(3)
+    page.locator("#compare-periods").click()
+    expect(picker).to_have_value("2025-01")
+    expect(records).to_have_count(3)
+    if mode == "private":
+        url = page.url
+        page.locator("#end-private").click()
+        page.wait_for_url("**/")
+        assert page.request.get(url).status == 404
+        for folder in (api.DATA_DIR, api.REPORT_DIR, api.SESSION_DIR, api.UPLOAD_DIR):
+            assert not list(folder.iterdir())
+        return
+    page.reload()
+    expect(picker).to_have_value("")
+    expect(
+        page.get_by_role("button", name="Edit category for Zomato", exact=True)
+    ).to_have_text("Groceries")
+    picker.select_option("2025-01")
+    page.locator('#financial-summary [data-kind="income"]').click()
+    page.locator("button.edit").click()
+    page.locator("#category").select_option("Income")
+    if page.locator("#remember").is_visible():
+        page.locator("#remember").uncheck()
+    page.get_by_role("button", name="Save category").click()
+    expect(page.locator("#feedback")).to_contain_text("Category saved")
+    expect(page.locator('#period-modes [value="salary"]')).to_be_disabled()
+    expect(picker).to_have_value("2025-01")
+    expect(records).to_have_count(0)
+    page.locator("#previous-period").click()
+    expect(records).to_have_count(2)
+
+
+@pytest.mark.parametrize("offline", [False, True])
+def test_selected_pdf(page: Page, tmp_path: Path, offline: bool) -> None:
+    period_report(
+        page,
+        b"2023-12-10,DecemberShop,-65.43\n2023-12-31,Salary Before,8900.12\n2024-01-02,JanuaryShop INR 35.67,-35.67\n2024-01-27,Salary After,9012.34\n2024-02-29,LeapShop,-14.89\n2024-03-27,CycleEnd,-12\n2024-03-28,Salary March,9234.56\n",
+    )
+    if offline:
+        with page.expect_download() as download:
+            page.locator("#download-html").click()
+        path = tmp_path / "whole.html"
+        download.value.save_as(path)
+        page.context.set_offline(True)
+        page.goto(path.as_uri())
+    picker = page.locator("#browse-period")
+    page.locator("#toggle-totals").click()
+    for mode, view, key, detail, include, exclude in [
+        (
+            "calendar",
+            "Calendar Month",
+            "2024-01",
+            "Jan 2024",
+            "JanuaryShop",
+            "DecemberShop",
+        ),
+        (
+            "budget",
+            "Budget Month",
+            "2024-01",
+            "Jan 2024",
+            "JanuaryShop",
+            "DecemberShop",
+        ),
+        (
+            "salary",
+            "Salary-to-Salary",
+            "2024-02-29/2024-03-27",
+            "Corrected start",
+            "LeapShop",
+            "JanuaryShop",
+        ),
+    ]:
+        page.locator(f'#period-modes [value="{mode}"]').check()
+        if mode == "budget":
+            page.locator("#payday-settings summary").click()
+            page.locator("#opening").fill("7788.99")
+            page.locator("#opening").press("Enter")
+            picker.select_option("2023-12")
+            opening = printed_report(page, False, tmp_path / "opening.pdf")
+            assert "7,788.99" in opening and "JanuaryShop" not in opening
+        if mode == "salary":
+            page.locator("#boundary").fill("2024-02-29")
+            page.locator("#correction-form button").first.click()
+            picker.select_option(index=1)
+            partial = printed_report(page, True, tmp_path / "partial.pdf")
+            assert (
+                "Partial" in partial
+                and "DecemberShop" in partial
+                and "Salary Before" not in partial
+            )
+        picker.select_option(key)
+        page.locator("#txn-search").fill("no match")
+        expect(page.locator("#pdf-scope")).to_contain_text(detail)
+        for button in [False, True]:
+            output = printed_report(page, button, tmp_path / f"{mode}-{button}.pdf")
+            assert view in output and detail in output and "Full report" in output
+            assert (
+                include in output
+                and exclude not in output
+                and "Salary March" not in output
+            )
+            assert "7,788.99" not in output and "9,234.56" not in output
+            assert "Coverage is uncertain" in output and "Import review" not in output
+            if mode == "budget":
+                assert (
+                    "31 Dec 2023" in output
+                    and "8,864.45" in output
+                    and "Salary Before" not in output
+                )
+            if mode == "salary":
+                assert "CycleEnd" in output and "Salary After" not in output
+            expect(page.locator("#txn-search")).to_have_value("no match")
+            expect(picker).to_have_value(key)
+            page.locator("#toggle-totals").click()
+            masked = printed_report(
+                page, button, tmp_path / f"hidden-{mode}-{button}.pdf"
+            )
+            assert (
+                "Masked report" in masked
+                and "₹" not in masked
+                and exclude not in masked
+            )
+            assert all(
+                value not in masked
+                for value in (
+                    "35.67",
+                    "8,900.12",
+                    "9,012.34",
+                    "14.89",
+                    "7,788.99",
+                    "Salary After",
+                )
+            )
+            page.locator("#toggle-totals").click()
+    page.locator("#compare-periods").click()
+    for button in [False, True]:
+        comparison = printed_report(page, button, tmp_path / f"comparison-{button}.pdf")
+        assert "Spending comparison" in comparison and "Net spending" in comparison
+        assert "DecemberShop" in comparison and "Salary March" in comparison
+        page.locator("#toggle-totals").click()
+        masked = printed_report(page, button, tmp_path / "comparison-hidden.pdf")
+        assert (
+            "₹" not in masked
+            and "DecemberShop" not in masked
+            and "Net spending" in masked
+        )
+        page.locator("#toggle-totals").click()
+
+
+def test_overlapping_comparison_exports(page: Page, tmp_path: Path) -> None:
+    import csv
+
+    header = b"Bank,Example Bank\nAccount Number,1234567890\nDate,Description,Amount,Transaction ID\n"
+    cafe = b"2024-10-01,Cafe,-25.01,TX-A\n"
+    files: list[FilePayload] = [
+        {
+            "name": "first.csv",
+            "mimeType": "text/csv",
+            "buffer": header + cafe + b"2024-10-01,Cafe,-25.01,TX-B\n",
+        },
+        {
+            "name": "second.csv",
+            "mimeType": "text/csv",
+            "buffer": header + cafe + b"2024-11-03,Market,broken,TX-C\n",
+        },
+    ]
+    page.locator("#file-input").set_input_files(files)
+    page.locator("#analyze-btn").click()
+    expect(page.locator("#confirm-btn")).to_be_disabled()
+    page.get_by_role("textbox", name="Signed amount").fill("-12.00")
+    page.get_by_role("button", name="Save correction").click()
+    expect(page.get_by_text("Excluded copies (1)")).to_be_visible()
+    page.locator("#confirm-btn").click()
+    page.locator("#toggle-totals").click()
+    picker = page.locator("#browse-period")
+    picker.select_option("2024-10")
+    expect(page.locator("#financial-summary")).to_contain_text("₹50.02")
+    page.locator("#next-period").click()
+    expect(page.locator("#financial-summary")).to_contain_text("₹12.00")
+    page.locator("#compare-periods").click()
+    table = page.locator("#comparison-table")
+    expect(table).to_contain_text("−₹38.02")
+    expect(table).to_contain_text("-76.0%")
+    page.locator("#swap-periods").click()
+    expect(table).to_contain_text("316.8%")
+    table.locator('button[data-kind="purchase"]').nth(1).click()
+    expect(page.locator("#txn-table tbody tr")).to_have_count(2)
+    with page.expect_download() as filtered:
+        page.locator("#csv").click()
+    with filtered.value.path().open(encoding="utf-8-sig") as stream:
+        assert [(r["date"], r["amount"]) for r in csv.DictReader(stream)] == [
+            ("2024-10-01", "-25.01")
+        ] * 2
+    page.locator("#compare-periods").click()
+    expect(picker).to_have_value("2024-11")
+    text = printed_report(page, False, tmp_path / "corrected.pdf")
+    assert "Market" in text and "Cafe" not in text and "12.00" in text
+
+
+def test_gap_inside_paydays(page: Page) -> None:
+    page.locator("#file-input").set_input_files(
+        {
+            "name": "gap.csv",
+            "mimeType": "text/csv",
+            "buffer": b"Date,Description,Amount\n2024-01-27,Salary,700\n2024-02-21,Incomplete,broken\n2024-02-27,Salary,600\n2024-03-27,Salary,500\n",
+        }
+    )
+    page.locator("#analyze-btn").click()
+    page.get_by_role("button", name="Skip row").click()
+    page.locator("#confirm-btn").click()
+    select_period(page, "salary")
+    page.locator("#compare-periods").click()
+    expect(page.locator("#coverage-note")).to_contain_text(
+        "Incomplete coverage for 2024-01-27"
+    )
+    expect(page.locator("#comparison-table thead th")).to_have_count(3)
+    page.locator("#comparison").select_option(index=2)
+    expect(page.locator("#comparison-table")).to_contain_text("Partial")
+    expect(page.locator("#comparison-table thead th")).to_have_count(3)
+
+
+def test_selected_retry(page: Page, tmp_path: Path) -> None:
+    period_report(
+        page,
+        b"2023-12-31,Outside,-111\n"
+        + b"".join(f"2024-01-03,Inside{i:02},-2\n".encode() for i in range(55))
+        + b"2024-01-12,OtherShop,-3\n",
+    )
+    page.locator("#toggle-totals").click()
+    picker = page.locator("#browse-period")
+    picker.select_option("2024-01")
+    page.locator("#txn-search").fill("Inside")
+    page.locator(".pager .next").first.click()
+    page.evaluate("""() => {
+        const original=HTMLImageElement.prototype.decode;
+        HTMLImageElement.prototype.decode=function(){
+            HTMLImageElement.prototype.decode=original;
+            return Promise.reject(new Error("test"));
+        };
+    }""")
+    errors = []
+
+    def dismiss(dialog):
+        errors.append(dialog.message)
+        dialog.dismiss()
+
+    page.once("dialog", dismiss)
+    page.locator("#pdf").click()
+    expect(page.locator("#pdf")).to_be_enabled()
+    assert errors and "retry" in errors[0]
+    page.evaluate("window.print=()=>{}")
+    page.locator("#pdf").click()
+    expect(page.locator("#pdf")).to_be_enabled()
+    for button in [True, False]:
+        output = printed_report(page, button, tmp_path / f"retry-{button}.pdf")
+        assert "Outside" not in output and "OtherShop" in output
+        assert all(f"Inside{i:02}" in output for i in range(55))
+        expect(page.locator("#txn-table tbody tr")).to_have_count(5)
+        expect(picker).to_have_value("2024-01")
+        expect(page.locator("#txn-search")).to_have_value("Inside")
+    picker.select_option("")
+    assert "Outside" in printed_report(page, False, tmp_path / "all.pdf")
+
+
+def test_period_rankings(page: Page) -> None:
+    lines = [f"2024-01-02,Vendor{i:02},-100" for i in range(18)]
+    lines.extend(f"2024-01-02,UPI/CR/Shop{i:02},-200" for i in range(12))
+    lines.extend(["2024-02-01,Cafe,-2", "2024-02-02,UPI/CR/Kiosk,-3"])
+    period_report(page, ("\n".join(lines) + "\n").encode())
+    picker = page.locator("#browse-period")
+    expect(page.locator("#merchants")).not_to_contain_text("Cafe")
+    expect(page.locator("#upi")).not_to_contain_text("Kiosk")
+    picker.select_option("2024-02")
+    expect(page.locator("#merchants")).to_contain_text("Cafe")
+    expect(page.locator("#upi")).to_contain_text("Kiosk")
+    page.locator("#upi button").click()
+    expect(page.locator("#txn-table tbody tr")).to_have_count(1)
+    picker.select_option("")
+    expect(page.locator("#merchants tbody tr")).to_have_count(15)
+    expect(page.locator("#upi tbody tr")).to_have_count(10)
