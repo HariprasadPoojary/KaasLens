@@ -650,7 +650,7 @@ Follow [ADR-021](docs/adr.md#adr-021--public-repository-and-private-reporting), 
 
 **In progress.** Choose Calendar Month, Budget Month or Salary-to-Salary inside a generated report. Calendar Month remains the default. Budget Month works independently of the category limits in Phase 13.
 
-Follow [ADR-034](docs/adr.md#adr-034--reporting-periods-and-salary-allocation) and [ADR-035](docs/adr.md#adr-035--report-preferences-and-offline-copies). Phase 16A establishes salary eligibility and period totals. Phase 16B calculates allocations and cycle boundaries. Dashboard controls and persistence follow in 16C, and export and release checks in 16D.
+Follow [ADR-034](docs/adr.md#adr-034--reporting-periods-and-salary-allocation) and [ADR-035](docs/adr.md#adr-035--report-preferences-and-offline-copies). Phase 16A establishes salary eligibility and period totals. Phase 16B calculates allocations and cycle boundaries. Phase 16C adds dashboard controls and per-report preferences. Export and release checks remain in 16D.
 
 ### 16A. Salary rules and financial checks
 
@@ -678,10 +678,18 @@ Template 28 embeds both calculations in the report. They share the same primary 
 
 ### 16C. Dashboard and saved reports
 
-- [ ] **P16.5 Switch views in the report.** Requires P16.3 and P16.4. Enable Salary-to-Salary for multi-month reports with a qualifying payday. Explain unavailable options. Update income, net expenses, savings, savings rates, charts, tables and drill-downs together. Retain actual cash flow by bank date.
+**Complete in 1.6.11.** On Python 3.14.2, all 377 pytest tests and 35 Playwright tests in Microsoft Edge passed with isolated directories and no unexpected console errors. The first full browser run timed out waiting for the private PDF password prompt during concurrent testing. The full browser suite passed on its own with the same timeout. Ruff formatting and lint, Prettier, mypy, JavaScript syntax and `uv lock --check` passed.
+
+Template 29 keeps Calendar Month as the default. The controls above the totals switch the existing report without another upload. Paydays and allocations expand in Budget Month. Show amounts to enter or clear a manual opening salary. Salary-to-Salary shows the actual date range and status of each cycle, with an option to split an extended cycle.
+
+Standard reports save revisioned preferences with the session, preserving its retention date. Private reports use only session memory. A category or treatment change removes invalid choices, retains independent choices and warns the user. Reopening a legacy report starts in Calendar Month. Downloaded HTML snapshots of saved choices remain in 16D.
+
+- [x] **P16.5 Switch views in the report.** Requires P16.3 and P16.4. Enable Salary-to-Salary for multi-month reports with a qualifying payday. Explain unavailable options. Update income, net expenses, savings, savings rates, charts, tables and drill-downs together. Retain actual cash flow by bank date.
   - **Verify** Switch repeatedly without re-uploading. December budget income includes the allocated November salary without November purchases. Show manual adjustments separately. Check zero-income rates, no empty future month and unchanged Calendar Month results for businesses without salaries.
-- [ ] **P16.6 Autosave choices per report.** Requires P16.5. Restore the mode, primary paydays, individual allocations, opening amount and corrected boundaries. Revalidate after review. Warn on stale choices or failed saves. Keep private choices in memory only.
+  - **P16.5 verification.** In Edge, `test_period_dashboard_and_drill_downs` selected the December income bar and found only the November salary. The savings drill-down included December rent, excluded November purchases and kept bank dates. The table showed ₹35,000 savings and a 43.8% rate. The allocation to January stayed outside the chart and table. The December-only example in `test_period_opening_and_retry` showed ₹35,000 savings, ₹40,000 cash flow and a separate opening adjustment with no fabricated bank row. Also checked zero income, masking, mobile layout and invalid opening amounts. The chart test now clicks through Plotly’s pointer layer. A business report without salary exposed a minus-sign formatting difference. After aligning the signs, switching back restored the exact Calendar Month table.
+- [x] **P16.6 Autosave choices per report.** Requires P16.5. Restore the mode, primary paydays, individual allocations, opening amount and corrected boundaries. Revalidate after review. Warn on stale choices or failed saves. Keep private choices in memory only.
   - **Verify** Reopen after restart, compare two reports, edit a Salary category, retry a failed save, expire a private session and open an older report. Check isolation and absence of private files.
+  - **P16.6 verification.** A separate Edge run stopped and restarted the local server, restored all five choices and retained the final view after nine rapid switches. Browser tests covered a failed save and retry, primary and split pay, leap-day correction and removal, inline reclassification, isolation between reports, legacy template regeneration and private expiry without saved files or financial preferences in browser storage. API tests covered restart, treatment changes, stale revisions, invalid inputs, interrupted replacement, retention and deletion.
 
 ### 16D. Exports and release checks
 

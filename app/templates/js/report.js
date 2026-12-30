@@ -3,10 +3,12 @@ const all = (selector) => [...document.querySelectorAll(selector)];
 const session = $("main").dataset.session;
 const isPrivate = $("main").dataset.private === "yes";
 const money = (paise) =>
-  (paise / 100).toLocaleString("en-US", {
-    style: "currency",
-    currency: "INR",
-  });
+  (paise / 100)
+    .toLocaleString("en-US", {
+      style: "currency",
+      currency: "INR",
+    })
+    .replace(/^-/, "−");
 let sortKey = "date",
   ascending = false,
   scope = {};
@@ -124,11 +126,14 @@ function maskedAmount(paise) {
 function filterTable(editedId) {
   const f = filters();
   const query = f.search.trim().toLowerCase();
+  const period = reportPeriods.get(scope.period);
+  const membership = period && new Set(period.entries);
   matches = [];
   for (const row of rows) {
     const d = row.dataset;
     const amount = Number(d.amount);
     const match =
+      (!membership || membership.has(row)) &&
       (!query || row.search.includes(query)) &&
       (!f.cat || f.cat === d.cat) &&
       (!f.direction || (f.direction === "in" ? amount > 0 : amount < 0)) &&
@@ -149,12 +154,20 @@ function filterTable(editedId) {
   const position = editedId == null ? 0 : matches.findIndex((row) => row.dataset.idx === editedId);
   showPage(position < 0 ? page : Math.floor(position / pageSize));
   $("#scope").textContent =
+    period?.label ||
     scope.description ||
     scope.categories?.join(", ") ||
     (scope.account !== undefined
       ? rows.find((r) => r.dataset.group === String(scope.account))?.dataset.account
       : "") ||
     "";
+  if (period?.adjustment && ["income", "savings"].includes(f.treatment)) {
+    $("#scope").append(
+      " · Manual opening salary ",
+      maskedAmount(period.adjustment),
+      " (separate from bank transactions)",
+    );
+  }
   const { purchase, refund } = financialTotals(matches);
   const counter = $("#txn-count");
   counter.textContent = `${count} of ${rows.length} transactions`;
@@ -355,6 +368,7 @@ function renderAllCharts() {
 
 function observeCharts() {
   figures = JSON.parse($("#figures").textContent);
+  bindPeriods();
   if (!window.IntersectionObserver) return renderAllCharts();
   chartObserver = new IntersectionObserver(
     (entries) => {
@@ -396,8 +410,10 @@ function bindDashboard(state = {}, editedId) {
     event.preventDefault();
     clearTableFilters();
   };
-  for (const button of all(".figure"))
-    button.onclick = () => inspect(button.dataset.kind, JSON.parse(button.dataset.options));
+  $("#report").onclick = (event) => {
+    const button = event.target.closest(".figure");
+    if (button) inspect(button.dataset.kind, JSON.parse(button.dataset.options));
+  };
   for (const button of all(".sort"))
     button.onclick = () => {
       sortTable(button.dataset.sort, button.dataset.sort !== sortKey || !ascending);
@@ -412,13 +428,20 @@ function bindDashboard(state = {}, editedId) {
       link.rel = "noopener";
     }
   }
-  $("#txn-table").onclick = (event) => {
+  $("#txn-table").onclick = async (event) => {
     const button = event.target.closest(".edit");
-    if (button) editCategory(button.closest("tr"));
+    if (!button) return;
+    if (!(await flushPeriodSave())) {
+      $("#period-status").scrollIntoView({ block: "center" });
+      return;
+    }
+    editCategory(button.closest("tr"));
   };
   sortTable(sortKey, ascending);
-  filterTable(editedId);
-  return observeCharts();
+  const charts = observeCharts();
+  if (scope.period && !reportPeriods.has(scope.period)) clearTableFilters();
+  else filterTable(editedId);
+  return charts;
 }
 
 bindDashboard();

@@ -41,6 +41,7 @@ from app import const
 from app.analysis.accounts import load_accounts, save_account
 from app.analysis.analyzer import AnalysisResult, analyze
 from app.analysis.financial_treatment import ensure_treatments, valid_treatments
+from app.analysis.report_preferences import reviewed_session, valid_choices
 from app.categorization.categorizer import categorize_dataframe
 from app.categorization.merchant_rules import (
     matching_rules,
@@ -226,6 +227,7 @@ class RequestSizeLimitMiddleware:
             or not (
                 scope["path"] in {"/analyze", "/preview"}
                 or scope["path"].startswith("/preview/")
+                or scope["path"].endswith("/periods")
             )
             or scope["method"] != "POST"
         ):
@@ -1090,11 +1092,66 @@ async def analyze_statements(request: Request):
 # ── Report ────────────────────────────────────────────────────────────────────
 
 
+def _with_preferences(html: str, data: dict | None) -> str:
+    # The cached chart HTML need not be regenerated on every preference edit.
+    if not isinstance(data, dict) or "periods" not in data:
+        return html
+    marker = '<script type="application/json" id="period-preferences">'
+    state = json.dumps(data["periods"]).replace("<", "\\u003c")
+    return html.replace(marker + "{}", marker + state, 1)
+
+
+@app.post("/report/{session_id}/periods")
+async def save_periods(session_id: str, request: Request):
+    try:
+        body = await request.json()
+    except ValueError:
+        body = None
+    if not isinstance(body, dict) or type(body.get("revision")) is not int:
+        return JSONResponse(
+            status_code=400, content={"error": "Invalid report preferences."}
+        )
+    data = _load_session(session_id)
+    if data is None:
+        return JSONResponse(
+            status_code=404, content={"error": "Report expired or deleted."}
+        )
+    revision = data.get("periods", {}).get("revision", 0)
+    if body["revision"] != revision:
+        return JSONResponse(
+            status_code=409, content={"error": "Report changed. Reload before editing."}
+        )
+    if not valid_choices(data["df"], body.get("choices")):
+        return JSONResponse(
+            status_code=400, content={"error": "Invalid reporting choices."}
+        )
+
+    state = {"revision": revision + 1, "choices": body["choices"]}
+    if session_id in private_sessions:
+        data["periods"] = state
+    else:
+        # An interrupted save must preserve both the report and its retention date.
+        path = SESSION_DIR / f"{session_id}.pkl"
+        modified = path.stat()
+        temporary = path.with_suffix(f".{uuid.uuid4().hex}.tmp")
+        try:
+            with temporary.open("xb") as stream:
+                pickle.dump({**data, "periods": state}, stream)
+            os.utime(temporary, ns=(modified.st_atime_ns, modified.st_mtime_ns))
+            temporary.replace(path)
+        finally:
+            temporary.unlink(missing_ok=True)
+    return {"revision": revision + 1}
+
+
 @app.get("/report/{session_id}")
 async def get_report(session_id: str):
     private = _private_session(session_id)
     if private is not None:
-        return HTMLResponse(private.html, headers={"Cache-Control": "no-store"})
+        return HTMLResponse(
+            _with_preferences(private.html, private.data),
+            headers={"Cache-Control": "no-store"},
+        )
     cleanup_expired_artifacts()
     path = REPORT_DIR / f"report_{session_id}.html"
     if (
@@ -1121,8 +1178,8 @@ async def get_report(session_id: str):
     )
     try:
         html = path.read_text(encoding="utf-8")
+        data = _read_saved_session(session_id, time.time() - retention_days() * 86400)
         if report_version_marker not in html:
-            data = _load_session(session_id)
             if isinstance(data, dict) and "df" in data and "warnings" in data:
                 # Updating the template should not extend the retention period.
                 modified = path.stat()
@@ -1133,7 +1190,9 @@ async def get_report(session_id: str):
                 )
                 os.utime(path, ns=(modified.st_atime_ns, modified.st_mtime_ns))
                 html = path.read_text(encoding="utf-8")
-        return HTMLResponse(html, headers={"Cache-Control": "no-cache"})
+        return HTMLResponse(
+            _with_preferences(html, data), headers={"Cache-Control": "no-cache"}
+        )
     except Exception:
         return HTMLResponse("Could not open this report.", status_code=500)
 
@@ -1363,14 +1422,16 @@ async def apply_review(session_id: str, request: Request):
         analysis = analyze(df, data["warnings"])
         if private is not None:
             html = render_report(analysis, session_id=session_id, private=True)
-            private_sessions[session_id] = PrivateSession({**data, "df": df}, html)
+            private_sessions[session_id] = PrivateSession(
+                reviewed_session(data, df), html
+            )
         else:
             generate_report(
                 analysis,
                 str(REPORT_DIR / f"report_{session_id}.html"),
                 session_id=session_id,
             )
-            _save_session(session_id, {**data, "df": df}, analysis)
+            _save_session(session_id, reviewed_session(data, df), analysis)
             if new_rules:
                 rules = [
                     {
@@ -1488,14 +1549,16 @@ async def apply_treatment(session_id: str, request: Request):
         analysis = analyze(df, data["warnings"])
         if session_id in private_sessions:
             html = render_report(analysis, session_id=session_id, private=True)
-            private_sessions[session_id] = PrivateSession({**data, "df": df}, html)
+            private_sessions[session_id] = PrivateSession(
+                reviewed_session(data, df), html
+            )
         else:
             generate_report(
                 analysis,
                 str(REPORT_DIR / f"report_{session_id}.html"),
                 session_id=session_id,
             )
-            _save_session(session_id, {**data, "df": df}, analysis)
+            _save_session(session_id, reviewed_session(data, df), analysis)
     except Exception:
         return JSONResponse(
             status_code=500,

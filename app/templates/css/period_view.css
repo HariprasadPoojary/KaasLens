@@ -1,0 +1,113 @@
+#period-controls {
+  margin-top: 18px;
+  padding-top: 16px;
+  border-top: 1px solid var(--line);
+}
+#period-modes {
+  display: flex;
+  background: white;
+  border: 1px solid var(--line);
+  border-radius: 10px;
+  padding: 3px;
+  font-weight: 600;
+  font-size: 14px;
+}
+#period-modes label {
+  display: flex;
+  align-items: center;
+  padding: 8px 14px;
+  cursor: pointer;
+  text-align: center;
+  border-radius: 7px;
+  position: relative;
+}
+#period-modes input {
+  position: absolute;
+  inset: 0;
+  width: 100%;
+  height: 100%;
+  opacity: 0;
+  cursor: inherit;
+}
+#period-modes label:has(:checked) {
+  background: var(--jade);
+  color: white;
+}
+#period-modes label:has(:disabled) {
+  cursor: not-allowed;
+  color: var(--muted);
+  background: var(--fog);
+}
+#period-modes label:has(:focus-visible) {
+  outline: 3px solid #dd8419;
+  outline-offset: 1px;
+}
+#period-hint {
+  max-width: none;
+  margin: 8px 0 0;
+}
+#payday-settings {
+  margin-top: 10px;
+}
+#payday-settings[open] {
+  background: white;
+  padding: 16px;
+  border-left: 3px solid var(--jade);
+}
+#payday-settings form,
+#period-error:not(:empty) {
+  margin-top: 12px;
+}
+#opening {
+  width: 12em;
+}
+#report:not(.totals-visible) #opening-form {
+  display: none;
+}
+#paydays {
+  max-height: 320px;
+  overflow: auto;
+}
+.payday {
+  display: grid;
+  align-items: center;
+  grid-template-columns: minmax(0, 1fr) 9em 12em;
+  gap: 12px;
+  padding: 10px 4px;
+  border-top: 1px solid var(--line);
+}
+.payday label {
+  cursor: pointer;
+}
+#boundaries button {
+  margin: 8px 8px 0 0;
+}
+#allocation-summary:not(:empty) {
+  margin-top: 12px;
+  display: flex;
+  flex-wrap: wrap;
+  gap: 8px 24px;
+  align-items: baseline;
+}
+@media screen and (max-width: 560px) {
+  #opening-form .sub,
+  #opening {
+    display: block;
+    margin-top: 4px;
+  }
+  #period-modes {
+    width: 100%;
+  }
+  #period-modes label {
+    flex: 1;
+    justify-content: center;
+    padding: 6px;
+  }
+  .payday {
+    grid-template-columns: auto auto;
+    font-size: 14px;
+  }
+  .payday > span {
+    grid-column: 1 / -1;
+  }
+}

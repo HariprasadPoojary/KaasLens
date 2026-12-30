@@ -83,6 +83,12 @@ def page(
                     ("test_pdf_review_and_reopen", "test_outlined_heading")
                 ) and ("400" in msg.text or "422" in msg.text):
                     return
+            if (
+                request.node.name == "test_period_opening_and_retry"
+                and msg.location["url"].endswith("/periods")
+                and "503" in msg.text
+            ):
+                return
             errors.append(msg.text)
 
         page.on("console", check_console)
@@ -937,3 +943,205 @@ def test_quiet_months_between_paydays(page: Page) -> None:
     for period in periods[1:3]:
         assert period["corrected"] and period["entries"] == []
         assert period["coverage"] == "uncertain" and period["rate"] is None
+
+
+def select_period(page: Page, mode: str) -> None:
+    page.locator(f'#period-modes [value="{mode}"]').check()
+    expect(page.locator("#period-status")).to_contain_text("Saved")
+
+
+def test_period_dashboard_and_drill_downs(page: Page) -> None:
+    period_report(
+        page,
+        b"2024-11-02,November shopping,-100\n2024-11-29,Salary Nov,80000\n"
+        b"2024-12-01,Rent,-45000\n2024-12-31,Salary Dec,85000\n",
+    )
+    page.locator("#toggle-totals").click()
+    summary = page.locator("#financial-summary")
+    calendar = summary.inner_text()
+    cash = page.locator("#monthly-cash").inner_text()
+    table = page.locator("#monthly-summary tbody tr")
+    records = page.locator("#txn-table tbody tr")
+    select_period(page, "budget")
+    expect(table).to_have_count(2)
+    expect(table.last).to_contain_text("₹80,000.00")
+    expect(table.last).to_contain_text("₹35,000.00")
+    expect(table.last).to_contain_text("43.8%")
+    expect(table.first).to_contain_text("—")
+    expect(page.locator("#allocation-summary")).to_contain_text("Jan 2025")
+    expect(page.locator("#allocation-summary")).to_contain_text("₹85,000.00")
+    expect(summary.locator('[data-kind="all"]')).to_contain_text("₹119,900.00")
+    assert page.locator("#monthly-cash").inner_text() == cash
+    page.locator("#monthly").scroll_into_view_if_needed()
+    page.wait_for_function(
+        "document.querySelector('#monthly').data?.[0].y[1] === 80000"
+    )
+    # Plotly receives real pointer events on a transparent layer above the bars.
+    bar = page.locator("#monthly .barlayer .trace").first.locator(".point path").last
+    bar.hover(force=True)
+    expect(page.locator("#monthly .hoverlayer")).to_contain_text("80,000")
+    bar.click(force=True)
+    expect(records).to_have_count(1)
+    expect(records.first).to_contain_text("Salary Nov")
+    expect(records.first).to_contain_text("29 Nov 2024")
+    table.last.locator('[data-kind="savings"]').click()
+    expect(records).to_have_count(2)
+    expect(page.locator("#txn-table tbody")).not_to_contain_text("November shopping")
+    page.locator("#allocation-summary button").click()
+    expect(records).to_have_count(1)
+    expect(records.first).to_contain_text("Salary Dec")
+    page.locator('#monthly-cash [data-kind="in"]').last.click()
+    expect(records.first).to_contain_text("Salary Dec")
+    select_period(page, "salary")
+    expect(table.nth(1)).to_contain_text("2024-11-29 – 2024-12-30")
+    expect(table.nth(1)).to_contain_text("Regular")
+    expect(page.locator("#monthly + p")).to_contain_text("₹45,000.00")
+    table.nth(1).locator('[data-kind="savings"]').click()
+    expect(records).to_have_count(2)
+    select_period(page, "calendar")
+    assert summary.inner_text() == calendar
+    expect(records).to_have_count(4)
+    assert page.locator("#monthly").evaluate("chart => chart.data[0].y") == [
+        80000,
+        85000,
+    ]
+
+
+def test_period_opening_and_retry(page: Page) -> None:
+    period_report(page, b"2024-12-01,Rent,-45000\n2024-12-31,Salary,85000\n")
+    expect(page.locator('#period-modes [value="salary"]')).to_be_disabled()
+    expect(page.locator("#period-hint")).to_contain_text("multiple months")
+    page.set_viewport_size({"width": 390, "height": 800})
+    select_period(page, "budget")
+    page.locator("#payday-settings summary").click()
+    expect(page.locator("#opening")).to_be_hidden()
+    page.locator("#toggle-totals").click()
+    expect(page.locator("#financial-summary")).to_contain_text("zero income")
+    opening = page.locator("#opening")
+    opening.fill("80000.001")
+    opening.press("Enter")
+    expect(page.locator("#period-error")).to_contain_text("two decimal places")
+    page.route("**/periods", lambda route: route.fulfill(status=503), times=1)
+    opening.fill("80000")
+    opening.press("Enter")
+    expect(page.locator("#period-status")).to_contain_text("not saved")
+    page.locator("#retry-periods").click()
+    expect(page.locator("#period-status")).to_contain_text("Saved")
+    assert page.evaluate("document.documentElement.scrollWidth <= innerWidth")
+    page.reload()
+    expect(page.locator('#period-modes [value="budget"]')).to_be_checked()
+    expect(page.locator("#allocation-summary .total span").first).to_be_hidden()
+    page.locator("#toggle-totals").click()
+    expect(page.locator("#allocation-summary")).to_contain_text("Manual opening salary")
+    expect(page.locator("#financial-summary")).to_contain_text("₹35,000.00")
+    expect(page.locator("#financial-summary")).to_contain_text("₹40,000.00")
+    page.locator('#financial-summary [data-kind="income"]').click()
+    expect(page.locator("#scope")).to_contain_text("₹80,000.00")
+    expect(page.locator("#txn-table tbody tr")).to_have_count(0)
+    select_period(page, "calendar")
+    expect(page.locator("#allocation-summary")).to_be_empty()
+    expect(page.locator('#financial-summary [data-kind="savings"]')).to_contain_text(
+        "₹40,000.00"
+    )
+
+
+def test_period_choices_and_category_review(page: Page) -> None:
+    period_report(
+        page,
+        b"2024-01-01,Rent,-20\n2024-01-28,Salary Early,400\n"
+        b"2024-01-31,Salary Late,100\n2024-02-02,Food,-40\n2024-03-29,Salary March,500\n",
+    )
+    select_period(page, "budget")
+    page.locator("#payday-settings summary").click()
+    primary = page.locator('#paydays [type="radio"]')
+    move = page.locator('#paydays [type="checkbox"]')
+    primary.first.check()
+    expect(move.first).to_be_checked()
+    expect(move.nth(1)).not_to_be_checked()
+    move.nth(1).check()
+    select_period(page, "salary")
+    table = page.locator("#monthly-summary tbody")
+    expect(table).to_contain_text("Extended")
+    expect(page.locator("#monthly + p")).to_contain_text("No regular cycles")
+    page.locator("#boundary").fill("2024-01-29")
+    page.locator("#correction-form button").first.click()
+    expect(page.locator("#period-error")).to_contain_text("missing month")
+    page.locator("#boundary").fill("2024-02-29")
+    page.locator("#correction-form button").first.click()
+    expect(page.locator("#period-status")).to_contain_text("Saved")
+    page.reload()
+    expect(table).to_contain_text("2024-01-28 – 2024-02-28")
+    expect(table).to_contain_text("Corrected start")
+    page.locator("#payday-settings summary").click()
+    expect(primary.first).to_be_checked()
+    page.locator("#boundaries button").click()
+    expect(table).to_contain_text("Extended")
+    select_period(page, "budget")
+    expect(move.nth(1)).to_be_checked()
+    page.get_by_role("button", name="Edit category for Salary Early").click()
+    page.locator("#category").select_option("Income")
+    if page.locator("#remember").is_visible():
+        page.locator("#remember").uncheck()
+    page.get_by_role("button", name="Save category").click()
+    expect(page.locator("#period-warning")).to_contain_text(
+        "Unavailable choices were removed"
+    )
+    expect(primary).to_have_count(2)
+    expect(move.first).to_be_checked()
+    expect(page.locator('#period-modes [value="budget"]')).to_be_checked()
+
+
+def test_period_business_and_legacy_isolation(page: Page) -> None:
+    period_report(page, b"2024-01-02,Salary,500\n2024-02-02,Food,-40\n")
+    original = page.url
+    select_period(page, "salary")
+    page.goto("/")
+    period_report(page, b"2024-01-02,Invoice,1000\n2024-02-02,Supplies,-40\n")
+    business = page.url
+    expect(page.locator('#period-modes [value="salary"]')).to_be_disabled()
+    expect(page.locator("#period-hint")).to_contain_text("positive Salary credit")
+    page.locator("#toggle-totals").click()
+    table = page.locator("#monthly-summary tbody")
+    calendar = table.inner_text()
+    select_period(page, "budget")
+    assert table.inner_text() == calendar
+    select_period(page, "calendar")
+    assert table.inner_text() == calendar
+    page.goto(original)
+    expect(page.locator('#period-modes [value="salary"]')).to_be_checked()
+    page.goto(business)
+    expect(page.locator('#period-modes [value="calendar"]')).to_be_checked()
+    page.goto("/")
+    preview(page)
+    page.locator("#confirm-btn").click()
+    page.locator("#txn-table tbody tr").first.wait_for()
+    legacy = api.REPORT_DIR / f"report_{page.url.split('/')[-1]}.html"
+    legacy.write_text("older template", encoding="utf8")
+    page.reload()
+    expect(page.locator('#period-modes [value="calendar"]')).to_be_checked()
+    expect(page.locator("#period-status")).to_contain_text("automatically")
+
+
+def test_period_private_expiry(page: Page) -> None:
+    preview(page, "private")
+    page.locator("#confirm-btn").click()
+    select_period(page, "budget")
+    page.locator("#toggle-totals").click()
+    page.locator("#payday-settings summary").click()
+    page.locator("#opening").fill("7843.21")
+    page.locator("#opening").press("Enter")
+    expect(page.locator("#period-status")).to_contain_text(
+        "Saved for this private session"
+    )
+    page.reload()
+    expect(page.locator('#period-modes [value="budget"]')).to_be_checked()
+    expect(page.locator("#opening")).to_have_value("7843.21")
+    assert page.evaluate(
+        "![localStorage,sessionStorage].some(s=>JSON.stringify(s).includes('7843.21'))"
+    )
+    api.expire_private_sessions(time.monotonic() + api.const.PRIVATE_IDLE_SECONDS + 1)
+    assert page.request.get(page.url).status == 404
+    assert page.request.post(page.url + "/periods", data={"revision": 2}).status == 404
+    assert not api.private_sessions
+    for folder in (api.DATA_DIR, api.REPORT_DIR, api.SESSION_DIR, api.UPLOAD_DIR):
+        assert not list(folder.iterdir())
