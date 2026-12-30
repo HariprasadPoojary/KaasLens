@@ -671,6 +671,38 @@ def test_salary_and_reconciliation(page: Page) -> None:
     )
 
 
+def test_settings_confirm_pattern_removal(page: Page) -> None:
+    saved = [{"category": "Dining", "patterns": ["Cafe", "Deli"], "txn_type": "debit"}]
+    assert page.request.post("/api/rules", data=saved).ok
+    page.goto("/settings")
+    page.get_by_role("button", name="Rule 1", exact=True).click()
+    patterns = page.locator(".pattern-input")
+    patterns.first.fill("Example Cafe")
+    remove = page.get_by_role("button", name="Remove pattern").first
+
+    page.once("dialog", lambda dialog: dialog.dismiss())
+    with page.expect_event("dialog") as prompt:
+        remove.click()
+    assert prompt.value.type == "confirm"
+    assert 'Remove pattern "Example Cafe" from "Dining"?' == prompt.value.message
+    expect(patterns).to_have_count(2)
+    expect(patterns.first).to_have_value("Example Cafe")
+    expect(page.locator("#dirty")).to_be_visible()
+
+    page.once("dialog", lambda dialog: dialog.accept())
+    remove.click()
+    expect(patterns).to_have_count(1)
+    expect(patterns.first).to_be_visible()
+    expect(patterns.first).to_have_value("Deli")
+    assert page.request.get("/api/rules").json() == saved
+    page.locator("#save-rules").click()
+    expect(page.locator("#dirty")).to_be_hidden()
+    page.reload()
+    page.get_by_role("button", name="Rule 1", exact=True).click()
+    expect(patterns).to_have_count(1)
+    expect(patterns.first).to_have_value("Deli")
+
+
 def test_legacy_salary_review(page: Page) -> None:
     page.goto("/settings")
     expect(page.get_by_label("Category name").first).to_have_value("Salary")
