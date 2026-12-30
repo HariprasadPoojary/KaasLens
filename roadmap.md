@@ -648,16 +648,20 @@ Follow [ADR-021](docs/adr.md#adr-021--public-repository-and-private-reporting), 
 
 ## Phase 16. Flexible reporting cycles
 
-**Planned.** Choose Calendar Month, Budget Month or Salary-to-Salary inside a generated report. Calendar Month remains the default. Budget Month works independently of the category limits in Phase 13.
+**In progress.** Choose Calendar Month, Budget Month or Salary-to-Salary inside a generated report. Calendar Month remains the default. Budget Month works independently of the category limits in Phase 13.
 
-Follow [ADR-034](docs/adr.md#adr-034--reporting-periods-and-salary-allocation) and [ADR-035](docs/adr.md#adr-035--report-preferences-and-offline-copies). All implementation and verification are pending. Record automated results, browser checks and regressions under each task.
+Follow [ADR-034](docs/adr.md#adr-034--reporting-periods-and-salary-allocation) and [ADR-035](docs/adr.md#adr-035--report-preferences-and-offline-copies). Phase 16A establishes salary eligibility and period totals. Automatic allocation and cycle boundaries follow in 16B, dashboard controls and persistence in 16C, and export and release checks in 16D.
 
 ### 16A. Salary rules and financial checks
 
-- [ ] **P16.1 Define reporting periods and reconciliation tests.** Encode the financial rules in ADR-034 as independent synthetic examples. Keep one confirmed transaction set and calculate in integer paise.
+**Complete in 1.6.9.** The full suite passed on Python 3.14.2 with 375 pytest tests and 24 Playwright tests in Microsoft Edge. The shared pytest temporary directory denied access on the initial run. Both suites passed with fresh isolated directories and no unexpected browser console errors. Ruff formatting and lint, Prettier, mypy, JavaScript syntax and `uv lock --check` passed.
+
+- [x] **P16.1 Define reporting periods and reconciliation tests.** Encode the financial rules in ADR-034 as independent synthetic examples. Keep one confirmed transaction set and calculate in integer paise.
   - **Verify** Across the report, budget income plus the next-month allocation equals actual income plus manual opening salary. Each income credit counts once. Check transfers, refunds, zero income and the example below.
-- [ ] **P16.2 Recognize Salary credits.** Requires P16.1. Match explicit salary descriptions before broad built-in Income rules. Preserve custom rule order and make Salary available for manual review even with older rules. Only positive Salary credits treated as income qualify.
+  - **P16.1 verification.** Template 27 retains each row's reference, order and posting date. Filtered totals and period summaries use the same integer-paise arithmetic. In Edge, `test_salary_and_reconciliation` uploaded the December example and supplied explicit period memberships independently of the 16B allocation rules. It verified ₹40,000 calendar savings and cash flow, ₹35,000 budget savings and ₹85,000 allocated to January. Mixed rows reconciled to the paise with each reference counted once. Also checked a payday split, refunds, transfers and an unavailable savings rate for zero income.
+- [x] **P16.2 Recognize Salary credits.** Requires P16.1. Match explicit salary descriptions before broad built-in Income rules. Preserve custom rule order and make Salary available for manual review even with older rules. Only positive Salary credits treated as income qualify.
   - **Verify** Exercise Settings, review and regeneration with default and custom rules. Check ordinary income, debits, refunds and transfers. Preserve classifications in existing reports until edited.
+  - **P16.2 verification.** Categorizer tests cover ordinary NEFT income, explicit salary credits, debits and reversals. The paired bank fixtures now expect Salary for explicit payroll credits. In Edge, `test_legacy_salary_review` changed priority in Settings and confirmed that resetting rules left an existing report unchanged. Inline correction survived regeneration and reopening without rewriting custom rules. `test_salary_review_with_missing_rule` assigned Salary through uncategorized review with an empty rule set. Changing treatment to transfer or refund removed eligibility. The server rejected Salary as a refund category.
 
 ### 16B. Period calculations
 

@@ -366,7 +366,7 @@ def test_paired_ledger(bank, tmp_path, tmp_rules_file):
                 f"PDF page {p}, line {line}" for p in (1, 2)
             ]
         categorized = categorize_dataframe(df)
-        assert categorized.category.tolist() == ["Income", "Dining"]
+        assert categorized.category.tolist() == ["Salary", "Dining"]
         result = analyze(categorized)
         assert (result.cash_in, result.cash_out, result.net_cash_flow) == (
             1000.25,

@@ -586,3 +586,133 @@ def test_empty_expense_print(page: Page, tmp_path: Path) -> None:
     expect(page.locator("#report")).to_be_visible()
     text = printed_report(page, False, tmp_path / "income.pdf")
     assert "No purchases or refunds to summarize" in text and "2020.10" not in text
+
+
+def test_salary_and_reconciliation(page: Page) -> None:
+    page.locator("#file-input").set_input_files(
+        {
+            "name": "december.csv",
+            "mimeType": "text/csv",
+            "buffer": b"Date,Description,Amount\n2024-12-01,Rent,-45000.00\n2024-12-31,NEFT Salary,85000.00\n",
+        }
+    )
+    page.locator("#analyze-btn").click()
+    page.locator("#confirm-btn").click()
+    expect(
+        page.get_by_role("button", name="Edit category for NEFT Salary")
+    ).to_have_text("Salary")
+    page.locator("#toggle-totals").click()
+    cash = page.locator('#financial-summary [data-kind="all"]')
+    expect(cash).to_contain_text("40,000.00")
+    result = page.evaluate("""() => {
+        // Fixed memberships keep this check independent of payday selection.
+        const assign = row => row.salary ? "2025-01" : row.month;
+        const opening = {key:"2024-12", paise:8000000};
+        const periods = summarizePeriods(rows, assign, opening);
+        const [actual] = summarizePeriods(rows);
+        const extra = [
+          ["100.01","Salary","credit","refund"],
+          ["200.02","Salary","credit","transfer"],
+          ["300.03","Income","credit","income"],
+          ["-0.01","Salary","debit","purchase"],
+          ["0.00","Salary","credit","income"]
+        ].map(([amount,cat,type,treatment],i)=>reportingEntry(
+            {idx:String(i+2),date:"2024-12-31",amount,cat,type,treatment},i+2
+        ));
+        const mixed = rows.concat(extra);
+        return {salary:mixed.filter(r=>r.salary).map(r=>r.id), actual,
+            budget:periods.find(p=>p.key==="2024-12"),
+            january:periods.find(p=>p.key==="2025-01"),
+            zero:financialTotals(rows.filter(r=>!r.salary)), all:financialTotals(mixed),
+            mixed:summarizePeriods(mixed, assign, opening),
+            payday:summarizePeriods(mixed, row=>row.date < "2024-12-31" ? "leading" : "payday")};
+    }""")
+    expect(cash).to_contain_text("40,000.00")
+    assert result["salary"] == ["1"]
+    assert result["actual"]["savings"] == 4_000_000
+    assert result["actual"]["rate"] == "47.1%"
+    assert result["budget"]["savings"] == 3_500_000
+    assert result["budget"]["income"] == 8_000_000
+    assert result["january"]["income"] == 8_500_000
+    assert result["january"]["entries"][0]["date"] == "2024-12-31"
+    assert result["budget"]["adjustment"] == 8_000_000
+    assert result["january"]["adjustment"] == 0
+    assert result["zero"]["rate"] is None
+    assert result["all"]["income"] == 8_530_003
+    assert result["all"]["expenses"] == 4_490_000
+    payday = {period["key"]: period for period in result["payday"]}
+    assert payday["leading"]["savings"] == -4_500_000
+    assert payday["payday"]["savings"] == 8_540_003
+    assert payday["payday"]["adjustment"] == 0
+    mixed = result["mixed"]
+    assert sum(period["income"] for period in mixed) == 16_530_003
+    assert sorted(row["id"] for period in mixed for row in period["entries"]) == list(
+        "0123456"
+    )
+
+
+def test_legacy_salary_review(page: Page) -> None:
+    page.goto("/settings")
+    expect(page.get_by_label("Category name").first).to_have_value("Salary")
+    page.get_by_text("Test a payment").click()
+    page.locator("#example").fill("ACH-CR SALARY")
+    page.locator("#example-direction").select_option("credit")
+    page.get_by_role("button", name="Check rules").click()
+    expect(page.locator("#matches")).to_contain_text("1. Salary then 2. Income")
+    page.get_by_role("button", name="Lower priority").first.click()
+    page.locator("#save-rules").click()
+    expect(page.locator("#matches")).to_contain_text("1. Income then 2. Salary")
+    page.goto("/")
+    preview(page)
+    page.locator("#confirm-btn").click()
+    button = page.get_by_role("button", name="Edit category for ACH-CR")
+    expect(button).to_have_text("Income")
+    assert page.request.post("/api/rules/reset").ok
+    page.reload()
+    expect(button).to_have_text("Income")
+    legacy_rules = [
+        {"category": "Income", "patterns": ["ACH-CR"], "txn_type": "credit"}
+    ]
+    assert page.request.post("/api/rules", data=legacy_rules).ok
+    button.click()
+    page.locator("#category").select_option("Salary")
+    if page.locator("#remember").is_visible():
+        page.locator("#remember").uncheck()
+    page.get_by_role("button", name="Save category").click()
+    expect(button).to_have_text("Salary")
+    page.reload()
+    expect(button).to_have_text("Salary")
+    assert page.request.get("/api/rules").json() == legacy_rules
+    page.get_by_role("link", name="Review transfers and refunds").click()
+    credit = page.get_by_label("Treatment for ACH-CR")
+    credit.select_option("transfer")
+    page.locator("#save").click()
+    expect(page.locator("#txn-table tbody")).to_contain_text("Internal transfer")
+    assert page.evaluate("rows.every(r => !r.salary)")
+
+
+def test_salary_review_with_missing_rule(page: Page) -> None:
+    # An older rule set need not contain any salary pattern.
+    assert page.request.post("/api/rules", data=[]).ok
+    preview(page)
+    page.locator("#confirm-btn").click()
+    page.get_by_role("link", name="Review uncategorized").click()
+    page.get_by_label("Category for ACH-CR").select_option("Salary")
+    page.locator("#save-btn").click()
+    expect(page.get_by_role("button", name="Edit category for ACH-CR")).to_have_text(
+        "Salary"
+    )
+    assert page.evaluate("rows.filter(r => r.salary).length") == 1
+    assert page.request.post("/api/rules/reset").ok
+    page.get_by_role("link", name="Review transfers and refunds").click()
+    credit = page.get_by_label("Treatment for ACH-CR")
+    credit.select_option("refund")
+    expect(page.locator('.refund-category option[value="Salary"]')).to_have_count(0)
+    response = page.request.post(
+        page.url,
+        data={"overrides": {"0": {"treatment": "refund", "refund_category": "Salary"}}},
+    )
+    assert response.status == 400
+    page.locator("#save").click()
+    expect(page.locator("#txn-table tbody")).to_contain_text("Unallocated refunds")
+    assert page.evaluate("rows.every(r => !r.salary)")

@@ -13,6 +13,7 @@ import re
 
 import pytest
 
+from app.analysis.financial_treatment import ensure_treatments
 from app.categorization.categorizer import (
     categorize_dataframe,
     categorize_transaction,
@@ -23,7 +24,6 @@ from app.categorization.categorizer import (
 
 
 class TestPatternToRegex:
-
     # ── Plain substring (default) ─────────────────────────────────────────────
 
     def test_plain_matches_case_insensitive(self):
@@ -124,7 +124,6 @@ class TestPatternToRegex:
 
 
 class TestCategorizeTransaction:
-
     def test_matches_income_on_credit(self):
         rules = [("Income", [pattern_to_regex("salary")], "credit")]
         cat = categorize_transaction("ACH-CR SALARY DEPOSIT", 85000, "credit", rules)
@@ -147,7 +146,10 @@ class TestCategorizeTransaction:
 
     def test_both_type_matches_either(self):
         rules = [("Transfers", [pattern_to_regex("UPI/")], "both")]
-        assert categorize_transaction("UPI/CR SALARY", 5000, "credit", rules) == "Transfers"
+        assert (
+            categorize_transaction("UPI/CR SALARY", 5000, "credit", rules)
+            == "Transfers"
+        )
         assert categorize_transaction("UPI/Zomato", -450, "debit", rules) == "Transfers"
 
     def test_first_match_wins(self):
@@ -176,7 +178,6 @@ class TestCategorizeTransaction:
 
 
 class TestCategorizeDataframe:
-
     def test_adds_category_column(self, sample_df):
         df = categorize_dataframe(sample_df)
         assert "category" in df.columns
@@ -190,10 +191,20 @@ class TestCategorizeDataframe:
         df = categorize_dataframe(sample_df)
         assert df["category"].notna().all()
 
-    def test_salary_categorized_as_income(self, sample_df):
+    def test_salary_credit_precedes_generic_income(self, sample_df, tmp_rules_file):
         df = categorize_dataframe(sample_df)
         salary_rows = df[df["description"].str.contains("SALARY", na=False)]
-        assert (salary_rows["category"] == "Income").all()
+        assert salary_rows["category"].tolist() == ["Salary", "Salary"]
+        assert categorize_transaction("NEFT consultancy", 100, "credit") == "Income"
+        assert categorize_transaction("NEFT/SALARY_DEC", 100, "credit") == "Salary"
+        assert categorize_transaction("SALARY", -100, "debit") != "Salary"
+
+    def test_salary_reversal_is_a_refund(self, sample_df, tmp_rules_file):
+        sample_df.at[0, "description"] = "NEFT SALARY REVERSAL"
+        frame = ensure_treatments(categorize_dataframe(sample_df))
+        assert frame.at[0, "treatment"] == "refund"
+        assert frame.at[0, "refund_category"] == "Unallocated refunds"
+        assert frame.at[4, "treatment"] == "income"
 
     def test_overrides_applied(self, sample_df):
         df = categorize_dataframe(sample_df, overrides={1: "Dining"})

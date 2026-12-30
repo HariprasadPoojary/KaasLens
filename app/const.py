@@ -69,8 +69,15 @@ DIRECTION_ALIASES = [
     "D/C",
 ]
 REFERENCE_ALIASES = [
-    "Transaction ID", "Transaction Reference", "Transaction Ref", "Reference Number",
-    "Reference No", "Ref No/Cheque No", "Ref No", "UTR", "CHQNO",
+    "Transaction ID",
+    "Transaction Reference",
+    "Transaction Ref",
+    "Reference Number",
+    "Reference No",
+    "Ref No/Cheque No",
+    "Ref No",
+    "UTR",
+    "CHQNO",
 ]
 ACCOUNT_ALIASES = ["Account Number", "Account No", "Account", "A/C No"]
 BANK_ALIASES = ["Bank", "Bank Name"]
@@ -96,13 +103,14 @@ MAX_PRIVATE_SESSIONS = 4
 # Order matters — first match wins.
 # transaction_type: "credit", "debit", or "both"
 #
+INCOME_CATEGORIES = frozenset({"Income", "Other Income", "Salary"})
+
 CATEGORY_RULES: list[tuple[str, list[str], str]] = [
-    # Income - only for credits
+    # Explicit payroll descriptions take priority over generic payment rails.
+    ("Salary", [r"re:(?<![a-z])salary(?![a-z])"], "credit"),
     (
         "Income",
         [
-            r"salary",
-            r"SALARY",
             r"ACH-CR",
             r"IMPS/P2A",
             r"MBB-TD/",
