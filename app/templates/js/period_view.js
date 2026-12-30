@@ -243,6 +243,10 @@ function periodSaver(state) {
   return save;
 }
 
+document.addEventListener("keydown", (event) => {
+  if (event.key === "Escape") $("#salary-tooltip").hidden = true;
+});
+
 function bindPeriods() {
   const state = JSON.parse($("#period-preferences").textContent);
   let choices = state.choices ?? {
@@ -261,6 +265,26 @@ function bindPeriods() {
   const unavailable = !multiple
     ? "Salary-to-Salary needs transactions in multiple months."
     : "Salary-to-Salary needs a positive Salary credit treated as income.";
+  if (salary.disabled) {
+    const label = salary.labels[0];
+    const tooltip = $("#salary-tooltip");
+    const help = [];
+    if (!multiple)
+      help.push("Only one month has activity. Include transactions from at least two months.");
+    if (!eligible.size)
+      help.push(
+        "No qualifying payday found. In the app, find your pay deposit under Transactions. Set its category to Salary and its treatment to Income.",
+      );
+    tooltip.textContent = help.join("\n");
+    label.tabIndex = 0;
+    label.setAttribute("aria-describedby", tooltip.id);
+    label.onmouseenter = label.onfocus = () => {
+      tooltip.hidden = false;
+      const bounds = label.getBoundingClientRect();
+      const below = window.innerHeight - bounds.bottom;
+      tooltip.classList.toggle("above", below < tooltip.offsetHeight + 10 && below < bounds.top);
+    };
+  }
   const opening = $("#opening"),
     boundary = $("#boundary");
   opening.value = choices.opening;

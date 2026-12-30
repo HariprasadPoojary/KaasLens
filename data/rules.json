@@ -2,8 +2,6 @@
   {
     "category": "Income",
     "patterns": [
-      "salary",
-      "SALARY",
       "ACH-CR",
       "IMPS/P2A",
       "MBB-TD/",
@@ -123,5 +121,13 @@
       "_EMI_"
     ],
     "txn_type": "debit"
+  },
+  {
+    "category": "Salary",
+    "patterns": [
+      "PERSISTENT SYSTEMS LIMITED",
+      "SALARY"
+    ],
+    "txn_type": "credit"
   }
 ]

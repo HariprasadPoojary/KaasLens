@@ -984,6 +984,50 @@ def select_period(page: Page, mode: str) -> None:
     expect(page.locator("#period-status")).to_contain_text("Saved")
 
 
+def test_period_salary_tooltip(page: Page) -> None:
+    period_report(page, b"2024-01-02,Employer,500\n2024-02-02,Food,-40\n")
+    salary = page.get_by_role("radio", name="Salary-to-Salary")
+    tooltip = page.locator("#salary-tooltip")
+    expect(salary).to_be_disabled()
+    expect(tooltip).to_be_hidden()
+    salary.hover()
+    expect(tooltip).to_be_visible()
+    expect(tooltip).to_contain_text("category to Salary and its treatment to Income")
+    expect(tooltip).not_to_contain_text("one month")
+    tooltip.hover()
+    expect(tooltip).to_be_visible()
+    page.keyboard.press("Escape")
+    expect(tooltip).to_be_hidden()
+    page.mouse.move(0, 0)
+    page.get_by_role("radio", name="Calendar Month").focus()
+    page.keyboard.press("Tab")
+    expect(tooltip).to_be_visible()
+    page.keyboard.press("Tab")
+    expect(tooltip).to_be_hidden()
+
+    page.get_by_role("button", name="Edit category for Employer").click()
+    page.locator("#category").select_option("Salary")
+    if page.locator("#remember").is_visible():
+        page.locator("#remember").uncheck()
+    page.get_by_role("button", name="Save category").click()
+    expect(salary).to_be_enabled()
+    salary.hover()
+    expect(tooltip).to_be_hidden()
+    select_period(page, "salary")
+
+
+def test_period_salary_tooltip_both_reasons(page: Page) -> None:
+    page.set_viewport_size({"width": 320, "height": 800})
+    period_report(page, b"2024-01-02,Food,-40\n")
+    tooltip = page.get_by_role("tooltip")
+    page.get_by_role("radio", name="Salary-to-Salary").hover()
+    expect(tooltip).to_contain_text("at least two months")
+    expect(tooltip).to_contain_text("No qualifying payday")
+    expect(tooltip).to_be_in_viewport(ratio=1)
+    page.get_by_role("radio", name="Budget Month").hover()
+    expect(tooltip).to_be_hidden()
+
+
 def test_period_dashboard_and_drill_downs(page: Page) -> None:
     period_report(
         page,
@@ -1045,6 +1089,10 @@ def test_period_opening_and_retry(page: Page) -> None:
     period_report(page, b"2024-12-01,Rent,-45000\n2024-12-31,Salary,85000\n")
     expect(page.locator('#period-modes [value="salary"]')).to_be_disabled()
     expect(page.locator("#period-hint")).to_contain_text("multiple months")
+    page.get_by_role("radio", name="Salary-to-Salary").hover()
+    tooltip = page.get_by_role("tooltip")
+    expect(tooltip).to_contain_text("at least two months")
+    expect(tooltip).not_to_contain_text("No qualifying payday")
     page.set_viewport_size({"width": 390, "height": 800})
     select_period(page, "budget")
     page.locator("#payday-settings summary").click()

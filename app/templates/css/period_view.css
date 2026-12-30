@@ -4,6 +4,7 @@
   border-top: 1px solid var(--line);
 }
 #period-modes {
+  position: relative;
   display: flex;
   background: white;
   border: 1px solid var(--line);
@@ -38,9 +39,54 @@
   color: var(--muted);
   background: var(--fog);
 }
-#period-modes label:has(:focus-visible) {
+#period-modes label:has(:focus-visible),
+#period-modes label:focus-visible {
   outline: 3px solid #dd8419;
   outline-offset: 1px;
+}
+#salary-tooltip {
+  display: none;
+  position: absolute;
+  z-index: 2;
+  top: calc(100% + 6px);
+  right: 0;
+  width: min(320px, 100%);
+  padding: 10px 14px;
+  border-radius: 8px;
+  background: var(--ink);
+  color: var(--paper);
+  font-weight: 400;
+  white-space: pre-line;
+}
+/* Keep the tooltip open as the pointer crosses the gap from the label. */
+#salary-tooltip::after {
+  content: "";
+  position: absolute;
+  inset: -9px 0 100%;
+}
+#salary-tooltip::before {
+  content: "";
+  position: absolute;
+  bottom: 100%;
+  right: 16%;
+  border: 6px solid transparent;
+  border-bottom-color: var(--ink);
+}
+#salary-tooltip.above {
+  top: auto;
+  bottom: calc(100% + 6px);
+}
+#salary-tooltip.above::after {
+  inset: 100% 0 -9px;
+}
+#salary-tooltip.above::before {
+  top: 100%;
+  bottom: auto;
+  border-color: var(--ink) transparent transparent;
+}
+#period-modes label:is(:hover, :focus-visible) + #salary-tooltip,
+#salary-tooltip:hover {
+  display: block;
 }
 #period-hint {
   max-width: none;
