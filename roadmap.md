@@ -648,9 +648,9 @@ Follow [ADR-021](docs/adr.md#adr-021--public-repository-and-private-reporting), 
 
 ## Phase 16. Flexible reporting cycles
 
-**In progress.** Choose Calendar Month, Budget Month or Salary-to-Salary inside a generated report. Calendar Month remains the default. Budget Month works independently of the category limits in Phase 13.
+**Complete in 1.6.12.** Choose Calendar Month, Budget Month or Salary-to-Salary inside a generated report. Calendar Month remains the default. Budget Month works independently of the category limits in Phase 13.
 
-Follow [ADR-034](docs/adr.md#adr-034--reporting-periods-and-salary-allocation) and [ADR-035](docs/adr.md#adr-035--report-preferences-and-offline-copies). Phase 16A establishes salary eligibility and period totals. Phase 16B calculates allocations and cycle boundaries. Phase 16C adds dashboard controls and per-report preferences. Export and release checks remain in 16D.
+Follow [ADR-034](docs/adr.md#adr-034--reporting-periods-and-salary-allocation) and [ADR-035](docs/adr.md#adr-035--report-preferences-and-offline-copies). Phase 16A establishes salary eligibility and period totals. Phase 16B calculates allocations and cycle boundaries. Phase 16C adds dashboard controls and per-report preferences. Phase 16D preserves those choices in exports and verifies the complete workflow.
 
 ### 16A. Salary rules and financial checks
 
@@ -682,7 +682,7 @@ Template 28 embeds both calculations in the report. They share the same primary 
 
 Template 29 keeps Calendar Month as the default. The controls above the totals switch the existing report without another upload. Paydays and allocations expand in Budget Month. Show amounts to enter or clear a manual opening salary. Salary-to-Salary shows the actual date range and status of each cycle, with an option to split an extended cycle.
 
-Standard reports save revisioned preferences with the session, preserving its retention date. Private reports use only session memory. A category or treatment change removes invalid choices, retains independent choices and warns the user. Reopening a legacy report starts in Calendar Month. Downloaded HTML snapshots of saved choices remain in 16D.
+Standard reports save revisioned preferences with the session, preserving its retention date. Private reports use only session memory. A category or treatment change removes invalid choices, retains independent choices and warns the user. Reopening a legacy report starts in Calendar Month.
 
 - [x] **P16.5 Switch views in the report.** Requires P16.3 and P16.4. Enable Salary-to-Salary for multi-month reports with a qualifying payday. Explain unavailable options. Update income, net expenses, savings, savings rates, charts, tables and drill-downs together. Retain actual cash flow by bank date.
   - **Verify** Switch repeatedly without re-uploading. December budget income includes the allocated November salary without November purchases. Show manual adjustments separately. Check zero-income rates, no empty future month and unchanged Calendar Month results for businesses without salaries.
@@ -693,12 +693,19 @@ Standard reports save revisioned preferences with the session, preserving its re
 
 ### 16D. Exports and release checks
 
-- [ ] **P16.7 Preserve the selected view in exports.** Requires P16.6. Embed the current preferences and offline calculations in standalone HTML. Print the selected view with existing visibility controls. Keep original dates in filtered CSV exports.
+**Complete in 1.6.12.** All 377 pytest tests and 37 Playwright tests in Microsoft Edge passed on Python 3.14.2 with isolated directories and no unexpected console errors. Ruff formatting and lint, Prettier, mypy (36 source files), JavaScript syntax and `uv lock --check` passed.
+
+Template 30 includes the selected cycle in the print header and holds the cycle and visibility controls steady during PDF preparation. Download HTML waits for autosave and checks the report revision before exporting. A failed save or conflicting edit stops the download. Standalone copies contain the reporting choices and calculations without the session ID or revision. Offline changes last until the copy closes or reloads.
+
+- [x] **P16.7 Preserve the selected view in exports.** Requires P16.6. Embed the current preferences and offline calculations in standalone HTML. Print the selected view with existing visibility controls. Keep original dates in filtered CSV exports.
   - **Verify** Switch views and inspect rows offline. Compare printed totals with the dashboard. Check masked charts, labels, adjustments and allocation summaries for leaks. Verify full exports and CSV dates.
-- [ ] **P16.8 Exercise the complete workflow.** Requires P16.7. Automate synthetic uploads, filtering, review, cycle changes, reopening, private expiry and exports in isolated directories.
+  - **P16.7 verification.** In Edge, `test_period_budget_print_and_pending_download` filtered an upload to December and downloaded during an opening salary save. The full PDF matched the example below, including the 43.8% savings rate and both transactions despite an active filter. Direct printing and Download PDF hid monetary labels, adjustments, allocations, rates and transactions when masked. Visual inspection confirmed that the chart retained its bars without currency ticks. The API tests rejected stale revisions and verified the exported choices after restart and treatment review. A separate two-tab Edge check confirmed that a stale download returned HTTP 409 and prompted a reload. The new download then opened in Salary-to-Salary. The dashboard and offline copy fit a 390 px viewport.
+- [x] **P16.8 Exercise the complete workflow.** Requires P16.7. Automate synthetic uploads, filtering, review, cycle changes, reopening, private expiry and exports in isolated directories.
   - **Verify** Compare results with independently calculated examples. Run the full pytest and browser suites and exercise affected controls in a real browser. Check console errors, fix regressions and repeat affected checks.
-- [ ] **P16.9 Document and verify the release.** Requires P16.8. Explain the three views, opening pay, partial periods and offline limitations in the README.
+  - **P16.8 verification.** `test_period_offline_snapshot_and_csv` reclassified a credit, changed the primary payday, allocated split pay, entered opening pay and added a leap-day boundary. After reopening and downloading, all three views worked offline without HTTP requests. The corrected schedule showed ₹460.03 in savings for the cycle starting January 28. February budget income exported as two January credits totalling ₹500.03 with their original dates. Reloading discarded offline edits and the original report remained unchanged. `test_period_private_expiry` verified that expiry removed access and left no app files while an explicit download remained usable.
+- [x] **P16.9 Document and verify the release.** Requires P16.8. Explain the three views, opening pay, partial periods and offline limitations in the README.
   - **Verify** Review task evidence, version and lockfile consistency, formatting, lint and type checks. Record outcomes before marking the phase complete.
+  - **P16.9 verification.** The [reporting cycle guide](README.md#choose-a-reporting-cycle) covers paydays, missing pay, partial and extended cycles, saving, export privacy and offline limits. `pyproject.toml` and `uv.lock` both specify 1.6.12.
 
 **Synthetic December example.** A December-only report has ₹80,000 manual opening salary, ₹45,000 net expenses and a ₹85,000 salary on December 31. With no other transactions, Budget Month shows ₹35,000 savings and ₹85,000 allocated to January. Calendar Month shows ₹40,000 savings. Net cash flow stays ₹40,000 in both views.
 

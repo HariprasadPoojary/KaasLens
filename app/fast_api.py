@@ -1092,12 +1092,15 @@ async def analyze_statements(request: Request):
 # ── Report ────────────────────────────────────────────────────────────────────
 
 
-def _with_preferences(html: str, data: dict | None) -> str:
+def _with_preferences(html: str, data: dict | None, *, offline: bool = False) -> str:
     # The cached chart HTML need not be regenerated on every preference edit.
     if not isinstance(data, dict) or "periods" not in data:
         return html
     marker = '<script type="application/json" id="period-preferences">'
-    state = json.dumps(data["periods"]).replace("<", "\\u003c")
+    periods = data["periods"]
+    if offline:
+        periods = {key: periods[key] for key in ("choices", "stale") if key in periods}
+    state = json.dumps(periods).replace("<", "\\u003c")
     return html.replace(marker + "{}", marker + state, 1)
 
 
@@ -1198,15 +1201,22 @@ async def get_report(session_id: str):
 
 
 @app.get("/report/{session_id}/download")
-async def download_report(session_id: str):
+async def download_report(session_id: str, revision: int | None = None):
     try:
         data = _load_session(session_id)
         if data is None:
             return HTMLResponse("Report not found.", status_code=404)
+        # A review or a save in another tab may have changed the displayed view.
+        if revision is not None and revision != data.get("periods", {}).get(
+            "revision", 0
+        ):
+            return HTMLResponse(
+                "Report changed. Reload before downloading.", status_code=409
+            )
         # Export without session-specific controls so the file works independently.
         html = render_report(analyze(data["df"], data["warnings"]))
         return HTMLResponse(
-            html,
+            _with_preferences(html, data, offline=True),
             headers={
                 "Content-Disposition": 'attachment; filename="kaaslens-report.html"',
                 "Cache-Control": "no-store",

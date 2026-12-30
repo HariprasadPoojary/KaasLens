@@ -2443,13 +2443,17 @@ def test_report_periods_survive_restart_and_revalidate_treatment(
     assert path.stat().st_mtime_ns == modified
     with TestClient(fast_api.app) as restarted:
 
-        def preferences():
-            html = restarted.get(url).text
+        def preferences(suffix=""):
+            html = restarted.get(url + suffix).text
             return json.loads(
                 html.split('id="period-preferences">', 1)[1].split("</script>", 1)[0]
             )
 
         assert preferences() == {"revision": 1, "choices": choices}
+        assert preferences("/download") == {"choices": choices}
+        assert preferences("/download?revision=1") == {"choices": choices}
+        assert restarted.get(url + "/download?revision=0").status_code == 409
+        assert path.stat().st_mtime_ns == modified
         for idx in ("0", "1"):
             assert restarted.post(
                 "/treatment/" + sid, json={"overrides": {idx: "transfer"}}
@@ -2465,7 +2469,13 @@ def test_report_periods_survive_restart_and_revalidate_treatment(
                 "corrections": [],
             },
         }
+        assert restarted.get(url + "/download?revision=1").status_code == 409
+        assert preferences("/download") == {
+            "stale": True,
+            "choices": preferences()["choices"],
+        }
         assert restarted.delete("/api/sessions/" + sid).is_success
+        assert restarted.get(url + "/download").status_code == 404
         assert restarted.post(url + "/periods", json=payload).status_code == 404
         assert not path.exists()
 

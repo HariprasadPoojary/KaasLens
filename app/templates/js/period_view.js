@@ -217,6 +217,26 @@ function periodSaver(state) {
   }
   retry.onclick = () => save(pending);
   flushPeriodSave = () => saving ?? !pending;
+  if (session) {
+    const link = $("#download-html");
+    link.onclick = async (event) => {
+      event.preventDefault();
+      if (!(await flushPeriodSave())) {
+        status.scrollIntoView({ block: "center" });
+        return;
+      }
+      try {
+        const response = await fetch(link.href + "?revision=" + (state.revision ?? 0));
+        if (response.status === 409) return alert("Report changed. Reload before downloading.");
+        if (response.status === 404)
+          return alert("Report expired or deleted. Download unavailable.");
+        if (!response.ok) throw new Error();
+        downloadFile(await response.blob(), "kaaslens-report.html");
+      } catch {
+        alert("Could not download HTML. Check the local app and try again.");
+      }
+    };
+  }
   window.onbeforeunload = (event) => {
     if (pending) event.preventDefault();
   };
@@ -297,7 +317,9 @@ function bindPeriods() {
     choices = next;
     const budget = choices.mode === "budget",
       cycles = choices.mode === "salary";
-    $('#period-modes [value="' + choices.mode + '"]').checked = true;
+    const selected = $('#period-modes [value="' + choices.mode + '"]');
+    selected.checked = true;
+    $("#print-period").textContent = selected.labels[0].textContent.trim();
     const hint = budget
       ? "Move selected salary credits to the following month. Purchases and refunds stay on their bank dates."
       : cycles

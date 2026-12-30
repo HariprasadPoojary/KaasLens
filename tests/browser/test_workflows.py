@@ -404,6 +404,7 @@ def printed_report(page: Page, button: bool, target: Path) -> str:
         page.locator("#pdf").click()
         page.wait_for_function("!!window.finishPrint")
         expect(page.locator("#toggle-totals")).to_be_disabled()
+        expect(page.locator("#period-controls")).to_have_js_property("inert", True)
         expect(page.locator(".print-chart")).to_have_count(4)
     try:
         page.pdf(path=target, format="A4", print_background=True)
@@ -412,6 +413,7 @@ def printed_report(page: Page, button: bool, target: Path) -> str:
             page.evaluate("() => { window.finishPrint(); delete window.finishPrint; }")
     expect(page.locator(".print-chart")).to_have_count(0)
     expect(page.locator("#toggle-totals")).to_be_enabled()
+    expect(page.locator("#period-controls")).to_have_js_property("inert", False)
     with pdfplumber.open(target) as pdf:
         texts = []
         for sheet in pdf.pages:
@@ -1025,6 +1027,14 @@ def test_period_opening_and_retry(page: Page) -> None:
     opening.fill("80000")
     opening.press("Enter")
     expect(page.locator("#period-status")).to_contain_text("not saved")
+    downloads = []
+    page.on(
+        "request",
+        lambda req: downloads.append(req.url) if "/download" in req.url else None,
+    )
+    page.locator("#download-html").click()
+    expect(page.locator("#retry-periods")).to_be_visible()
+    assert not downloads
     page.locator("#retry-periods").click()
     expect(page.locator("#period-status")).to_contain_text("Saved")
     assert page.evaluate("document.documentElement.scrollWidth <= innerWidth")
@@ -1122,7 +1132,7 @@ def test_period_business_and_legacy_isolation(page: Page) -> None:
     expect(page.locator("#period-status")).to_contain_text("automatically")
 
 
-def test_period_private_expiry(page: Page) -> None:
+def test_period_private_expiry(page: Page, tmp_path: Path) -> None:
     preview(page, "private")
     page.locator("#confirm-btn").click()
     select_period(page, "budget")
@@ -1139,9 +1149,183 @@ def test_period_private_expiry(page: Page) -> None:
     assert page.evaluate(
         "![localStorage,sessionStorage].some(s=>JSON.stringify(s).includes('7843.21'))"
     )
+    offline = tmp_path / "private.html"
+    with page.expect_download() as download:
+        page.locator("#download-html").click()
+    download.value.save_as(offline)
     api.expire_private_sessions(time.monotonic() + api.const.PRIVATE_IDLE_SECONDS + 1)
     assert page.request.get(page.url).status == 404
+    assert page.request.get(page.url + "/download").status == 404
     assert page.request.post(page.url + "/periods", data={"revision": 2}).status == 404
     assert not api.private_sessions
     for folder in (api.DATA_DIR, api.REPORT_DIR, api.SESSION_DIR, api.UPLOAD_DIR):
         assert not list(folder.iterdir())
+    page.context.set_offline(True)
+    page.goto(offline.as_uri())
+    expect(page.locator('#period-modes [value="budget"]')).to_be_checked()
+    expect(page.locator("#end-private")).to_have_count(0)
+    page.locator("#toggle-totals").click()
+    expect(page.locator("#allocation-summary")).to_contain_text("₹7,843.21")
+    expect(page.locator('#financial-summary [data-kind="savings"]')).to_contain_text(
+        "₹7,522.12"
+    )
+
+
+def test_period_offline_snapshot_and_csv(page: Page, tmp_path: Path) -> None:
+    import csv
+
+    period_report(
+        page,
+        b"2024-01-01,Rent,-20\n2024-01-28,Early pay,400.01\n"
+        b"2024-01-31,Salary Late,100.02\n2024-02-02,Food,-40\n2024-03-29,Salary March,500.04\n",
+    )
+    original = page.url
+    early = page.get_by_role("button", name="Edit category for Early pay")
+    early.click()
+    page.locator("#category").select_option("Salary")
+    if page.locator("#remember").is_visible():
+        page.locator("#remember").uncheck()
+    page.get_by_role("button", name="Save category").click()
+    expect(early).to_have_text("Salary")
+    select_period(page, "budget")
+    page.locator("#toggle-totals").click()
+    page.locator("#payday-settings summary").click()
+    page.locator('#paydays [type="radio"]').first.check()
+    page.locator('#paydays [type="checkbox"]').nth(1).check()
+    page.locator("#opening").fill("300.05")
+    page.locator("#opening").press("Enter")
+    select_period(page, "salary")
+    page.locator("#boundary").fill("2024-02-29")
+    page.locator("#correction-form button").first.click()
+    expect(page.locator("#period-status")).to_contain_text("Saved")
+    page.reload()
+    table = page.locator("#monthly-summary tbody tr")
+    expect(table.nth(1)).to_contain_text("2024-01-28 – 2024-02-28")
+    with page.expect_download() as download:
+        page.get_by_role("link", name="Download HTML").click()
+    offline = tmp_path / "cycles.html"
+    download.value.save_as(offline)
+    page.context.set_offline(True)
+    requests = []
+    page.on(
+        "request",
+        lambda req: requests.append(req.url) if req.url.startswith("http") else None,
+    )
+    page.goto(offline.as_uri())
+    expect(page.locator("#period-status")).to_contain_text("open copy")
+    expect(page.locator('#period-modes [value="salary"]')).to_be_checked()
+    expect(page.locator("#txn-table .edit")).to_have_count(0)
+    expect(table.nth(2)).to_contain_text("Corrected start")
+    masked = printed_report(page, False, tmp_path / "masked-cycles.pdf")
+    assert "Salary-to-Salary" in masked and "Corrected start" in masked
+    assert all(
+        value not in masked
+        for value in ("₹", "460.03", "300.05", "940.07", "Early pay")
+    )
+    page.locator("#toggle-totals").click()
+    expect(table.nth(1)).to_contain_text("₹460.03")
+    table.nth(1).locator('[data-kind="savings"]').click()
+    expect(page.locator("#txn-table tbody tr")).to_have_count(3)
+    full = printed_report(page, False, tmp_path / "cycles.pdf")
+    assert (
+        "Salary-to-Salary" in full and "Corrected start" in full and "Partial" in full
+    )
+    assert "₹460.03" in full and "₹940.07" in full and "300.05" not in full
+    assert "Salary March" in full
+    page.locator('#period-modes [value="budget"]').check()
+    expect(table.first).to_contain_text("₹280.05")
+    expect(table.nth(1)).to_contain_text("₹500.03")
+    expect(page.locator("#allocation-summary")).to_contain_text("₹500.04")
+    table.nth(1).locator('[data-kind="income"]').click()
+    with page.expect_download() as filtered:
+        page.locator("#csv").click()
+    with filtered.value.path().open(encoding="utf-8-sig") as stream:
+        entries = list(csv.DictReader(stream))
+    assert [(r["date"], r["amount"], r["category"]) for r in entries] == [
+        ("2024-01-31", "100.02", "Salary"),
+        ("2024-01-28", "400.01", "Salary"),
+    ]
+    page.locator("#payday-settings summary").click()
+    page.locator("#opening").fill("999")
+    page.locator("#opening").press("Enter")
+    expect(table.first).to_contain_text("₹979.00")
+    page.locator('#period-modes [value="calendar"]').check()
+    expect(table.first).to_contain_text("₹480.03")
+    page.reload()
+    expect(page.locator('#period-modes [value="salary"]')).to_be_checked()
+    expect(page.locator("#opening")).to_have_value("300.05")
+    assert not requests
+    page.context.set_offline(False)
+    page.goto(original)
+    expect(page.locator('#period-modes [value="salary"]')).to_be_checked()
+    expect(page.locator("#opening")).to_have_value("300.05")
+
+
+def test_period_budget_print_and_pending_download(page: Page, tmp_path: Path) -> None:
+    period_report(
+        page,
+        b"2024-11-29,Salary excluded,79000\n2024-12-01,Rent,-45000\n2024-12-31,Salary Dec,85000\n",
+        december_only=True,
+    )
+    select_period(page, "budget")
+    page.locator("#toggle-totals").click()
+    page.locator("#payday-settings summary").click()
+    page.locator("#opening").fill("80000")
+
+    # Hold the blur-triggered save until the download click has finished.
+    pending = []
+    page.route("**/periods", lambda route: pending.append(route), times=1)
+    with page.expect_download() as download:
+        with page.expect_request("**/periods"):
+            page.locator("#download-html").click()
+        expect(page.locator("#period-status")).to_contain_text("Saving")
+        pending.pop().continue_()
+    offline = tmp_path / "budget.html"
+    download.value.save_as(offline)
+    expect(page.locator('#financial-summary [data-kind="savings"]')).to_contain_text(
+        "₹35,000.00"
+    )
+    page.locator("#allocation-summary button").click()
+    full = printed_report(page, True, tmp_path / "budget.pdf")
+    for value in (
+        "Budget Month",
+        "₹80,000.00",
+        "₹85,000.00",
+        "₹35,000.00",
+        "₹40,000.00",
+        "43.8%",
+    ):
+        assert value in full
+    assert "Salary excluded" not in full and "Rent" in full and "Salary Dec" in full
+    page.context.set_offline(True)
+    page.goto(offline.as_uri())
+    expect(page.locator('#period-modes [value="budget"]')).to_be_checked()
+    expect(page.locator("#opening")).to_have_value("80000")
+    page.locator("#monthly").scroll_into_view_if_needed()
+    page.wait_for_function(
+        "document.querySelector('#monthly').data?.[0].y[0] === 80000"
+    )
+    expect(page.locator("#monthly .ytick:visible")).to_have_count(0)
+    page.evaluate("""() => {
+        const capture = Plotly.toImage;
+        Plotly.toImage = (fig, options) => {
+            if (fig.data[0].name === "Income") window.maskedAxis = fig.layout.yaxis.showticklabels;
+            return capture(fig, options);
+        };
+    }""")
+    for button in (False, True):
+        masked = printed_report(page, button, tmp_path / f"masked-budget-{button}.pdf")
+        assert "Budget Month" in masked and "Manual opening salary" in masked
+        assert "Allocated to Jan 2025" in masked and "Transactions omitted" in masked
+        for private in (
+            "₹",
+            "80,000",
+            "85,000",
+            "35,000",
+            "45,000",
+            "40,000",
+            "43.8%",
+            "Salary Dec",
+        ):
+            assert private not in masked
+    assert page.evaluate("window.maskedAxis") is False

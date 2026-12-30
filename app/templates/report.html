@@ -28,7 +28,7 @@
 {% if session_id %}{{ navigation|safe }}{% endif %}
 <main id="report" data-session="{{ session_id or '' }}" data-private="{{ 'yes' if private else 'no' }}">
     <div class="print-label">
-        KaasLens · <span class="masked-pdf">Masked report · Transactions omitted</span><span class="full-pdf">Full report · All transactions</span>
+        KaasLens · <span id="print-period">Calendar Month</span> · <span class="masked-pdf">Masked report · Transactions omitted</span><span class="full-pdf">Full report · All transactions</span>
     </div>
     <div class="line dashboard-heading">
         <div>
@@ -37,16 +37,17 @@
         </div>
         <div class="tools line">
             <a class="button primary" href="#transactions">Transactions ({{ table_transactions|length }})</a>
-            {% if session_id %}<a class="button" href="/report/{{ session_id }}/download" download>Download HTML</a>{% endif %}
+            {% if session_id %}<a class="button" id="download-html" href="/report/{{ session_id }}/download" download aria-describedby="html-advice">Download HTML</a>{% endif %}
             <button id="pdf">Download PDF · <span class="masked-pdf">Masked</span><span class="full-pdf">Full</span></button>
             {% if private %}<button class="danger" id="end-private">End private session</button>{% endif %}
         </div>
     </div>
+    {% if session_id %}<p class="print-advice" id="html-advice">HTML includes every transaction and any manual opening salary, even when amounts are hidden.</p>{% endif %}
     <p class="print-advice masked-pdf">Masked PDFs keep names, dates, shares and unmarked numbers in notes. Check the preview before sharing.</p>
     {% if private %}
     <p class="notice">Private report · Expires after 15 minutes of inactivity or when the app stops. Downloads stay on this device.</p>
     {% elif not session_id %}
-    <p>Offline copy · Open in KaasLens to edit transactions</p>
+    <p class="print-advice">Offline copy · Reopening restores the downloaded view. Edit transactions in the original report.</p>
     {% endif %}
     <div class="line context">
         <div class="line">

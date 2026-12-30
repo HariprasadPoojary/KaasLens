@@ -253,19 +253,27 @@ function downloadTransactionsCsv() {
   const body = csv
     .map((r) => r.map((v) => '"' + v.replaceAll('"', '""') + '"').join(","))
     .join("\r\n");
+  downloadFile(
+    new Blob(["\uFEFF", body], { type: "text/csv;charset=utf-8" }),
+    "financial-transactions.csv",
+  );
+}
+
+function downloadFile(blob, filename) {
   const link = document.createElement("a");
-  link.download = "financial-transactions.csv";
-  link.href = URL.createObjectURL(new Blob(["\uFEFF", body], { type: "text/csv;charset=utf-8" }));
+  link.download = filename;
+  link.href = URL.createObjectURL(blob);
   link.click();
   setTimeout(() => URL.revokeObjectURL(link.href), 1000);
 }
 
 async function downloadPdf() {
-  // Keep the chart images and printed sections in the same privacy state.
+  // Hold both the reporting cycle and visibility while capturing the charts.
   if ($("#pdf").disabled) return;
   const full = amountsVisible();
   $("#pdf").disabled = true;
   $("#toggle-totals").disabled = true;
+  $("#period-controls").inert = true;
   try {
     await document.fonts.ready;
     await renderAllCharts();
@@ -310,6 +318,7 @@ async function downloadPdf() {
     all(".print-chart").forEach((i) => i.remove());
     $("#pdf").disabled = false;
     $("#toggle-totals").disabled = false;
+    $("#period-controls").inert = false;
   }
 }
 
