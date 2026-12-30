@@ -1050,6 +1050,11 @@ async def analyze_statements(request: Request):
                 },
             )
 
+        df.attrs["coverage"] = {
+            "start": start_date.isoformat() if start_date else "",
+            "end": end_date.isoformat() if end_date else "",
+            "gaps": [],
+        }
         # ── Date range filter ─────────────────────────────────────────────────────
         if start_date:
             df = df[df["date"] >= pd.Timestamp(start_date)]

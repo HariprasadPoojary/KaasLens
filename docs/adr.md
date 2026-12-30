@@ -642,3 +642,17 @@ For example, January’s Budget Month PDF can explain a salary credited in Decem
 **Rationale and alternatives.** Exporting a filtered table would miss the period’s charts and could omit payments hidden by a search. Reusing the active dashboard selection keeps the output consistent with the figures the user reviewed.
 
 **Consequences.** Hold the view, period, data revision and visibility fixed while preparing charts. If preparation fails or the selection becomes invalid, explain how to retry without falling back to the whole report. Restore the on-screen period and table state after printing, cancellation or failure. Filtered CSV and interactive HTML retain their existing scope.
+
+## ADR-040 — Evidence for incomplete statement coverage
+
+- Status: Accepted
+- Related tasks: [P10.1–P10.6](../roadmap.md#phase-10-spending-comparisons)
+- Applies [ADR-036](#adr-036--spending-comparisons-by-reporting-view) and [ADR-039](#adr-039--pdf-exports-for-the-selected-reporting-period)
+
+**Context.** The current importers establish posting dates and applied filters. They cannot certify continuous statement coverage for every account. Review can also omit a candidate with a known date.
+
+**Decision.** Keep inclusive filter bounds and distinct in-range dates of explicitly skipped candidates in the confirmed dataframe metadata. Apply them to the combined report, which covers all included accounts. An affected period is incomplete. An excluded duplicate retains its confirmed counterpart and creates no gap. A Partial cycle is incomplete by definition. Otherwise show uncertain coverage, including when regenerating older sessions without this evidence.
+
+**Rationale and alternatives.** Using first and last transactions, a matching balance or two paydays as evidence of continuity would make unjustified claims about missing dates. Preserving the dates alone supports offline checks without additional account identifiers, source records or a second store.
+
+**Consequences.** A dated skip conservatively suppresses changes even if the skipped entry would have had no financial effect. An undated skip cannot be assigned to a particular period. Private reports retain evidence only in memory unless the user downloads a copy. Revisit the evidence model if a future importer can validate continuous account coverage.

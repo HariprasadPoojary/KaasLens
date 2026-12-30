@@ -12,25 +12,16 @@ const periodLabel = (period) =>
   period.end ? period.key + " – " + period.end : monthLabel(period.key);
 
 function periodFigure(kind, period) {
-  const button = document.createElement("button");
-  button.className = "figure";
-  button.title = "View matching transactions";
-  button.dataset.kind = kind;
-  button.dataset.options = JSON.stringify({ period: period.key });
-  const amount = document.createElement("b");
-  amount.className = "total";
-  const value = document.createElement("span");
-  value.textContent = money(period[kind]);
-  amount.append(value);
-  button.append(amount);
-  return button;
+  return amountButton(kind, period[kind], { period: period.key });
 }
 
-function periodTable(periods, cycles) {
+function periodTable(periods, cycles, calendar) {
   $("#monthly-summary h2").textContent = cycles
     ? "Salary-to-Salary summary"
-    : "Budget Month summary";
-  $("#monthly-summary th").textContent = cycles ? "Cycle" : "Budget month";
+    : calendar
+      ? "Calendar Month summary"
+      : "Budget Month summary";
+  $("#monthly-summary th").textContent = cycles ? "Cycle" : calendar ? "Month" : "Budget month";
   const body = $("#monthly-summary tbody");
   body.replaceChildren();
   for (const period of periods) {
@@ -74,94 +65,350 @@ function showAllocations(budget) {
   }
 }
 
-function installPeriodView() {
-  // Keep the server-rendered Calendar Month values (including rounding) intact.
-  const summary = $("#financial-summary").cloneNode(true);
-  const table = $("#monthly-summary").cloneNode(true);
-  const average = $("#monthly + p").cloneNode(true);
-  const monthly = structuredClone(figures.monthly);
-  const chartLabel = $("#monthly").getAttribute("aria-label");
-  let initial = true;
+// Navigation is deliberately local to this open tab, including across an
+// inline correction. Use both boundaries to detect a changed payday cycle.
+const navigationByMode = new Map();
+let postedMembership = null;
+let dashboardGeneration = 0;
+const allocatedCredits = new Map();
+const periodIdentity = (p) => (p.end ? p.key + "/" + p.end : p.key);
+const detailedLabel = (p) =>
+  periodLabel(p) + (p.status ? " · " + p.status : "") + (p.corrected ? " · Corrected start" : "");
 
-  return (mode, result) => {
-    const calendar = mode === "calendar",
-      cycles = mode === "salary";
-    const title = cycles ? "Salary-to-Salary" : "Budget Month";
-    reportPeriods.clear();
-    $("#allocation-summary").replaceChildren();
-    if (initial && calendar) {
-      initial = false;
-      return;
-    }
-    initial = false;
-    $("#financial-summary").replaceWith(summary.cloneNode(true));
-    $("#monthly-summary").replaceWith(table.cloneNode(true));
-    $("#monthly + p").replaceWith(average.cloneNode(true));
-    $(".overview h2").textContent = calendar ? "Monthly overview" : title + " overview";
-    const chart = $("#monthly");
-    chart.setAttribute(
-      "aria-label",
-      calendar
-        ? chartLabel
-        : title + " income, net expenses and savings. Exact values in the summary table.",
+function coverageNote(periods) {
+  const note = $("#coverage-note"),
+    lines = [];
+  const incomplete = periods.filter((p) => p.coverage === "incomplete");
+  if (incomplete.length) {
+    lines.push(
+      "Incomplete coverage for " +
+        incomplete.map(periodLabel).join(" and ") +
+        ". A date cutoff, skipped entry or partial cycle limits these totals." +
+        (periods.length === 2 ? " Changes are hidden." : ""),
     );
-    figures.monthly = structuredClone(monthly);
-    if (!calendar) {
-      const { periods, nextMonth } = result;
-      const entries = periods.flatMap((p) => p.entries);
-      const adjustment = result.opening?.paise ?? 0;
-      const totals = financialTotals(entries, adjustment);
-      reportPeriods.set("all", { label: title, entries, adjustment });
-      for (const p of periods) reportPeriods.set(p.key, { ...p, label: periodLabel(p) });
-      if (nextMonth)
-        reportPeriods.set(nextMonth.key, {
-          ...nextMonth,
-          label: "Allocated to " + monthLabel(nextMonth.key),
-        });
-      if (!cycles) showAllocations(result);
-      for (const kind of ["income", "expenses", "purchase", "refund", "savings"]) {
-        const button = $('#financial-summary [data-kind="' + kind + '"]');
-        button.dataset.options = JSON.stringify({ period: "all" });
-        button.querySelector("b span").textContent = money(totals[kind]);
-      }
-      const unit = cycles ? "cycle" : "budget month";
-      $("#financial-summary small").textContent =
-        periods.length + " " + unit + (periods.length === 1 ? "" : "s");
-      $("#financial-summary small.total span").textContent = totals.rate
-        ? totals.rate + " of income"
-        : "Savings rate unavailable (zero income)";
-      periodTable(periods, cycles);
-      const regular = periods.filter((p) => !cycles || p.includeInAverage);
-      const note = $("#monthly + p");
-      note.textContent = cycles
-        ? "Average net expenses per regular cycle "
-        : "Average net expenses per budget month ";
-      if (regular.length)
-        note.append(maskedAmount(regular.reduce((sum, p) => sum + p.expenses, 0) / regular.length));
-      else note.textContent = "No regular cycles to average.";
-      if (cycles) note.append(" Partial and extended cycles are excluded. Coverage is uncertain.");
-      const labels = periods.map((p) => (cycles ? p.key : monthLabel(p.key)));
-      figures.monthly.layout.bargap = periods.length === 1 ? 0.64 : 0.3;
-      for (const [i, kind] of ["income", "expenses", "savings"].entries()) {
-        const trace = figures.monthly.data[i];
-        trace.x = labels;
-        trace.y = periods.map((p) => p[kind] / 100);
-        if (cycles) {
-          trace.customdata = periods.map((p) => periodLabel(p) + " · " + p.status);
-          trace.hovertemplate = "%{customdata}<br>" + trace.hovertemplate;
-        }
-      }
-    }
-    if (pendingCharts.has(chart)) {
-      Plotly.purge(chart);
-      pendingCharts.delete(chart);
-      renderChart(chart).catch(() => {
-        chart.textContent = "Chart unavailable. See the report tables for exact values.";
-      });
-    }
-  };
+  } else if (periods.some((p) => p.coverage === "uncertain"))
+    lines.push("Coverage is uncertain. Statements may omit activity within these dates.");
+  for (const p of periods) {
+    if (!p.entries.length)
+      lines.push("No confirmed transactions belong to this period. It cannot be compared.");
+    if (p.missingPay)
+      lines.push(periodLabel(p) + " has no salary allocated from the previous month.");
+  }
+  note.hidden = !lines.length;
+  note.textContent = lines.join(" ");
 }
 
+function comparisonTable(a, b) {
+  const { coverage, summary, categories } = comparePeriods(a, b);
+  const changes = coverage !== "incomplete";
+  const notes = $("#comparison-notes");
+  notes.replaceChildren();
+  for (const p of [a, b])
+    if (p.manual) {
+      const line = document.createElement("p");
+      line.append(
+        periodLabel(p) + " includes manual opening salary of ",
+        maskedAmount(p.adjustment),
+        " in income and savings.",
+      );
+      notes.append(line);
+    }
+  if (changes)
+    notes.append("Change is comparison minus baseline. Percentages require a positive baseline.");
+  const table = $("#comparison-table");
+  table.replaceChildren();
+  const head = table.createTHead().insertRow();
+  const titles = ["Measure", "Baseline · " + detailedLabel(a), "Comparison · " + detailedLabel(b)];
+  if (changes) titles.push("Change", "Change %");
+  for (const title of titles) {
+    const th = document.createElement("th");
+    th.scope = "col";
+    th.textContent = title;
+    head.append(th);
+  }
+  const labels = {
+    income: "Income",
+    purchase: "Purchases",
+    refund: "Refunds",
+    expenses: "Net spending",
+    savings: "Savings",
+  };
+  function group(metrics, category) {
+    const body = table.createTBody();
+    if (category !== undefined) {
+      const name = document.createElement("th");
+      name.scope = "rowgroup";
+      name.colSpan = titles.length;
+      name.textContent = category;
+      body.insertRow().append(name);
+    }
+    for (const { kind, before, after, change, percent } of metrics) {
+      const tr = tableRow(
+        body,
+        labels[kind],
+        amountButton(kind, before, { period: a.key, category }),
+        amountButton(kind, after, { period: b.key, category }),
+      );
+      if (changes) {
+        tr.insertCell().append(maskedAmount(change));
+        tr.insertCell().append(maskedText(percent === null ? "—" : percent + "%"));
+      }
+      Array.from(tr.cells).forEach((cell, i) => (cell.dataset.title = titles[i]));
+      if (kind === "expenses") tr.className = "net-line";
+    }
+  }
+  group(summary);
+  for (const c of categories) group(c.figures, c.category);
+  if (!categories.length) notes.append(" Neither period has purchases or refunds.");
+}
+
+function renderFinancial(mode, result, selected) {
+  const cycles = mode === "salary",
+    calendar = mode === "calendar";
+  const title = $("#print-period").textContent;
+  const periods = selected
+    ? [selected]
+    : result.periods.filter((p) => cycles || p.posted.length || p.entries.length);
+  const entries = periods.flatMap((p) => p.entries);
+  const adjustment = selected ? selected.adjustment : (result.opening?.paise ?? 0);
+  const totals = financialTotals(entries, adjustment);
+  reportPeriods.set("all", { label: title, entries, adjustment });
+  if (mode === "budget") {
+    if (!selected) showAllocations(result);
+    else {
+      if (selected.manual) showAllocations({ opening: result.opening });
+      for (const row of [
+        ...selected.entries.filter((r) => r.month !== selected.key),
+        ...selected.posted.filter((r) => result.moved.has(r.id)),
+      ]) {
+        const line = document.createElement("span");
+        const incoming = row.month !== selected.key;
+        line.append(
+          "Salary posted " + row.dataset.label + " · ",
+          maskedAmount(row.paise),
+          incoming
+            ? " included in this month’s income"
+            : " allocated to " +
+                monthLabel(followingMonth(row.month)) +
+                (result.nextMonth?.key === followingMonth(row.month) ? " outside this report" : ""),
+        );
+        $("#allocation-summary").append(line);
+      }
+    }
+  }
+  for (const kind of ["income", "expenses", "purchase", "refund", "savings"]) {
+    const button = $('#financial-summary [data-kind="' + kind + '"]');
+    button.dataset.options = JSON.stringify({ period: selected?.key ?? "all" });
+    button.querySelector("b span").textContent = money(totals[kind]);
+  }
+  const unit = cycles ? "cycle" : calendar ? "month" : "budget month";
+  $("#financial-summary small").textContent = selected
+    ? detailedLabel(selected)
+    : periods.length + " " + unit + (periods.length === 1 ? "" : "s");
+  $("#financial-summary small.total span").textContent = totals.rate
+    ? totals.rate + " of income"
+    : "Savings rate unavailable (zero income)";
+  periodTable(periods, cycles, calendar);
+  const regular = periods.filter((p) => !cycles || p.includeInAverage);
+  const note = $("#monthly + p");
+  if (selected) note.textContent = detailedLabel(selected);
+  else {
+    note.textContent = cycles
+      ? "Average net expenses per regular cycle "
+      : "Average net expenses per budget month ";
+    if (regular.length)
+      note.append(maskedAmount(regular.reduce((sum, p) => sum + p.expenses, 0) / regular.length));
+    else note.textContent = "No regular cycles to average.";
+    if (cycles) note.append(" Partial and extended cycles are excluded. Coverage is uncertain.");
+  }
+  $(".overview h2").textContent = title + " overview";
+  $("#monthly").setAttribute(
+    "aria-label",
+    title + " income, net expenses and savings. Exact values in the summary table.",
+  );
+  const labels = periods.map((p) => (cycles ? p.key : monthLabel(p.key)));
+  figures.monthly.layout.bargap = periods.length === 1 ? 0.64 : 0.3;
+  for (const [i, kind] of ["income", "expenses", "savings"].entries()) {
+    const trace = figures.monthly.data[i];
+    trace.x = labels;
+    trace.y = periods.map((p) => p[kind] / 100);
+    if (cycles) {
+      trace.customdata = periods.map(detailedLabel);
+      trace.hovertemplate = "%{customdata}<br>" + trace.hovertemplate;
+    }
+  }
+  if (selected) {
+    scopedCash(selected.posted);
+    scopedRankings(selected.posted);
+    scopedSpending(selected);
+  }
+}
+
+function installPeriodView() {
+  const original = $("#dashboard-content").cloneNode(true);
+  const range = $(".dashboard-heading strong").textContent;
+  const accounts = $(".context strong").textContent;
+  const picker = $("#browse-period"),
+    previous = $("#previous-period"),
+    next = $("#next-period");
+  const compare = $("#compare-periods"),
+    baseline = $("#baseline"),
+    comparison = $("#comparison");
+  let nav,
+    mode,
+    result,
+    initial = true;
+  function choose(key) {
+    nav.key = key;
+    draw();
+  }
+  picker.onchange = () => choose(picker.value);
+  previous.onclick = () => choose(picker.options[picker.selectedIndex - 1].value);
+  next.onclick = () => choose(picker.options[picker.selectedIndex + 1].value);
+  compare.onclick = () => {
+    nav.comparing = !nav.comparing;
+    draw();
+  };
+  $("#swap-periods").onclick = () => {
+    nav.pair.reverse();
+    draw();
+  };
+  baseline.onchange = comparison.onchange = () => {
+    nav.pair = [baseline.value, comparison.value];
+    draw();
+  };
+  function draw(message = "") {
+    dashboardGeneration++;
+    const periods = result.periods;
+    reportPeriods.clear();
+    allocatedCredits.clear();
+    if (mode === "budget") {
+      for (const p of periods)
+        for (const row of p.entries) if (row.month !== p.key) allocatedCredits.set(row, p.key);
+    }
+    for (const p of periods) reportPeriods.set(p.key, { ...p, label: periodLabel(p) });
+    if (result.nextMonth)
+      reportPeriods.set(result.nextMonth.key, {
+        ...result.nextMonth,
+        label: "Allocated to " + monthLabel(result.nextMonth.key),
+      });
+    const selected = periods.find((p) => periodIdentity(p) === nav.key);
+    if (nav.key && !selected) {
+      scope = {};
+      message = "The chosen period changed. Showing All periods.";
+      nav.key = "";
+    }
+    picker.value = nav.key;
+    previous.disabled = picker.selectedIndex <= 1;
+    next.disabled = !selected || picker.selectedIndex === periods.length;
+    const available = periods.filter((p) => p.entries.length);
+    const eligible = available.filter((p) => p.status !== "Partial");
+    const byId = new Map(available.map((p) => [periodIdentity(p), p]));
+    if (nav.pair && !nav.pair.every((key) => !key || byId.has(key))) {
+      if (nav.comparing) scope = {};
+      nav.pair = null;
+      message = "The comparison periods changed. Choose a new pair.";
+    }
+    if (!nav.pair && eligible.length >= 2) nav.pair = eligible.slice(-2).map(periodIdentity);
+    if (available.length < 2) nav.comparing = false;
+    const comparing = nav.comparing;
+    compare.disabled = available.length < 2;
+    compare.setAttribute("aria-pressed", String(comparing));
+    compare.textContent = comparing ? "Back to dashboard" : "Compare periods";
+    $("#browse-controls").hidden = comparing;
+    $("#compare-controls").hidden = !comparing;
+    if (eligible.length < 2)
+      message +=
+        " Comparison needs two periods with confirmed transactions. " +
+        (available.length < 2
+          ? "Try another view or upload statements together."
+          : "Select a Partial cycle manually or try another view.");
+    $("#navigation-note").textContent = message.trim();
+    if (!initial) {
+      chartObserver?.disconnect();
+      for (const chart of all(".js-plotly-plot")) Plotly.purge(chart);
+      $("#dashboard-content").replaceWith(original.cloneNode(true));
+      figures = JSON.parse($("#figures").textContent);
+    }
+    $("#dashboard-content").hidden = comparing;
+    $("#comparison-panel").hidden = !comparing;
+    $(".context strong").textContent = accounts;
+    const active = comparing ? null : selected;
+    postedMembership = active ? new Set(active.posted) : null;
+    $('.dashboard-heading a[href="#transactions"]').textContent =
+      "Transactions (" + (postedMembership?.size ?? rows.length) + ")";
+    $(".dashboard-heading h1").textContent = comparing
+      ? "Spending comparison"
+      : "Financial dashboard";
+    $(".dashboard-heading strong").textContent = active ? detailedLabel(active) : range;
+    coverageNote(active ? [active] : []);
+    if (comparing) {
+      const [a, b] = (nav.pair ?? []).map((key) => byId.get(key));
+      for (const [select, self, other] of [
+        [baseline, a, b],
+        [comparison, b, a],
+      ]) {
+        const options = available.map((p) => {
+          const option = new Option(detailedLabel(p), periodIdentity(p));
+          option.disabled = p === other;
+          return option;
+        });
+        if (!self) options.unshift(new Option("Choose a period", ""));
+        select.replaceChildren(...options);
+        select.value = self ? periodIdentity(self) : "";
+      }
+      $("#swap-periods").disabled = !a || !b;
+      if (a && b) {
+        coverageNote([a, b]);
+        comparisonTable(a, b);
+      } else {
+        $("#comparison-table").replaceChildren();
+        $("#comparison-notes").textContent = "Choose both periods to include a Partial cycle.";
+      }
+    } else if (active || mode !== "calendar") renderFinancial(mode, result, active);
+    const rangeLabel = comparing
+      ? canPrint()
+        ? "Comparison · " +
+          baseline.selectedOptions[0].text +
+          " vs " +
+          comparison.selectedOptions[0].text
+        : "Select both periods before printing"
+      : active
+        ? detailedLabel(active)
+        : "All periods";
+    $("#print-range").textContent = rangeLabel;
+    $("#pdf-scope").textContent =
+      "PDF · " +
+      $("#print-period").textContent +
+      " · " +
+      rangeLabel +
+      (comparing && canPrint() ? " · Full includes all report transactions." : "");
+    $("#report").classList.toggle("single-period", !!active);
+    $("#pdf").disabled = !canPrint();
+    if (!initial) {
+      watchDashboard();
+      clearTableFilters();
+    }
+    initial = false;
+  }
+  return (view, schedule) => {
+    const switched = mode && mode !== view;
+    const previousChoice = nav?.key;
+    mode = view;
+    result = schedule;
+    if (!navigationByMode.has(mode)) navigationByMode.set(mode, { key: "", comparing: false });
+    nav = navigationByMode.get(mode);
+    picker.replaceChildren(
+      new Option("All periods", ""),
+      ...result.periods.map((p) => new Option(detailedLabel(p), periodIdentity(p))),
+    );
+    draw(
+      switched && previousChoice && !nav.key
+        ? "Showing All periods in this view. Your previous selection stays in its view."
+        : "",
+    );
+  };
+}
 function periodSaver(state) {
   let pending, saving;
   const status = $("#period-status"),
@@ -258,6 +505,7 @@ function bindPeriods() {
   };
   const save = periodSaver(state);
   const render = installPeriodView();
+  const evidence = JSON.parse($("#statement-coverage").textContent);
   const { eligible, first, last, paydays } = salarySchedule(rows);
   const salary = $('#period-modes [value="salary"]');
   const multiple = first.slice(0, 7) !== last.slice(0, 7);
@@ -331,8 +579,7 @@ function bindPeriods() {
     const next = { ...choices, ...patch };
     let result;
     try {
-      if (next.mode === "budget") result = budgetMonths(rows, next);
-      if (next.mode === "salary") result = salaryCycles(rows, next);
+      result = reportingSchedule(rows, next, evidence);
     } catch (error) {
       $("#period-error").textContent = error.message;
       return false;
@@ -379,7 +626,6 @@ function bindPeriods() {
     }
     render(choices.mode, result);
     if (patch) {
-      if (scope.period) clearTableFilters();
       save(choices);
     }
     return true;

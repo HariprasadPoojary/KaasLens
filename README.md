@@ -74,14 +74,30 @@ In **Salary-to-Salary**, activity before the first payday and the unfinished fin
 
 Standard reports save these choices independently. Private reports keep them until the session ends or expires. After a category or treatment correction, check any warning about removed choices. If saving fails, use **Retry save** before downloading HTML or leaving the report.
 
+### Browse and compare spending
+
+Every report opens on **All periods** in its saved reporting view. Choose a month and year in Calendar Month or Budget Month, or an inclusive date range in Salary-to-Salary. **Previous** and **Next** step through the schedule, including quiet months. Selecting **All periods** restores the whole dashboard. Import checks always describe the original report.
+
+Choose **Compare periods** to see the latest two eligible periods in this view. Change **Baseline** or **Comparison** to compare nonadjacent periods, or **Swap periods** to reverse the calculation. **Back to dashboard** returns to the period you were browsing. Navigation and comparison choices last only in the open tab. The transaction search and filters never change dashboard or comparison figures.
+
+- Compare periods from one confirmed report. Upload overlapping statements together and resolve any duplicate questions in preview. Each period needs a confirmed transaction. An allocated salary counts, while a manual adjustment alone cannot qualify a month.
+- **Partial** cycles require manual selection. **Extended** cycles can be compared. Check the dates after a correction. If a period no longer exists, the report explains the change.
+- **Incomplete coverage** means a date cutoff, dated skip or partial cycle limits the available figures. Both sides remain visible but all changes are hidden. For example, a November 15 end filter cuts November short. If the last transaction simply happened on November 15, coverage remains **uncertain** and changes are shown. Quiet days, paydays and older reports without import bounds cannot establish continuous coverage.
+
+Net spending equals purchases less refunds in the category and period where the refund was received. Savings equal income less net spending. Internal transfers affect cash flow only. An absent category counts as zero in an available period. Change equals the comparison value minus the baseline value. A dash in the percentage column means the baseline was zero or negative.
+
+For example, October net spending of ₹5,000 followed by ₹2,000 of November purchases and ₹3,000 of refunds gives November net spending of −₹1,000. With no known cutoff or gap, the change is −₹6,000 (−120.0%). Reversing the comparison gives a ₹6,000 increase with no percentage.
+
+Select an underlined figure on either side to replace the table filters with the contributing transactions. **Clear filters** restores posted rows. In the December example above, adding January transactions brings the ₹85,000 salary into January budget income. Inspect January income to see the December 31 credit with its original date. January cash flow still counts only January postings. Any manual opening amount is listed separately.
+
 ### Share or export a report
 
-Choose **Download PDF** or use the browser print command, then select **Save as PDF** on A4. Check the reporting cycle, visibility label and page count in print preview. Turn off browser headers and footers to avoid adding a local path or report URL. If chart preparation fails, retry **Download PDF**. Reload the report if the problem persists.
+Choose the month or cycle to share, or select **All periods** for the whole report. Choose **Download PDF** or use the browser print command, then select **Save as PDF** on A4. Check the reporting cycle, visibility label and page count in print preview. Turn off browser headers and footers to avoid adding a local path or report URL. If chart preparation fails, retry **Download PDF**. Reload the report if the problem persists.
 
 - With amounts hidden, choose **Download PDF · Masked** to share charts and category shares without monetary amounts or the transaction table. KaasLens masks common currency formats in merchant descriptions and notes. Check the preview for names, account labels and any sensitive free text, including amounts without currency markers, before sharing.
-- Select **Show amounts** and then **Download PDF · Full** to include all transactions, even when a filter is active. Printing from the browser follows the same setting.
-- **Download CSV** includes matching bank transactions across all pages with their original posting dates. Manual opening salary never creates a CSV row.
-- **Download HTML** saves the selected cycle and payday choices. **Anyone with the file can reveal every transaction and any manual opening salary**, even if amounts were hidden or the private session has expired. Open the file offline to switch views, inspect rows, print or export CSV. Changes stay in that open copy. Reopening the file restores the downloaded choices. To keep a change, make it in the original report and download a fresh copy.
+- Select **Show amounts** and then **Download PDF · Full** to include every posted transaction in the selected period across all pages, regardless of filters or drill-downs. Budget Month explains salary allocations and adjustments separately. **A Full PDF while comparing includes the entire report’s transaction list.** Return to the dashboard and select one period to limit the rows.
+- **Download CSV** includes matching bank transactions across all pages with their signed amounts and original posting dates. Manual opening salary never creates a CSV row.
+- **Download HTML** saves all periods with the reporting view and payday choices. **Anyone with the file can reveal every transaction and any manual opening salary**, even if amounts were hidden or the private session has expired. Open the file offline to switch views, inspect rows, print or export CSV. Changes stay in that open copy. Reopening the file restores the downloaded choices. To keep a change, make it in the original report and download a fresh copy.
 
 ## Import and calculations
 

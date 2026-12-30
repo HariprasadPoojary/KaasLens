@@ -46,7 +46,9 @@ class DraftLimitError(ValueError):
 
 
 def draft_bytes(drafts: dict[str, list[str]]) -> int:
-    return len(json.dumps(drafts, ensure_ascii=False, separators=(",", ":")).encode("utf-8"))
+    return len(
+        json.dumps(drafts, ensure_ascii=False, separators=(",", ":")).encode("utf-8")
+    )
 
 
 def parse_range(start: object, end: object) -> tuple[date | None, date | None]:
@@ -209,7 +211,8 @@ class Table:
             "warnings": parsed.warnings,
             "reconciliation": parsed.reconciliation,
             "footer": parsed.footer,
-            "review_required": parsed.review_required or any(
+            "review_required": parsed.review_required
+            or any(
                 candidate["excluded"] and not candidate["skipped"]
                 for candidate in parsed.candidates
             ),
@@ -234,7 +237,9 @@ class PreviewFile:
 
 
 def read_file(
-    name: str, content: bytes, selection: list[str] | None = None,
+    name: str,
+    content: bytes,
+    selection: list[str] | None = None,
     password: str | None = None,
 ) -> PreviewFile:
     file = PreviewFile(name)
@@ -326,7 +331,11 @@ def sample_row(row: pd.Series) -> dict:
             else {}
         ),
         **({"reference": str(row["reference"])} if row["reference"] else {}),
-        **({"location": str(row["source_location"])} if pd.notna(row.get("source_location")) else {}),
+        **(
+            {"location": str(row["source_location"])}
+            if pd.notna(row.get("source_location"))
+            else {}
+        ),
     }
 
 
@@ -357,7 +366,11 @@ class Preview:
         result = {}
         for key, values in self.drafts.items():
             parts = key.split(":", 3)
-            if len(parts) >= 3 and parts[0] in {"row", "mapping"} and (parts[1], parts[2]) in hidden:
+            if (
+                len(parts) >= 3
+                and parts[0] in {"row", "mapping"}
+                and (parts[1], parts[2]) in hidden
+            ):
                 result[key] = values
         return result
 
@@ -366,14 +379,18 @@ class Preview:
             raise ValueError("Invalid pending edits.")
         for key, values in drafts.items():
             if (
-                not re.fullmatch(r"dates|(?:row|mapping|transfer|overlap):[0-9:|]+", key)
+                not re.fullmatch(
+                    r"dates|(?:row|mapping|transfer|overlap):[0-9:|]+", key
+                )
                 or not isinstance(values, list)
                 or not all(isinstance(value, str) for value in values)
             ):
                 raise ValueError("Invalid pending edit.")
         combined = drafts | self.inactive_drafts()
         if len(combined) > MAX_DRAFT_GROUPS or draft_bytes(combined) > MAX_DRAFT_BYTES:
-            raise DraftLimitError("Apply or undo some pending edits before saving more.")
+            raise DraftLimitError(
+                "Apply or undo some pending edits before saving more."
+            )
         self.drafts = combined
         self.revision += 1
 
@@ -409,7 +426,8 @@ class Preview:
             sum(file.cells for file in files) > MAX_SOURCE_CELLS
             or sum(file.chars for file in files) > MAX_SOURCE_CHARS
             or sum(file.rows for file in files) > MAX_SOURCE_ROWS
-            or sum(len(file.locked_content or b"") for file in files) > MAX_REQUEST_SIZE_BYTES
+            or sum(len(file.locked_content or b"") for file in files)
+            > MAX_REQUEST_SIZE_BYTES
         ):
             raise ValueError(
                 "The combined statements exceed the in-memory review size limit. Review fewer files at a time."
@@ -418,6 +436,7 @@ class Preview:
     def snapshot(self) -> tuple[dict, pd.DataFrame]:
         accounts = {account["id"]: account_label(account) for account in self.accounts}
         warnings: list[str] = []
+        skipped_dates: set[str] = set()
         file_details = []
         frames = []
         counts = dict(
@@ -461,6 +480,8 @@ class Preview:
                 for candidate in parsed.candidates:
                     if candidate["skipped"]:
                         counts["skipped"] += 1
+                        if candidate["date"]:
+                            skipped_dates.add(candidate["date"])
                         location = f"File {index + 1} · {file.name}" + (
                             f" / {table.name}" if table.name else ""
                         )
@@ -468,7 +489,8 @@ class Preview:
                         if candidate["end_row"] != candidate["row"]:
                             position += f"-{candidate['end_row']}"
                         position = (
-                            f" · {candidate['location']}" if candidate.get("location")
+                            f" · {candidate['location']}"
+                            if candidate.get("location")
                             else f" row {position}"
                         )
                         skipped.append(
@@ -555,7 +577,9 @@ class Preview:
                     if Path(file.name).suffix.lower() in {".csv", ".pdf"}
                     else {},
                     "tables": details,
-                    "sheets": details if Path(file.name).suffix.lower() in {".xlsx", ".xls"} else [],
+                    "sheets": details
+                    if Path(file.name).suffix.lower() in {".xlsx", ".xls"}
+                    else [],
                 }
             )
         df = pd.concat(frames, ignore_index=True) if frames else records_frame([])
@@ -591,7 +615,9 @@ class Preview:
             else:
                 selected = df.loc[indices, "row_id"].isin(decision)
                 df.loc[selected.index[selected], "treatment"] = "transfer"
-            transfers.append({"id": key, "rows": rows, "certain": certain, "decision": decision})
+            transfers.append(
+                {"id": key, "rows": rows, "certain": certain, "decision": decision}
+            )
         before = len(df)
         if self.start:
             df = df[df["date"] >= pd.Timestamp(self.start)]
@@ -599,6 +625,16 @@ class Preview:
             df = df[df["date"] <= pd.Timestamp(self.end)]
         counts["filtered"] = before - len(df)
         counts["final"] = len(df)
+        df.attrs["coverage"] = {
+            "start": self.start.isoformat() if self.start else "",
+            "end": self.end.isoformat() if self.end else "",
+            "gaps": sorted(
+                day
+                for day in skipped_dates
+                if (not self.start or day >= self.start.isoformat())
+                and (not self.end or day <= self.end.isoformat())
+            ),
+        }
         df = df.sort_values("date", kind="stable").reset_index(drop=True)
         credit = debit = None
         if not review:
@@ -627,13 +663,16 @@ class Preview:
                     keys.update(f"row:{row['id']}" for row in sheet["flagged"])
             keys.update(f"transfer:{group['id']}" for group in transfers)
             keys.update(f"overlap:{group['id']}" for group in overlaps)
-            visible_drafts = {key: value for key, value in self.drafts.items() if key in keys}
+            visible_drafts = {
+                key: value for key, value in self.drafts.items() if key in keys
+            }
         inactive = self.inactive_drafts()
         result = {
             "preview_id": self.id,
             "draft_limits": {
                 "groups": MAX_DRAFT_GROUPS - len(inactive),
-                "bytes": MAX_DRAFT_BYTES - (draft_bytes(inactive) - 1 if inactive else 0),
+                "bytes": MAX_DRAFT_BYTES
+                - (draft_bytes(inactive) - 1 if inactive else 0),
                 "request": MAX_DRAFT_BYTES,
             },
             "idle_seconds": PREVIEW_IDLE_SECONDS,
@@ -696,9 +735,20 @@ class Preview:
             self.transfer_decisions.clear()
         elif action == "transfer":
             data, _ = self.snapshot()
-            group = next((group for group in data["transfers"] if group["id"] == body.get("group")), None)
+            group = next(
+                (
+                    group
+                    for group in data["transfers"]
+                    if group["id"] == body.get("group")
+                ),
+                None,
+            )
             marked = body.get("marked")
-            if not group or not isinstance(marked, list) or not all(isinstance(row, str) for row in marked):
+            if (
+                not group
+                or not isinstance(marked, list)
+                or not all(isinstance(row, str) for row in marked)
+            ):
                 raise ValueError("Choose the transfer entries to mark.")
             if not set(marked) <= {row["id"] for row in group["rows"]}:
                 raise ValueError("Unknown transfer entry.")
@@ -724,7 +774,9 @@ class Preview:
                     raise ValueError("This statement does not require a PDF password.")
                 if not isinstance(password, str) or not password or len(password) > 256:
                     raise ValueError("Enter the PDF password (up to 256 characters).")
-                replacement = read_file(file.name, file.locked_content, password=password)
+                replacement = read_file(
+                    file.name, file.locked_content, password=password
+                )
                 if replacement.locked_content is not None:
                     raise ValueError(replacement.error)
                 self.check_size(replacement, index)
@@ -742,7 +794,12 @@ class Preview:
                     table.selected = body["selected"]
                 elif action == "account":
                     identifier = body.get("account_id")
-                    if not isinstance(identifier, str) or (identifier and not any(account["id"] == identifier for account in self.accounts)):
+                    if not isinstance(identifier, str) or (
+                        identifier
+                        and not any(
+                            account["id"] == identifier for account in self.accounts
+                        )
+                    ):
                         raise ValueError("Choose a registered account or Unassigned.")
                     table.account_id = identifier
                 elif action == "mapping":

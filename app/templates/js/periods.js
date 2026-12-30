@@ -185,3 +185,102 @@ function salaryCycles(ledger, { primary, corrections = [] } = {}) {
   }
   return { available: true, periods, paydays };
 }
+
+// A date filter can rule out coverage, never prove it. A dated skip is a
+// known omission for the combined report, regardless of its source account.
+function periodCoverage(period, evidence = {}) {
+  const start = period.end ? period.key : period.key + "-01";
+  const end =
+    period.end ??
+    new Date(Date.parse(followingMonth(period.key) + "-01") - 86400000).toISOString().slice(0, 10);
+  if (
+    period.status === "Partial" ||
+    evidence.start > start ||
+    (evidence.end && evidence.end < end) ||
+    evidence.gaps?.some((day) => start <= day && day <= end)
+  )
+    return "incomplete";
+  return evidence.complete ? "full" : "uncertain";
+}
+
+// Build the complete schedule before narrowing the dashboard. Posted rows
+// drive cash flow even when an allocated credit changes financial periods.
+function reportingSchedule(ledger, choices, evidence) {
+  const budget = choices.mode === "budget",
+    cycles = choices.mode === "salary";
+  const result = cycles
+    ? salaryCycles(ledger, choices)
+    : budget
+      ? budgetMonths(ledger, choices)
+      : { periods: summarizePeriods(ledger) };
+  const posted = Map.groupBy(ledger, (r) => r.month);
+  if (!cycles) {
+    const months = new Map(result.periods.map((p) => [p.key, p]));
+    const keys = Array.from(months.keys()).sort();
+    result.periods = [];
+    for (let key = keys[0]; key; key = followingMonth(key)) {
+      result.periods.push(
+        months.get(key) ?? { key, entries: [], adjustment: 0, ...financialTotals([]) },
+      );
+      if (key === keys.at(-1)) break;
+    }
+  }
+  for (const p of result.periods) {
+    p.posted = cycles ? p.entries : (posted.get(p.key) ?? []);
+    p.coverage = periodCoverage(p, evidence);
+    p.manual = budget && result.opening?.key === p.key;
+    p.missingPay = budget && !p.manual && !p.entries.some((r) => r.salary && r.month !== p.key);
+  }
+  return result;
+}
+
+function expenseCategories(entries) {
+  const spending = entries.filter((r) => r.treatment === "purchase" || r.treatment === "refund");
+  const groups = Map.groupBy(spending, (r) => r.dataset.cat);
+  return new Map(
+    Array.from(groups, ([category, rows]) => [
+      category,
+      { count: rows.length, ...financialTotals(rows) },
+    ]).sort((a, b) => b[1].expenses - a[1].expenses || a[0].localeCompare(b[0])),
+  );
+}
+
+// Round once, to the nearest tenth of a percent. Keep exact half-tenths
+// symmetric for increases and decreases even at large paise values.
+function changePercent(change, baseline) {
+  if (change === null || baseline <= 0) return null;
+  const divisor = BigInt(baseline);
+  const tenths = (BigInt(Math.abs(change)) * 1000n + divisor / 2n) / divisor;
+  return (change < 0 && tenths ? "-" : "") + String(tenths / 10n) + "." + String(tenths % 10n);
+}
+
+function comparePeriods(baseline, comparison) {
+  if (!baseline.entries.length || !comparison.entries.length || baseline.key === comparison.key)
+    throw new RangeError("Choose two different periods with confirmed transactions.");
+  const statuses = [baseline.coverage, comparison.coverage];
+  const coverage = statuses.includes("incomplete")
+    ? "incomplete"
+    : statuses.every((s) => s === "full")
+      ? "full"
+      : "uncertain";
+  function figures(a, b, kinds) {
+    return kinds.map((kind) => {
+      const before = a?.[kind] ?? 0,
+        after = b?.[kind] ?? 0;
+      const change = coverage === "incomplete" ? null : after - before;
+      const percent = changePercent(change, before);
+      return { kind, before, after, change, percent };
+    });
+  }
+  const left = expenseCategories(baseline.entries),
+    right = expenseCategories(comparison.entries);
+  const names = new Set([...left.keys(), ...right.keys()]);
+  return {
+    coverage,
+    summary: figures(baseline, comparison, ["income", "purchase", "refund", "expenses", "savings"]),
+    categories: Array.from(names, (category) => ({
+      category,
+      figures: figures(left.get(category), right.get(category), ["purchase", "refund", "expenses"]),
+    })),
+  };
+}
