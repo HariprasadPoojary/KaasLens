@@ -25,7 +25,7 @@ For development, see [Run with automatic reload](#run-with-automatic-reload).
 3. Preview the import, review mappings and warnings, correct or skip flagged rows, and resolve possible overlaps. Optionally assign registered accounts and review transfers.
 4. Select **Confirm and open report** to open the dashboard. Explore financial and cash flow summaries, charts and transactions; correct categories or financial treatment as needed.
 
-The transaction table shows 50 rows per page. Search, filters and sorting apply across all pages. On small screens, open **Filters** for date, category, direction and treatment. Editing requires the running application. Accounts and categorization rules can be managed from the navigation bar.
+The transaction table shows 50 rows per page. Search, filters and sorting apply across all pages. On small screens, open **Filters** for date, category, direction and treatment. Editing transactions requires the running application. Accounts and categorization rules can be managed from the navigation bar.
 
 ### Import a digital PDF
 
@@ -54,13 +54,34 @@ Both modes clear the preview after confirmation, 15 minutes of inactivity or an 
 - Open **Review uncategorized** on a dashboard to assign categories. Search descriptions and move between pages of 50 transactions. **Save categories** applies all pending changes, including those hidden by your search. Save before leaving the page.
 - Select an underlined amount or a chart item to see matching transactions. Charts load as you scroll.
 
+### Choose a reporting cycle
+
+Use the controls above the dashboard totals to switch views without uploading again. Select a chart item or an underlined figure to inspect the transactions behind it. Cash flow and transaction dates always follow the bank statement.
+
+| View | How it groups transactions |
+| --- | --- |
+| **Calendar Month** | The default. Income, purchases and refunds count in the month they were posted. |
+| **Budget Month** | The primary salary funds the following month by default. Other income, purchases and refunds stay in their posting month. Pay allocated beyond the report appears separately and is excluded from current savings. |
+| **Salary-to-Salary** | Each cycle includes the entire payday through the day before the next primary payday. This view needs activity in at least two months and at least one qualifying payday. |
+
+Only positive **Salary** credits treated as income qualify. If a payment was missed, correct its category and check its treatment. The last qualifying credit each month is the default payday. Change **Primary** in either payday view to update both. In **Budget Month**, open **Paydays and allocations** to move additional credits forward or uncheck a credit to keep it in its bank month.
+
+If an upload or date filter left out the pay that funds the first month, choose **Show amounts** and enter **Manual opening salary** under **Paydays and allocations**. Press Enter to apply it or clear the field to remove it. This adds income once to the first budget month without creating a bank transaction.
+
+For example, a December-only report with ₹45,000 in expenses and ₹85,000 paid on December 31 shows ₹40,000 in calendar savings. With ₹80,000 in opening pay, Budget Month shows ₹35,000 in savings and sets aside ₹85,000 for January. Cash flow stays ₹40,000.
+
+In **Salary-to-Salary**, activity before the first payday and the unfinished final cycle are **Partial**. A missing payday month between paydays makes a cycle **Extended**. Both stay visible and are excluded from the regular-cycle average. Under **Paydays and cycle boundaries**, enter a date in a missing month and select **Add boundary** to split the cycle without adding income. Activity dates alone cannot confirm full statement coverage.
+
+Standard reports save these choices independently. Private reports keep them until the session ends or expires. After a category or treatment correction, check any warning about removed choices. If saving fails, use **Retry save** before downloading HTML or leaving the report.
+
 ### Share or export a report
 
-Choose **Download PDF** or use the browser print command, then select **Save as PDF** on A4. Check the visibility label and page count in print preview. Turn off browser headers and footers to avoid adding a local path or report URL. If chart preparation fails, retry **Download PDF**. Reload the report if the problem persists.
+Choose **Download PDF** or use the browser print command, then select **Save as PDF** on A4. Check the reporting cycle, visibility label and page count in print preview. Turn off browser headers and footers to avoid adding a local path or report URL. If chart preparation fails, retry **Download PDF**. Reload the report if the problem persists.
 
 - With amounts hidden, choose **Download PDF · Masked** to share charts and category shares without monetary amounts or the transaction table. KaasLens masks common currency formats in merchant descriptions and notes. Check the preview for names, account labels and any sensitive free text, including amounts without currency markers, before sharing.
 - Select **Show amounts** and then **Download PDF · Full** to include all transactions, even when a filter is active. Printing from the browser follows the same setting.
-- CSV includes the matching transaction rows. Offline HTML includes every transaction, and anyone with the file can reveal amounts. Download a fresh copy to get the latest print behavior.
+- **Download CSV** includes matching bank transactions across all pages with their original posting dates. Manual opening salary never creates a CSV row.
+- **Download HTML** saves the selected cycle and payday choices. **Anyone with the file can reveal every transaction and any manual opening salary**, even if amounts were hidden or the private session has expired. Open the file offline to switch views, inspect rows, print or export CSV. Changes stay in that open copy. Reopening the file restores the downloaded choices. To keep a change, make it in the original report and download a fresh copy.
 
 ## Import and calculations
 

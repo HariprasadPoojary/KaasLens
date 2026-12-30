@@ -2415,3 +2415,114 @@ def test_pdf_review_cannot_be_bypassed(client, caplog):
     assert restored["sample"][0]["description"] == "Private marker"
     assert client.delete(route).is_success and client.get(route).status_code == 410
     assert "Private marker" not in caplog.text and "%PDF-" not in caplog.text
+
+
+def test_report_periods_survive_restart_and_revalidate_treatment(
+    client, tmp_path, monkeypatch
+):
+    monkeypatch.setattr(fast_api, "generate_report", generate_report)
+    csv = (
+        "Date,Description,Amount\n2024-01-30,Salary,123.45\n2024-03-31,Salary,234.56\n"
+    )
+    url = client.post("/analyze", files={"files": ("pay.csv", csv)}).json()[
+        "report_url"
+    ]
+    sid = url.split("/")[-1]
+    path = tmp_path / "sessions" / f"{sid}.pkl"
+    modified = path.stat().st_mtime_ns
+    choices = {
+        "mode": "salary",
+        "primary": {"2024-01": "0"},
+        "allocations": {"0": False, "1": True},
+        "opening": "456.78",
+        "corrections": ["2024-02-29"],
+    }
+    payload = {"revision": 0, "choices": choices}
+    assert client.post(url + "/periods", json=payload).json() == {"revision": 1}
+    assert client.post(url + "/periods", json=payload).status_code == 409
+    assert path.stat().st_mtime_ns == modified
+    with TestClient(fast_api.app) as restarted:
+
+        def preferences(suffix=""):
+            html = restarted.get(url + suffix).text
+            return json.loads(
+                html.split('id="period-preferences">', 1)[1].split("</script>", 1)[0]
+            )
+
+        assert preferences() == {"revision": 1, "choices": choices}
+        assert preferences("/download") == {"choices": choices}
+        assert preferences("/download?revision=1") == {"choices": choices}
+        assert restarted.get(url + "/download?revision=0").status_code == 409
+        assert path.stat().st_mtime_ns == modified
+        for idx in ("0", "1"):
+            assert restarted.post(
+                "/treatment/" + sid, json={"overrides": {idx: "transfer"}}
+            ).is_success
+        assert preferences() == {
+            "revision": 3,
+            "stale": True,
+            "choices": {
+                "mode": "calendar",
+                "primary": {},
+                "allocations": {},
+                "opening": "456.78",
+                "corrections": [],
+            },
+        }
+        assert restarted.get(url + "/download?revision=1").status_code == 409
+        assert preferences("/download") == {
+            "stale": True,
+            "choices": preferences()["choices"],
+        }
+        assert restarted.delete("/api/sessions/" + sid).is_success
+        assert restarted.get(url + "/download").status_code == 404
+        assert restarted.post(url + "/periods", json=payload).status_code == 404
+        assert not path.exists()
+
+
+def test_report_periods_reject_bad_references_and_preserve_failed_save(
+    client, tmp_path, monkeypatch
+):
+    url = client.post("/analyze", files={"files": ("sample.csv", VALID_CSV)}).json()[
+        "report_url"
+    ]
+    path = next((tmp_path / "sessions").glob("*.pkl"))
+    before = path.read_bytes()
+    choices = {
+        "mode": "budget",
+        "primary": {},
+        "allocations": {},
+        "opening": "",
+        "corrections": [],
+    }
+
+    def save(**changes):
+        return client.post(
+            url + "/periods", json={"revision": 0, "choices": {**choices, **changes}}
+        ).status_code
+
+    for changes in (
+        {"mode": "salary"},
+        {"mode": "unknown"},
+        {"primary": {"2024-02": "0"}},
+        {"primary": {"2024-01": "1"}},
+        {"allocations": {"0": 1}},
+        {"allocations": {"1": True}},
+        {"opening": "-1"},
+        {"opening": "1.005"},
+        {"opening": "90071992547409.92"},
+        {"corrections": ["2024-02-30"]},
+        {"corrections": ["2024-02-28"]},
+        {"extra": "text"},
+    ):
+        assert save(**changes) == 400
+
+    def fail_replace(*args):
+        raise OSError("Simulated failure")
+
+    with monkeypatch.context() as patch:
+        patch.setattr(Path, "replace", fail_replace)
+        assert save() == 500
+    assert list(path.parent.iterdir()) == [path]
+    assert path.read_bytes() == before
+    assert save() == 200

@@ -5,6 +5,7 @@ import re
 import pandas as pd
 
 from app.categorization.categorizer import categorize_dataframe
+from app.const import INCOME_CATEGORIES
 
 
 def ordinary_treatment(amount: float) -> str:
@@ -12,7 +13,9 @@ def ordinary_treatment(amount: float) -> str:
 
 
 def default_treatment(amount: float, description: str) -> str:
-    if amount > 0 and re.search(r"\b(?:refund(?:ed|s)?|reversals?|reversed)\b", description, re.I):
+    if amount > 0 and re.search(
+        r"\b(?:refund(?:ed|s)?|reversals?|reversed)\b", description, re.I
+    ):
         return "refund"
     return ordinary_treatment(amount)
 
@@ -30,8 +33,11 @@ def reference_for_transfer(row: pd.Series) -> str:
     if len(reference) >= 6 and any(char.isdigit() for char in reference):
         return reference
     # UPI and IMPS narrations often carry a numeric transaction reference.
-    match = re.search(r"\b(?:upi|imps)[ /:-]+(?:[a-z]{2,3}[ /:-]+)?(\d{10,18})\b",
-                      str(row["description"]), re.I)
+    match = re.search(
+        r"\b(?:upi|imps)[ /:-]+(?:[a-z]{2,3}[ /:-]+)?(\d{10,18})\b",
+        str(row["description"]),
+        re.I,
+    )
     return match[1] if match else ""
 
 
@@ -59,7 +65,10 @@ def transfer_groups(frame: pd.DataFrame) -> list[tuple[list[int], bool]]:
         # repeats are ambiguous and require a decision rather than pairing greedily.
         clusters = group["date"].diff().dt.days.gt(3).cumsum()
         for _, cluster in group.groupby(clusters):
-            if cluster["account_id"].nunique() < 2 or not cluster["amount"].min() < 0 < cluster["amount"].max():
+            if (
+                cluster["account_id"].nunique() < 2
+                or not cluster["amount"].min() < 0 < cluster["amount"].max()
+            ):
                 continue
             indices = cluster.index.tolist()
             groups.append((indices, len(cluster) == 2))
@@ -68,7 +77,10 @@ def transfer_groups(frame: pd.DataFrame) -> list[tuple[list[int], bool]]:
     amount_keys = ["date", "absolute_paise"]
     remaining = remaining[remaining.duplicated(subset=amount_keys, keep=False)]
     for _, group in remaining.groupby(amount_keys, sort=False):
-        if group["account_id"].nunique() < 2 or not group["amount"].min() < 0 < group["amount"].max():
+        if (
+            group["account_id"].nunique() < 2
+            or not group["amount"].min() < 0 < group["amount"].max()
+        ):
             continue
         # Even if some rows share the same account, present the entire group
         # so the user can resolve repeated equal amounts explicitly.
@@ -98,8 +110,11 @@ def ensure_treatments(frame: pd.DataFrame) -> pd.DataFrame:
         refunds["amount"] = -refunds["amount"]
         matched = categorize_dataframe(refunds, refund_fallback=True)["category"]
         existing = refunds["category"]
-        matched = existing.where(~existing.isin(["Other", "Other Income", "Income", "UPI & Transfers"]), matched)
-        frame.loc[missing, "refund_category"] = matched.replace(
-            {"Other": "Unallocated refunds", "Other Income": "Unallocated refunds", "Income": "Unallocated refunds"}
+        fallback = INCOME_CATEGORIES | {"Other"}
+        matched = existing.where(
+            ~existing.isin(fallback | {"UPI & Transfers"}), matched
+        )
+        frame.loc[missing, "refund_category"] = matched.mask(
+            matched.isin(fallback), "Unallocated refunds"
         )
     return frame

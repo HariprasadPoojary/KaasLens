@@ -28,7 +28,7 @@
 {% if session_id %}{{ navigation|safe }}{% endif %}
 <main id="report" data-session="{{ session_id or '' }}" data-private="{{ 'yes' if private else 'no' }}">
     <div class="print-label">
-        KaasLens · <span class="masked-pdf">Masked report · Transactions omitted</span><span class="full-pdf">Full report · All transactions</span>
+        KaasLens · <span id="print-period">Calendar Month</span> · <span class="masked-pdf">Masked report · Transactions omitted</span><span class="full-pdf">Full report · All transactions</span>
     </div>
     <div class="line dashboard-heading">
         <div>
@@ -37,16 +37,17 @@
         </div>
         <div class="tools line">
             <a class="button primary" href="#transactions">Transactions ({{ table_transactions|length }})</a>
-            {% if session_id %}<a class="button" href="/report/{{ session_id }}/download" download>Download HTML</a>{% endif %}
+            {% if session_id %}<a class="button" id="download-html" href="/report/{{ session_id }}/download" download aria-describedby="html-advice">Download HTML</a>{% endif %}
             <button id="pdf">Download PDF · <span class="masked-pdf">Masked</span><span class="full-pdf">Full</span></button>
             {% if private %}<button class="danger" id="end-private">End private session</button>{% endif %}
         </div>
     </div>
+    {% if session_id %}<p class="print-advice" id="html-advice">HTML includes every transaction and any manual opening salary, even when amounts are hidden.</p>{% endif %}
     <p class="print-advice masked-pdf">Masked PDFs keep names, dates, shares and unmarked numbers in notes. Check the preview before sharing.</p>
     {% if private %}
     <p class="notice">Private report · Expires after 15 minutes of inactivity or when the app stops. Downloads stay on this device.</p>
     {% elif not session_id %}
-    <p>Offline copy · Open in KaasLens to edit transactions</p>
+    <p class="print-advice">Offline copy · Reopening restores the downloaded view. Edit transactions in the original report.</p>
     {% endif %}
     <div class="line context">
         <div class="line">
@@ -58,6 +59,45 @@
             <a href="/treatment/{{ session_id }}">Review transfers and refunds</a>
         </div>{% endif %}
     </div>
+    <script type="application/json" id="period-preferences">{}</script>
+    <section id="period-controls" class="tools" aria-label="Reporting cycle" hidden>
+        <div class="line">
+            <div id="period-modes" role="radiogroup" aria-label="Reporting cycle" aria-describedby="period-hint">
+                <label><input type="radio" name="period" value="calendar" checked>Calendar Month</label>
+                <label><input type="radio" name="period" value="budget">Budget Month</label>
+                <label><input type="radio" name="period" value="salary">Salary-to-Salary</label>
+                <span id="salary-tooltip" role="tooltip" hidden></span>
+            </div>
+            <div>
+                <span id="period-status" class="sub" role="status"></span>
+                <button id="retry-periods" hidden>Retry save</button>
+            </div>
+        </div>
+        <p id="period-hint" class="sub"></p>
+        <div id="period-warning" class="notice" role="alert" hidden></div>
+        <details id="payday-settings" hidden>
+            <summary>Paydays and allocations</summary>
+            <div id="opening-settings">
+                <form id="opening-form" autocomplete="off">
+                    <label>Manual opening salary <span id="opening-month"></span>
+                        <input id="opening" inputmode="decimal" placeholder="0.00">
+                    </label>
+                    <span class="sub">Enter missing pay from before the report in INR. Clear to remove.</span>
+                </form>
+                <p class="masked-pdf">Show amounts to edit the manual opening salary.</p>
+            </div>
+            <p id="payday-help"></p>
+            <div id="paydays"></div>
+            <form id="correction-form" hidden>
+                <p>Split an extended cycle with a date in a missing payday month. This adds no income.</p>
+                <label>Missing payday <input type="date" id="boundary" required></label>
+                <button type="submit">Add boundary</button>
+                <div id="boundaries"></div>
+            </form>
+            <div id="period-error" class="neg" role="alert"></div>
+        </details>
+    </section>
+    <div id="allocation-summary"></div>
     <section id="financial-summary" class="panel summary" aria-label="Financial summary">
         <div>
             {{ figure("income", result.total_income, "Total income", style="metric pos") }}
@@ -78,7 +118,7 @@
             {{ figure("out", result.cash_out, "Cash out") }}
         </div>
     </section>
-    <p class="sub">Cash flow includes internal transfers</p>
+    <p class="sub">Cash flow uses bank dates and includes internal transfers</p>
     <div class="plots overview">
         <section class="panel">
             <h2>Monthly overview</h2>

@@ -13,7 +13,7 @@ from plotly.offline import get_plotlyjs
 from app.analysis.analyzer import AnalysisResult
 from app.web.app_shell import asset, favicon, navigation, totals_toggle
 
-REPORT_VERSION = "26"
+REPORT_VERSION = "31"
 
 # Match currency-marked amounts in statement text, including Indian digit grouping.
 _CURRENCY = r"(?:[₹$€£]|(?<![a-z])(?:INR|Rs\.?|USD|EUR|GBP)(?![a-z]))"
@@ -211,8 +211,12 @@ def render_report(
         result=result,
         report_version=REPORT_VERSION,
         plotly_js=get_plotlyjs(),
-        styles=asset("css/base.css") + asset("css/report.css"),
-        script=asset("js/report.js"),
+        styles=asset("css/base.css")
+        + asset("css/report.css")
+        + asset("css/period_view.css"),
+        script="\n".join(
+            asset(f"js/{name}.js") for name in ("periods", "period_view", "report")
+        ),
         editor=asset("js/rule_actions.js") + asset("js/editor.js")
         if session_id
         else "",

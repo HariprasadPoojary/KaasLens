@@ -18,7 +18,7 @@ Use stable ADR identifiers. Add a record for a significant new decision or chang
 ## ADR-002 — Bounded Excel readers
 
 - Status: Accepted
-- Related tasks: [P4.1–P4.3](../roadmap.md#phase-1a-excel-imports-for-indian-banks)
+- Related tasks: [P1A.1–P1A.3](../roadmap.md#phase-1a-excel-imports-for-indian-banks)
 
 **Context and decision.** Support native `.xlsx` and legacy `.xls` statements, including those from previously unlisted banks. Select [openpyxl 3.1.5](https://pypi.org/project/openpyxl/) (MIT, 2024 release) and [xlrd 2.0.2](https://pypi.org/project/xlrd/) (BSD, 2025 release). Both are established pure-Python packages with infrequent releases and were tested on Python 3.14.2. Manage and lock dependencies with `uv`.
 
@@ -29,7 +29,7 @@ Use stable ADR identifiers. Add a record for a significant new decision or chang
 ## ADR-003 — Shared statement normalization and layout detection
 
 - Status: Accepted
-- Related tasks: [P4.3](../roadmap.md#phase-1a-excel-imports-for-indian-banks), [P1.2–P1.5](../roadmap.md#phase-1b-reliable-csv-imports-and-totals), [P2.2–P2.3](../roadmap.md#phase-2-review-and-confirm-transactions), [P4.4](../roadmap.md#phase-4-text-pdf-imports)
+- Related tasks: [P1A.3](../roadmap.md#phase-1a-excel-imports-for-indian-banks), [P1B.2–P1B.5](../roadmap.md#phase-1b-reliable-csv-imports-and-totals), [P2.2–P2.3](../roadmap.md#phase-2-review-and-confirm-transactions), [P4.1](../roadmap.md#phase-4-text-pdf-imports)
 
 **Context and decision.** Different banks and file formats need consistent transaction semantics. Detect layouts using shared column aliases in `app/const.py` and normalize through `app/statements/statement_rows.py`. Preserve date, description, signed amount and type, plus source provenance. Apply one detected encoding and delimiter per CSV. Recognize metadata, repeated headers, opening balances and footer rows. Account for every candidate and collect its issues and physical source position.
 
@@ -40,7 +40,7 @@ Use stable ADR identifiers. Add a record for a significant new decision or chang
 ## ADR-004 — Signed money, paise precision and full-statement reconciliation
 
 - Status: Accepted
-- Related tasks: [P1.3–P1.7](../roadmap.md#phase-1b-reliable-csv-imports-and-totals)
+- Related tasks: [P1B.3–P1B.7](../roadmap.md#phase-1b-reliable-csv-imports-and-totals)
 
 **Context and decision.** Statement labels and category names can be misleading. Signed amounts determine cash direction independently of categorization. Use decimal normalization and integer paise arithmetic, render monetary values to two decimal places, and sort actual dates before formatting. Reconcile complete statements before filtering by date.
 
@@ -84,7 +84,7 @@ Use stable ADR identifiers. Add a record for a significant new decision or chang
 ## ADR-008 — Local text PDF extraction and password handling
 
 - Status: Accepted
-- Related tasks: [P4.4–P4.6](../roadmap.md#phase-4-text-pdf-imports)
+- Related tasks: [P4.1–P4.3](../roadmap.md#phase-4-text-pdf-imports)
 
 **Context and decision.** Select [pdfplumber 0.11.11](https://pypi.org/project/pdfplumber/) (MIT, November 2026, tested on Python 3.14), using [pdfminer.six 20260107](https://github.com/pdfminer/pdfminer.six/releases/tag/20260107). Extract selectable text and coordinates locally in a disposable child process with a 25-second timeout and suppressed reader diagnostics. Use shared normalization. Prefer recognized ruled-table physical cell boundaries and match continuation tables by column borders, including tables without repeated headers; coordinate-based detection covers unruled layouts.
 
@@ -178,7 +178,7 @@ Use stable ADR identifiers. Add a record for a significant new decision or chang
 ## ADR-016 — Calendar month comparisons within one report
 
 - Status: Accepted
-- Related tasks: [Phase 10, P9.1–P9.6](../roadmap.md#phase-10-spending-comparisons) (backlog 4.1)
+- Related tasks: [Phase 10, P10.1–P10.6](../roadmap.md#phase-10-spending-comparisons) (backlog 4.1)
 
 **Context.** Users need to understand why spending changed between months. The first and last transactions describe activity, but they cannot establish statement coverage. A date filter can explicitly exclude part of a month. Reports must retain that distinction after corrections, reopening and offline download.
 
@@ -204,7 +204,7 @@ An absent category contributes zero in an available month. Where changes are all
 ## ADR-017 — Merchant grouping and saved report assignments
 
 - Status: Accepted
-- Related tasks: [Phase 11, P10.1–P10.7](../roadmap.md#phase-11-merchant-grouping) (backlog 4.5)
+- Related tasks: [Phase 11, P11.1–P11.7](../roadmap.md#phase-11-merchant-grouping) (backlog 4.5)
 
 **Context.** Different payment methods and reference numbers can split one merchant across many descriptions. A shared brand can also cover distinct services. Users need to review matches and reproduce a saved report after their preferred grouping changes.
 
@@ -229,7 +229,7 @@ Suggest new variations in the report. Let users preview and confirm suggestions 
 ## ADR-018 — Recurring payments and subscriptions
 
 - Status: Accepted
-- Related tasks: [Phase 12, P11.1–P11.8](../roadmap.md#phase-12-recurring-payments-and-subscriptions) (backlog 4.2)
+- Related tasks: [Phase 12, P12.1–P12.8](../roadmap.md#phase-12-recurring-payments-and-subscriptions) (backlog 4.2)
 
 **Context.** A statement can show repeated charges without proving a subscription is active. One provider can collect several bills, and routine shopping can resemble a variable bill. Users need to inspect the evidence, correct matches and understand when a payment estimate is uncertain.
 
@@ -270,7 +270,7 @@ Apply Settings changes to future uploads. Preserve Standard report snapshots unt
 ## ADR-019 — Retrospective category budgets
 
 - Status: Accepted
-- Related tasks: [Phase 13, P12.1–P12.7](../roadmap.md#phase-13-retrospective-category-budgets) (backlog 4.3)
+- Related tasks: [Phase 13, P13.1–P13.7](../roadmap.md#phase-13-retrospective-category-budgets) (backlog 4.3)
 
 **Context.** Users review statements after spending has occurred. They need to compare a short upload or several months of transactions against category limits without entering transactions regularly or maintaining a history of budgets.
 
@@ -299,7 +299,7 @@ For example, May 15 through August 14 is one quarter. The monthly view shows two
 ## ADR-020 — Selective local backup and restore
 
 - Status: Accepted
-- Related tasks: [Phase 14, P13.1–P13.7](../roadmap.md#phase-14-rule-backup-and-restore) (backlog 5.1)
+- Related tasks: [Phase 14, P14.1–P14.7](../roadmap.md#phase-14-rule-backup-and-restore) (backlog 5.1)
 
 **Context.** Users may want to move their preferences to another installation or recover a single collection while keeping newer work elsewhere. Rule order affects categorization. Recurring payment patterns can depend on merchant groups and registered accounts.
 
@@ -328,7 +328,7 @@ For example, May 15 through August 14 is one quarter. The monthly view shows two
 ## ADR-021 — Public repository and private reporting
 
 - Status: Accepted
-- Related tasks: [P14.1–P14.3 and P14.10](../roadmap.md#phase-15-open-source-readiness-and-public-launch)
+- Related tasks: [P15.1–P15.3 and P15.10](../roadmap.md#phase-15-open-source-readiness-and-public-launch)
 
 **Context.** Git tracks local rule settings despite an ignore entry. Earlier commits can retain files removed from the latest tree. Backlog 5.3 mentioned MIT, but the repository lacks a license file and the owner has deferred license selection.
 
@@ -341,7 +341,7 @@ For example, May 15 through August 14 is one quarter. The monthly view shows two
 ## ADR-022 — Standalone desktop application
 
 - Status: Accepted
-- Related tasks: [P14.4–P14.7](../roadmap.md#phase-15-open-source-readiness-and-public-launch)
+- Related tasks: [P15.4–P15.7](../roadmap.md#phase-15-open-source-readiness-and-public-launch)
 
 **Context.** The source launcher in [ADR-013](#adr-013--local-application-launcher) requires Python and uv. Packaged users need the same local analysis, reports and privacy controls on Windows x64, macOS Apple Silicon and Linux x64.
 
@@ -354,7 +354,7 @@ For example, May 15 through August 14 is one quarter. The monthly view shows two
 ## ADR-023 — Release verification and publication
 
 - Status: Accepted
-- Related tasks: [P14.7–P14.11](../roadmap.md#phase-15-open-source-readiness-and-public-launch)
+- Related tasks: [P15.7–P15.11](../roadmap.md#phase-15-open-source-readiness-and-public-launch)
 
 **Context.** Contributors need repeatable checks. Users downloading packaged software need a way to verify its origin and the exact files reviewed by maintainers.
 
@@ -493,3 +493,39 @@ Use [Playwright for Python](https://playwright.dev/python/) in an optional depen
 **Rationale and alternatives.** This works offline without a server renderer or additional financial data copies. Browser pagination can differ across engines.
 
 **Consequences.** Test actual A4 output in Chromium. Saved reports regenerate with template 26 when session data exists. Standalone copies require a new download.
+
+## ADR-034 — Reporting periods and salary allocation
+
+- Status: Accepted
+- Related tasks: [P16.1–P16.5](../roadmap.md#phase-16-flexible-reporting-cycles)
+- Extends [ADR-010](#adr-010--separate-cash-flow-and-financial-treatment) and [ADR-016](#adr-016--calendar-month-comparisons-within-one-report)
+
+**Context.** A salary paid on the last working day can fund the next month's expenses. A single calendar grouping cannot show both the bank activity and the spending that salary funds. An upload or import filter may omit the previous payday entirely.
+
+**Decision.** Keep one confirmed transaction set. Derive period membership from stable row references and report preferences. Preserve posting dates, reconciliation, account cash flow and financial treatment. Calculate in integer paise. Use the same membership for totals, charts and drill-downs.
+
+- **Calendar Month** remains the default and retains calendar comparisons under ADR-016.
+- **Budget Month** moves the primary Salary credit forward one calendar month by default. Users can move additional Salary credits individually. Keep other income, expenses and refunds on their bank dates. When prior pay is absent, allow a labelled manual opening amount once in the first budget month. Keep it out of bank rows and actual cash flow. Show salary allocated beyond the report separately, outside current budget income, savings and charts.
+- **Salary-to-Salary** groups all entries from the primary payday through the day before the next one. Offer it for multi-month reports with a qualifying payday. Show actual boundaries. Mark incomplete fragments Partial and omit them from default averages and comparisons. Flag an intervening month without a payday as an extended cycle and omit it from regular averages. A user may split the gap with a date alone. Never infer income or full coverage from activity dates.
+
+Only positive credits categorized as Salary and treated as income qualify. Match explicit salary descriptions before generic built-in Income patterns. Preserve custom rule order and allow manual categorization. Default to the last eligible credit each month, using confirmed row order for ties. Users can change the primary credit in the report. Extra budget allocations never create payday boundaries.
+
+**Rationale and alternatives.** Editing posting dates would distort reconciliation and bank activity. Treating every income credit as a payday would split cycles at unrelated deposits. Explicit choices accommodate advances and irregular pay without an external holiday calendar.
+
+**Consequences.** Count each credit once per view. Across the report, budget income plus the next-month allocation equals actual income plus the manual opening amount. Show manual adjustments separately when inspecting totals. Date ranges alone cannot identify the rows behind budget income. Keep cycle comparisons distinct from calendar comparisons.
+
+## ADR-035 — Report preferences and offline copies
+
+- Status: Accepted
+- Related tasks: [P16.5–P16.9](../roadmap.md#phase-16-flexible-reporting-cycles)
+- Extends ADR-012, ADR-028, ADR-029 and ADR-033. Applies [ADR-034](#adr-034--reporting-periods-and-salary-allocation).
+
+**Context.** Users can change cycles after generating a dashboard. Reports can represent different people or businesses. Saved reports, temporary private sessions and standalone HTML have different lifetimes.
+
+**Decision.** Automatically save the selected view, primary credits, individual allocations, opening salary and corrected boundaries with each local report. Follow the report's retention and deletion rules. Keep private preferences in memory for the session lifetime. Revalidate row references after corrections. Warn about invalid choices and failed saves. Open legacy reports without preferences in Calendar Month.
+
+Include the current choices and local calculation logic in downloaded HTML. A standalone copy supports interactive changes without contacting the app. Changes stay in the open copy and do not update the saved report. Preserve original transaction dates in CSV. Print the selected view using existing full and masked export controls, including all new amounts and labels.
+
+**Rationale and alternatives.** Global settings could apply one report's salary decisions to another. A server-only calculation would prevent offline switching. A snapshot preserves the chosen view without requiring synchronization or new external storage.
+
+**Consequences.** Downloaded copies may contain a manually entered salary. Apply existing export privacy safeguards and explain the snapshot behavior. Verify that reopening, regeneration and offline switching agree for the same choices, that private sessions leave no saved preferences and that masked exports disclose no new amounts.

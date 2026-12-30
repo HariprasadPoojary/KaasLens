@@ -41,8 +41,13 @@ from app import const
 from app.analysis.accounts import load_accounts, save_account
 from app.analysis.analyzer import AnalysisResult, analyze
 from app.analysis.financial_treatment import ensure_treatments, valid_treatments
+from app.analysis.report_preferences import reviewed_session, valid_choices
 from app.categorization.categorizer import categorize_dataframe
-from app.categorization.merchant_rules import matching_rules, merchant_word, rule_conflicts
+from app.categorization.merchant_rules import (
+    matching_rules,
+    merchant_word,
+    rule_conflicts,
+)
 from app.categorization.rules_store import (
     get_category_names,
     get_rules_as_dicts,
@@ -220,14 +225,20 @@ class RequestSizeLimitMiddleware:
         if (
             scope["type"] != "http"
             or not (
-                scope["path"] in {"/analyze", "/preview"} or scope["path"].startswith("/preview/")
+                scope["path"] in {"/analyze", "/preview"}
+                or scope["path"].startswith("/preview/")
+                or scope["path"].endswith("/periods")
             )
             or scope["method"] != "POST"
         ):
             await self.app(scope, receive, send)
             return
 
-        max_bytes = MAX_DRAFT_BYTES if scope["path"].endswith("/drafts") else const.MAX_REQUEST_SIZE_BYTES
+        max_bytes = (
+            MAX_DRAFT_BYTES
+            if scope["path"].endswith("/drafts")
+            else const.MAX_REQUEST_SIZE_BYTES
+        )
         headers = {key.lower(): value for key, value in scope.get("headers", [])}
         content_length = headers.get(b"content-length")
         if content_length:
@@ -261,7 +272,9 @@ class RequestSizeLimitMiddleware:
         await self.app(scope, replay_body, send)
 
     @staticmethod
-    async def _reject(scope: Scope, receive: Receive, send: Send, max_bytes: int) -> None:
+    async def _reject(
+        scope: Scope, receive: Receive, send: Send, max_bytes: int
+    ) -> None:
         response = JSONResponse(
             status_code=413,
             content={
@@ -289,7 +302,9 @@ async def protect_responses(request: Request, call_next):
         ):
             response = JSONResponse(
                 status_code=500,
-                content={"error": "Could not process this statement or report. Please try again."},
+                content={
+                    "error": "Could not process this statement or report. Please try again."
+                },
             )
         else:
             raise
@@ -309,9 +324,13 @@ class MemoryMultipartParser(MultiPartParser):
             form = await super().parse()
             # An incomplete part is not included in FormData and must be closed too.
             returned_files = {
-                value.file for _, value in form.multi_items() if isinstance(value, UploadFile)
+                value.file
+                for _, value in form.multi_items()
+                if isinstance(value, UploadFile)
             }
-            if any(file not in returned_files for file in self._files_to_close_on_error):
+            if any(
+                file not in returned_files for file in self._files_to_close_on_error
+            ):
                 raise MultiPartException("Incomplete multipart upload.")
             return form
         except BaseException:
@@ -333,7 +352,9 @@ async def _upload_form(request: Request, max_files: int) -> FormData:
     except MultiPartException as exc:
         raise HTTPException(status_code=400, detail=exc.message) from None
     except MultipartParseError:
-        raise HTTPException(status_code=400, detail="Invalid multipart upload.") from None
+        raise HTTPException(
+            status_code=400, detail="Invalid multipart upload."
+        ) from None
 
 
 def _mode(value: object) -> str:
@@ -380,7 +401,9 @@ def _history_summary(result: AnalysisResult) -> dict:
     }
 
 
-def _save_session(session_id: str, data: dict, result: AnalysisResult | None = None) -> None:
+def _save_session(
+    session_id: str, data: dict, result: AnalysisResult | None = None
+) -> None:
     if result is not None:
         data = {**data, "summary": _history_summary(result)}
     with open(SESSION_DIR / f"{session_id}.pkl", "wb") as f:
@@ -408,7 +431,7 @@ def _recent_sessions_html(limit: int | None = 10, *, compact: bool = False) -> s
 
     reports.sort(reverse=True)
     if not reports:
-        return '<p class="recent-empty">' "No saved reports yet" "</p>"
+        return '<p class="recent-empty">No saved reports yet</p>'
 
     items: list[str] = []
     for modified, session_id in reports:
@@ -420,7 +443,9 @@ def _recent_sessions_html(limit: int | None = 10, *, compact: bool = False) -> s
             if not isinstance(session, dict) or "df" not in session:
                 continue
             if limit is not None and len(items) >= limit:
-                items.append('<button id="more-reports" onclick="loadHistory()">Show all reports</button>')
+                items.append(
+                    '<button id="more-reports" onclick="loadHistory()">Show all reports</button>'
+                )
                 break
             summary = session.get("summary") or _history_summary(analyze(session["df"]))
             period = escape(summary["period"])
@@ -428,7 +453,9 @@ def _recent_sessions_html(limit: int | None = 10, *, compact: bool = False) -> s
             metrics = "".join(
                 f'<span>{label}<strong class="total"><span>₹{summary[key]:,.2f}</span></strong></span>'
                 for key, label in (
-                    ("income", "Income"), ("expenses", "Net expenses"), ("savings", "Net savings")
+                    ("income", "Income"),
+                    ("expenses", "Net expenses"),
+                    ("savings", "Net savings"),
                 )
             )
         except (
@@ -446,10 +473,14 @@ def _recent_sessions_html(limit: int | None = 10, *, compact: bool = False) -> s
             source_files = []
         filenames = [escape(name) for name in source_files if isinstance(name, str)]
         label = ", ".join(filenames) if filenames else "Filename unavailable"
-        delete_button = "" if compact else (
-            f'<button class="session-delete" type="button" '
-            f'aria-label="Delete report {escape(session_id)}" '
-            f"onclick=\"deleteSession('{escape(session_id)}')\">Delete</button>"
+        delete_button = (
+            ""
+            if compact
+            else (
+                f'<button class="session-delete" type="button" '
+                f'aria-label="Delete report {escape(session_id)}" '
+                f"onclick=\"deleteSession('{escape(session_id)}')\">Delete</button>"
+            )
         )
         items.append(
             f'<div class="session-entry" data-session-id="{escape(session_id)}">'
@@ -459,9 +490,7 @@ def _recent_sessions_html(limit: int | None = 10, *, compact: bool = False) -> s
             f"<small>Session {escape(session_id)} · <time>{escape(updated)}</time></small></span>"
             f'<span class="history-metrics">{metrics}</span></a>{delete_button}</div>'
         )
-    return "".join(items) or (
-        '<p class="recent-empty">' "No saved reports yet" "</p>"
-    )
+    return "".join(items) or ('<p class="recent-empty">No saved reports yet</p>')
 
 
 # ── Analyze ───────────────────────────────────────────────────────────────────
@@ -476,14 +505,20 @@ def _sheet_selection(raw: object, file_count: int) -> dict[int, list[str]]:
             raise ValueError
         result = {}
         for key, names in selection.items():
-            if not key.isdigit() or not 0 <= int(key) < file_count or not isinstance(names, list):
+            if (
+                not key.isdigit()
+                or not 0 <= int(key) < file_count
+                or not isinstance(names, list)
+            ):
                 raise ValueError
             if not all(isinstance(name, str) for name in names):
                 raise ValueError
             result[int(key)] = names
         return result
     except ValueError, TypeError:
-        raise ValueError("Invalid Excel sheet selection. Preview the files again.") from None
+        raise ValueError(
+            "Invalid Excel sheet selection. Preview the files again."
+        ) from None
 
 
 @app.post("/preview")
@@ -506,7 +541,9 @@ async def preview_statements(request: Request):
                     "error": f"Too many files uploaded. The maximum is {const.MAX_UPLOAD_FILES} files per request."
                 },
             )
-        return JSONResponse(status_code=exc.status_code, content={"error": str(exc.detail)})
+        return JSONResponse(
+            status_code=exc.status_code, content={"error": str(exc.detail)}
+        )
 
     files = [value for value in form.getlist("files") if isinstance(value, UploadFile)]
     if not files or all(not file.filename for file in files):
@@ -519,7 +556,8 @@ async def preview_statements(request: Request):
     invalid_files = [
         file.filename or "(unnamed file)"
         for file in files
-        if not file.filename or Path(file.filename).suffix.lower() not in SUPPORTED_EXTENSIONS
+        if not file.filename
+        or Path(file.filename).suffix.lower() not in SUPPORTED_EXTENSIONS
     ]
     if invalid_files:
         await form.close()
@@ -552,7 +590,11 @@ async def preview_statements(request: Request):
         start, end = parse_range(form.get("date_from"), form.get("date_to"))
         selection = _sheet_selection(form.get("sheet_selection"), len(files))
         preview = Preview(
-            [], start, end, mode=_mode(form.get("mode")), accounts=load_accounts(DATA_DIR)
+            [],
+            start,
+            end,
+            mode=_mode(form.get("mode")),
+            accounts=load_accounts(DATA_DIR),
         )
         for index, file in enumerate(files):
             name = (file.filename or "").replace("\\", "/").rsplit("/", 1)[-1]
@@ -573,12 +615,16 @@ async def preview_statements(request: Request):
         await form.close()
 
 
-def _review_error(identifier: str, revision: object) -> tuple[Preview | None, JSONResponse | None]:
+def _review_error(
+    identifier: str, revision: object
+) -> tuple[Preview | None, JSONResponse | None]:
     preview = get_preview(identifier)
     if preview is None:
         return None, JSONResponse(
             status_code=410,
-            content={"error": "This preview expired or was cleared. Upload the statements again."},
+            content={
+                "error": "This preview expired or was cleared. Upload the statements again."
+            },
         )
     if type(revision) is not int or revision != preview.revision:
         return None, JSONResponse(
@@ -619,7 +665,9 @@ async def save_preview_drafts(identifier: str, request: Request):
     except DraftLimitError as exc:
         return JSONResponse(status_code=413, content={"error": str(exc)})
     except ValueError:
-        return JSONResponse(status_code=400, content={"error": "Could not save pending edits."})
+        return JSONResponse(
+            status_code=400, content={"error": "Could not save pending edits."}
+        )
 
 
 @app.post("/preview/{identifier}")
@@ -650,7 +698,9 @@ async def replace_preview_file(identifier: str, index: int, request: Request):
     try:
         form = await _upload_form(request, 1)
     except HTTPException, MultiPartException:
-        return JSONResponse(status_code=400, content={"error": "Choose one replacement statement."})
+        return JSONResponse(
+            status_code=400, content={"error": "Choose one replacement statement."}
+        )
     try:
         file = form.get("file")
         if (
@@ -659,11 +709,13 @@ async def replace_preview_file(identifier: str, index: int, request: Request):
             or Path(file.filename).suffix.lower() not in SUPPORTED_EXTENSIONS
         ):
             return JSONResponse(
-                status_code=400, content={"error": "Choose a CSV, XLSX, XLS or PDF statement."}
+                status_code=400,
+                content={"error": "Choose a CSV, XLSX, XLS or PDF statement."},
             )
         if (file.size or 0) > const.MAX_FILE_SIZE_BYTES:
             return JSONResponse(
-                status_code=413, content={"error": "Replacement exceeds the file size limit."}
+                status_code=413,
+                content={"error": "Replacement exceeds the file size limit."},
             )
         content = await file.read()
         try:
@@ -675,8 +727,12 @@ async def replace_preview_file(identifier: str, index: int, request: Request):
             return error
         assert preview is not None
         if not 0 <= index < len(preview.files) or preview.files[index].removed:
-            return JSONResponse(status_code=400, content={"error": "Unknown statement file."})
-        replacement = read_file(file.filename.replace("\\", "/").rsplit("/", 1)[-1], content)
+            return JSONResponse(
+                status_code=400, content={"error": "Unknown statement file."}
+            )
+        replacement = read_file(
+            file.filename.replace("\\", "/").rsplit("/", 1)[-1], content
+        )
         if replacement.error and replacement.locked_content is None:
             return JSONResponse(status_code=422, content={"error": replacement.error})
         preview.check_size(replacement, index)
@@ -724,7 +780,11 @@ def _generate_analysis(
             report_path.unlink(missing_ok=True)
             raise
     other_count = int((df["category"].isin(["Other", "Other Income"])).sum())
-    return {"report_url": f"/report/{session_id}", "other_count": other_count, "mode": mode}
+    return {
+        "report_url": f"/report/{session_id}",
+        "other_count": other_count,
+        "mode": mode,
+    }
 
 
 def _private_capacity_error(mode: str) -> JSONResponse | None:
@@ -732,7 +792,9 @@ def _private_capacity_error(mode: str) -> JSONResponse | None:
     if mode == "private" and len(private_sessions) >= const.MAX_PRIVATE_SESSIONS:
         return JSONResponse(
             status_code=409,
-            content={"error": "Too many active private reports. End one or wait for it to expire."},
+            content={
+                "error": "Too many active private reports. End one or wait for it to expire."
+            },
         )
     return None
 
@@ -750,7 +812,9 @@ def _confirm_review(identifier: str, revision: object):
     if data["drafts"]:
         return JSONResponse(
             status_code=422,
-            content={"error": "Apply or undo pending edits before confirming this preview."},
+            content={
+                "error": "Apply or undo pending edits before confirming this preview."
+            },
         )
     if not data["can_confirm"]:
         return JSONResponse(
@@ -765,7 +829,9 @@ def _confirm_review(identifier: str, revision: object):
     counts = data["counts"]
     warnings = data["warnings"]
     # The confirmation retains the reviewed normalized records and audit summary only.
-    df = df.drop(columns=["account_key", "reference", "row_id", "import_source"], errors="ignore")
+    df = df.drop(
+        columns=["account_key", "reference", "row_id", "import_source"], errors="ignore"
+    )
     try:
         result = _generate_analysis(
             df,
@@ -798,7 +864,8 @@ async def analyze_statements(request: Request):
                 raise ValueError
         except ValueError:
             return JSONResponse(
-                status_code=400, content={"error": "Send a preview ID and reviewed revision."}
+                status_code=400,
+                content={"error": "Send a preview ID and reviewed revision."},
             )
         return _confirm_review(body["preview_id"], body["revision"])
     try:
@@ -824,7 +891,9 @@ async def analyze_statements(request: Request):
                     )
                 },
             )
-        return JSONResponse(status_code=exc.status_code, content={"error": str(exc.detail)})
+        return JSONResponse(
+            status_code=exc.status_code, content={"error": str(exc.detail)}
+        )
 
     identifier = form.get("preview_id")
     if isinstance(identifier, str):
@@ -854,7 +923,9 @@ async def analyze_statements(request: Request):
         return JSONResponse(status_code=400, content={"error": "No files uploaded."})
 
     oversized = [
-        f.filename or "(unnamed file)" for f in files if (f.size or 0) > const.MAX_FILE_SIZE_BYTES
+        f.filename or "(unnamed file)"
+        for f in files
+        if (f.size or 0) > const.MAX_FILE_SIZE_BYTES
     ]
     if oversized:
         await form.close()
@@ -863,7 +934,8 @@ async def analyze_statements(request: Request):
             content={
                 "error": (
                     "File size limit exceeded. Each file must be at most "
-                    f"{const.MAX_FILE_SIZE_BYTES} bytes. Oversized file(s): " + ", ".join(oversized)
+                    f"{const.MAX_FILE_SIZE_BYTES} bytes. Oversized file(s): "
+                    + ", ".join(oversized)
                 )
             },
         )
@@ -889,7 +961,9 @@ async def analyze_statements(request: Request):
         try:
             parsed = date.fromisoformat(value.strip())
         except ValueError:
-            raise ValueError(f"{label} must be a valid date in YYYY-MM-DD format.") from None
+            raise ValueError(
+                f"{label} must be a valid date in YYYY-MM-DD format."
+            ) from None
         if parsed.isoformat() != value.strip():
             raise ValueError(f"{label} must be a valid date in YYYY-MM-DD format.")
         return parsed
@@ -915,15 +989,22 @@ async def analyze_statements(request: Request):
 
     try:
         for index, file in enumerate(files):
-            filename = (file.filename or "uploaded file").replace("\\", "/").rsplit("/", 1)[-1]
+            filename = (
+                (file.filename or "uploaded file").replace("\\", "/").rsplit("/", 1)[-1]
+            )
             try:
                 result = parse_statement_content(
-                    filename, await file.read(), sheet_selection.get(index), MAX_SOURCE_ROWS
+                    filename,
+                    await file.read(),
+                    sheet_selection.get(index),
+                    MAX_SOURCE_ROWS,
                 )
             except ValueError as exc:
                 return JSONResponse(
                     status_code=422,
-                    content={"error": f"Could not read {filename} as a valid statement: {exc}"},
+                    content={
+                        "error": f"Could not read {filename} as a valid statement: {exc}"
+                    },
                 )
             except Exception:
                 return JSONResponse(
@@ -985,17 +1066,24 @@ async def analyze_statements(request: Request):
             )
 
         source_files = [
-            (file.filename or "").replace("\\", "/").rsplit("/", 1)[-1] for file in files
+            (file.filename or "").replace("\\", "/").rsplit("/", 1)[-1]
+            for file in files
         ]
-        df = df.drop(columns=["account_key", "reference", "import_source"], errors="ignore")
+        df = df.drop(
+            columns=["account_key", "reference", "import_source"], errors="ignore"
+        )
         capacity_error = _private_capacity_error(mode)
         if capacity_error is not None:
             return capacity_error
-        return JSONResponse(content=_generate_analysis(df, all_warnings, source_files, mode=mode))
+        return JSONResponse(
+            content=_generate_analysis(df, all_warnings, source_files, mode=mode)
+        )
     except Exception:
         return JSONResponse(
             status_code=500,
-            content={"error": "Could not generate the report. Try uploading the statements again."},
+            content={
+                "error": "Could not generate the report. Try uploading the statements again."
+            },
         )
     finally:
         await form.close()
@@ -1004,11 +1092,69 @@ async def analyze_statements(request: Request):
 # ── Report ────────────────────────────────────────────────────────────────────
 
 
+def _with_preferences(html: str, data: dict | None, *, offline: bool = False) -> str:
+    # The cached chart HTML need not be regenerated on every preference edit.
+    if not isinstance(data, dict) or "periods" not in data:
+        return html
+    marker = '<script type="application/json" id="period-preferences">'
+    periods = data["periods"]
+    if offline:
+        periods = {key: periods[key] for key in ("choices", "stale") if key in periods}
+    state = json.dumps(periods).replace("<", "\\u003c")
+    return html.replace(marker + "{}", marker + state, 1)
+
+
+@app.post("/report/{session_id}/periods")
+async def save_periods(session_id: str, request: Request):
+    try:
+        body = await request.json()
+    except ValueError:
+        body = None
+    if not isinstance(body, dict) or type(body.get("revision")) is not int:
+        return JSONResponse(
+            status_code=400, content={"error": "Invalid report preferences."}
+        )
+    data = _load_session(session_id)
+    if data is None:
+        return JSONResponse(
+            status_code=404, content={"error": "Report expired or deleted."}
+        )
+    revision = data.get("periods", {}).get("revision", 0)
+    if body["revision"] != revision:
+        return JSONResponse(
+            status_code=409, content={"error": "Report changed. Reload before editing."}
+        )
+    if not valid_choices(data["df"], body.get("choices")):
+        return JSONResponse(
+            status_code=400, content={"error": "Invalid reporting choices."}
+        )
+
+    state = {"revision": revision + 1, "choices": body["choices"]}
+    if session_id in private_sessions:
+        data["periods"] = state
+    else:
+        # An interrupted save must preserve both the report and its retention date.
+        path = SESSION_DIR / f"{session_id}.pkl"
+        modified = path.stat()
+        temporary = path.with_suffix(f".{uuid.uuid4().hex}.tmp")
+        try:
+            with temporary.open("xb") as stream:
+                pickle.dump({**data, "periods": state}, stream)
+            os.utime(temporary, ns=(modified.st_atime_ns, modified.st_mtime_ns))
+            temporary.replace(path)
+        finally:
+            temporary.unlink(missing_ok=True)
+    return {"revision": revision + 1}
+
+
 @app.get("/report/{session_id}")
 async def get_report(session_id: str):
     private = _private_session(session_id)
     if private is not None:
-        return HTMLResponse(private.html, headers={"Cache-Control": "no-store"})
+        return HTMLResponse(
+            _with_preferences(private.html, private.data),
+            headers={"Cache-Control": "no-store"},
+        )
     cleanup_expired_artifacts()
     path = REPORT_DIR / f"report_{session_id}.html"
     if (
@@ -1022,7 +1168,11 @@ async def get_report(session_id: str):
         )
 
     session_path = SESSION_DIR / f"{session_id}.pkl"
-    expiry_path = session_path if session_path.is_file() and not session_path.is_symlink() else path
+    expiry_path = (
+        session_path
+        if session_path.is_file() and not session_path.is_symlink()
+        else path
+    )
     if expiry_path.stat().st_mtime < time.time() - retention_days() * 86400:
         return HTMLResponse("Report not found.", status_code=404)
 
@@ -1031,31 +1181,42 @@ async def get_report(session_id: str):
     )
     try:
         html = path.read_text(encoding="utf-8")
+        data = _read_saved_session(session_id, time.time() - retention_days() * 86400)
         if report_version_marker not in html:
-            data = _load_session(session_id)
             if isinstance(data, dict) and "df" in data and "warnings" in data:
                 # Updating the template should not extend the retention period.
                 modified = path.stat()
                 generate_report(
-                    analyze(data["df"], data["warnings"]), str(path), session_id=session_id
+                    analyze(data["df"], data["warnings"]),
+                    str(path),
+                    session_id=session_id,
                 )
                 os.utime(path, ns=(modified.st_atime_ns, modified.st_mtime_ns))
                 html = path.read_text(encoding="utf-8")
-        return HTMLResponse(html, headers={"Cache-Control": "no-cache"})
+        return HTMLResponse(
+            _with_preferences(html, data), headers={"Cache-Control": "no-cache"}
+        )
     except Exception:
         return HTMLResponse("Could not open this report.", status_code=500)
 
 
 @app.get("/report/{session_id}/download")
-async def download_report(session_id: str):
+async def download_report(session_id: str, revision: int | None = None):
     try:
         data = _load_session(session_id)
         if data is None:
             return HTMLResponse("Report not found.", status_code=404)
+        # A review or a save in another tab may have changed the displayed view.
+        if revision is not None and revision != data.get("periods", {}).get(
+            "revision", 0
+        ):
+            return HTMLResponse(
+                "Report changed. Reload before downloading.", status_code=409
+            )
         # Export without session-specific controls so the file works independently.
         html = render_report(analyze(data["df"], data["warnings"]))
         return HTMLResponse(
-            html,
+            _with_preferences(html, data, offline=True),
             headers={
                 "Content-Disposition": 'attachment; filename="kaaslens-report.html"',
                 "Cache-Control": "no-store",
@@ -1145,18 +1306,21 @@ async def review_page(session_id: str):
             ),
         )
         .replace("__REPORT_URL__", f"/report/{session_id}")
-        .replace("__RECORDS__", (
-            f'<template id="normal"><select>{options[False]}</select></template>'
-            f'<template id="refund"><select>{options[True]}</select></template>'
-            f'<template id="records">{"".join(records)}</template>'
-        ))
+        .replace(
+            "__RECORDS__",
+            (
+                f'<template id="normal"><select>{options[False]}</select></template>'
+                f'<template id="refund"><select>{options[True]}</select></template>'
+                f'<template id="records">{"".join(records)}</template>'
+            ),
+        )
     )
 
 
 def _category_choices(refund: bool) -> set[str]:
-    categories = set(get_category_names()) | {"Other", "Other Income"}
+    categories = set(get_category_names()) | {"Other", "Other Income", "Salary"}
     if refund:
-        return (categories - {"Income", "Other Income"}) | {"Unallocated refunds"}
+        return (categories - const.INCOME_CATEGORIES) | {"Unallocated refunds"}
     return categories
 
 
@@ -1165,7 +1329,8 @@ async def category_choices(session_id: str, index: int):
     data = _load_session(session_id)
     if data is None or index not in data["df"].index:
         return JSONResponse(
-            status_code=404, content={"error": "Session not found. Reopen or import the statement."}
+            status_code=404,
+            content={"error": "Session not found. Reopen or import the statement."},
         )
     df = ensure_treatments(data["df"])
     description = str(df.at[index, "description"])
@@ -1187,16 +1352,22 @@ async def apply_review(session_id: str, request: Request):
     try:
         body = await request.json()
     except ValueError, UnicodeDecodeError:
-        return JSONResponse(status_code=400, content={"error": "Invalid review submission."})
+        return JSONResponse(
+            status_code=400, content={"error": "Invalid review submission."}
+        )
     if not isinstance(body, dict) or not isinstance(body.get("overrides"), dict):
-        return JSONResponse(status_code=400, content={"error": "Invalid review submission."})
+        return JSONResponse(
+            status_code=400, content={"error": "Invalid review submission."}
+        )
     data = _load_session(session_id)
     if data is None:
         return JSONResponse(status_code=404, content={"error": "Session not found."})
     private = private_sessions.get(session_id)
     remember = body.get("remember", False)
     if type(remember) is not bool:
-        return JSONResponse(status_code=400, content={"error": "Remember must be true or false."})
+        return JSONResponse(
+            status_code=400, content={"error": "Remember must be true or false."}
+        )
     if private is not None and remember:
         return JSONResponse(
             status_code=400,
@@ -1223,13 +1394,17 @@ async def apply_review(session_id: str, request: Request):
             or not re.fullmatch(r"-?\d{1,10}", raw_idx)
             or int(raw_idx) not in df.index
         ):
-            return JSONResponse(status_code=400, content={"error": "Invalid transaction index."})
+            return JSONResponse(
+                status_code=400, content={"error": "Invalid transaction index."}
+            )
         idx = int(raw_idx)
         refund = cast(str, df.at[idx, "treatment"]) == "refund"
         if not isinstance(category, str) or category not in allowed[refund]:
             return JSONResponse(
                 status_code=400,
-                content={"error": "Invalid category. Choose a category for this treatment."},
+                content={
+                    "error": "Invalid category. Choose a category for this treatment."
+                },
             )
         df.at[idx, "refund_category" if refund else "category"] = category
         if remember:
@@ -1257,12 +1432,16 @@ async def apply_review(session_id: str, request: Request):
         analysis = analyze(df, data["warnings"])
         if private is not None:
             html = render_report(analysis, session_id=session_id, private=True)
-            private_sessions[session_id] = PrivateSession({**data, "df": df}, html)
+            private_sessions[session_id] = PrivateSession(
+                reviewed_session(data, df), html
+            )
         else:
             generate_report(
-                analysis, str(REPORT_DIR / f"report_{session_id}.html"), session_id=session_id
+                analysis,
+                str(REPORT_DIR / f"report_{session_id}.html"),
+                session_id=session_id,
             )
-            _save_session(session_id, {**data, "df": df}, analysis)
+            _save_session(session_id, reviewed_session(data, df), analysis)
             if new_rules:
                 rules = [
                     {
@@ -1286,7 +1465,8 @@ async def apply_review(session_id: str, request: Request):
                         )
     except Exception:
         return JSONResponse(
-            status_code=500, content={"error": "Could not save the review. Please try again."}
+            status_code=500,
+            content={"error": "Could not save the review. Please try again."},
         )
 
     return JSONResponse(content=response)
@@ -1315,7 +1495,9 @@ async def treatment_page(session_id: str):
         }
         for idx, row in frame.iterrows()
     ]
-    categories = (set(get_category_names()) - {"Income", "Other Income"}) | {"Unallocated refunds"}
+    categories = (set(get_category_names()) - const.INCOME_CATEGORIES) | {
+        "Unallocated refunds"
+    }
     return HTMLResponse(
         template.render(rows=rows, session_id=session_id, categories=sorted(categories))
     )
@@ -1327,7 +1509,8 @@ async def apply_treatment(session_id: str, request: Request):
         body = await request.json()
     except ValueError, UnicodeDecodeError:
         return JSONResponse(
-            status_code=400, content={"error": "Invalid financial treatment submission."}
+            status_code=400,
+            content={"error": "Invalid financial treatment submission."},
         )
     data = _load_session(session_id)
     if data is None:
@@ -1341,14 +1524,18 @@ async def apply_treatment(session_id: str, request: Request):
             status_code=400, content={"error": "Choose at least one treatment change."}
         )
     df = ensure_treatments(data["df"])
-    categories = (set(get_category_names()) - {"Income", "Other Income"}) | {"Unallocated refunds"}
+    categories = (set(get_category_names()) - const.INCOME_CATEGORIES) | {
+        "Unallocated refunds"
+    }
     for idx, change in body["overrides"].items():
         if (
             not isinstance(idx, str)
             or not re.fullmatch(r"-?\d{1,10}", idx)
             or int(idx) not in df.index
         ):
-            return JSONResponse(status_code=400, content={"error": "Invalid transaction index."})
+            return JSONResponse(
+                status_code=400, content={"error": "Invalid transaction index."}
+            )
         treatment = change.get("treatment") if isinstance(change, dict) else change
         if treatment not in valid_treatments(cast(float, df.at[int(idx), "amount"])):
             return JSONResponse(
@@ -1359,10 +1546,12 @@ async def apply_treatment(session_id: str, request: Request):
         if isinstance(change, dict) and treatment == "refund":
             category = change.get("refund_category", "")
             if not isinstance(category, str) or (
-                category and category not in categories | {df.at[int(idx), "refund_category"]}
+                category
+                and category not in categories | {df.at[int(idx), "refund_category"]}
             ):
                 return JSONResponse(
-                    status_code=400, content={"error": "Choose a valid refund category."}
+                    status_code=400,
+                    content={"error": "Choose a valid refund category."},
                 )
             df.at[int(idx), "refund_category"] = category
     df = ensure_treatments(df)
@@ -1370,15 +1559,20 @@ async def apply_treatment(session_id: str, request: Request):
         analysis = analyze(df, data["warnings"])
         if session_id in private_sessions:
             html = render_report(analysis, session_id=session_id, private=True)
-            private_sessions[session_id] = PrivateSession({**data, "df": df}, html)
+            private_sessions[session_id] = PrivateSession(
+                reviewed_session(data, df), html
+            )
         else:
             generate_report(
-                analysis, str(REPORT_DIR / f"report_{session_id}.html"), session_id=session_id
+                analysis,
+                str(REPORT_DIR / f"report_{session_id}.html"),
+                session_id=session_id,
             )
-            _save_session(session_id, {**data, "df": df}, analysis)
+            _save_session(session_id, reviewed_session(data, df), analysis)
     except Exception:
         return JSONResponse(
-            status_code=500, content={"error": "Could not save the treatment changes. Try again."}
+            status_code=500,
+            content={"error": "Could not save the treatment changes. Try again."},
         )
     return {"report_url": f"/report/{session_id}"}
 
@@ -1439,7 +1633,9 @@ async def save_settings(request: Request):
     except ValueError:
         return JSONResponse(
             status_code=400,
-            content={"error": "Enter a whole number of retention days from 1 to 36500."},
+            content={
+                "error": "Enter a whole number of retention days from 1 to 36500."
+            },
         )
     try:
         DATA_DIR.mkdir(exist_ok=True)
@@ -1472,7 +1668,11 @@ async def delete_merchant_rule(request: Request):
     try:
         rule = await request.json()
         rules = get_rules_as_dicts()
-        if not isinstance(rule, dict) or rule.get("source") != "merchant" or rule not in rules:
+        if (
+            not isinstance(rule, dict)
+            or rule.get("source") != "merchant"
+            or rule not in rules
+        ):
             return JSONResponse(
                 status_code=409,
                 content={"error": "Rule changed. Check the current list in Settings."},
@@ -1481,7 +1681,8 @@ async def delete_merchant_rule(request: Request):
         save_rules(rules)
     except ValueError, OSError:
         return JSONResponse(
-            status_code=400, content={"error": "Could not remove the rule. Check Settings."}
+            status_code=400,
+            content={"error": "Could not remove the rule. Check Settings."},
         )
     return {"ok": True}
 
@@ -1499,7 +1700,9 @@ async def check_rules(request: Request):
             raise ValueError("Choose a direction and enter an example payment.")
         return {
             "conflicts": rule_conflicts(rules),
-            "matches": matching_rules(rules, description, direction) if description else [],
+            "matches": matching_rules(rules, description, direction)
+            if description
+            else [],
         }
     except ValueError as error:
         return JSONResponse(status_code=400, content={"error": str(error)})
@@ -1516,7 +1719,9 @@ def reset_rules_api():
 
 @app.get("/report", response_class=HTMLResponse)
 def reports_page():
-    return page("reports.html", "/report").replace("__RECENT_SESSIONS__", _recent_sessions_html())
+    return page("reports.html", "/report").replace(
+        "__RECENT_SESSIONS__", _recent_sessions_html()
+    )
 
 
 @app.get("/api/history", response_class=HTMLResponse)
@@ -1530,7 +1735,9 @@ def index():
     template = page("index.html", "/")
     mib = 1024 * 1024
     return (
-        template.replace("__RECENT_SESSIONS__", _recent_sessions_html(limit=3, compact=True))
+        template.replace(
+            "__RECENT_SESSIONS__", _recent_sessions_html(limit=3, compact=True)
+        )
         .replace("__MAX_UPLOAD_FILES__", str(const.MAX_UPLOAD_FILES))
         .replace("__MAX_FILE_SIZE__", f"{const.MAX_FILE_SIZE_BYTES / mib:g} MiB")
         .replace("__MAX_REQUEST_SIZE__", f"{const.MAX_REQUEST_SIZE_BYTES / mib:g} MiB")
