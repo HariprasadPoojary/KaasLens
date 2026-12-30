@@ -588,16 +588,28 @@ def test_empty_expense_print(page: Page, tmp_path: Path) -> None:
     assert "No purchases or refunds to summarize" in text and "2020.10" not in text
 
 
-def test_salary_and_reconciliation(page: Page) -> None:
+def period_report(
+    page: Page, transactions: bytes, *, december_only: bool = False
+) -> None:
     page.locator("#file-input").set_input_files(
         {
-            "name": "december.csv",
+            "name": "paydays.csv",
             "mimeType": "text/csv",
-            "buffer": b"Date,Description,Amount\n2024-12-01,Rent,-45000.00\n2024-12-31,NEFT Salary,85000.00\n",
+            "buffer": b"Date,Description,Amount\n" + transactions,
         }
     )
+    if december_only:
+        page.locator(".date-options summary").click()
+        page.locator("#date-from").fill("2024-12-01")
+        page.locator("#date-to").fill("2024-12-31")
     page.locator("#analyze-btn").click()
     page.locator("#confirm-btn").click()
+    # The report shell arrives before the embedded scripts populate the ledger.
+    page.locator("#txn-table tbody tr").first.wait_for()
+
+
+def test_salary_and_reconciliation(page: Page) -> None:
+    period_report(page, b"2024-12-01,Rent,-45000.00\n2024-12-31,NEFT Salary,85000.00\n")
     expect(
         page.get_by_role("button", name="Edit category for NEFT Salary")
     ).to_have_text("Salary")
@@ -716,3 +728,212 @@ def test_salary_review_with_missing_rule(page: Page) -> None:
     page.locator("#save").click()
     expect(page.locator("#txn-table tbody")).to_contain_text("Unallocated refunds")
     assert page.evaluate("rows.every(r => !r.salary)")
+
+
+def checked_budget(
+    page: Page, income: int, adjustment: int = 0, **choices: object
+) -> dict:
+    """Reconcile each edit against independently supplied income and opening pay."""
+    result = page.evaluate(
+        """choices => {
+        const snapshot = () => rows.map(r => [r.id, r.date, r.paise]);
+        const before = snapshot();
+        const {periods, nextMonth, opening} = budgetMonths(rows, choices);
+        return {before, after:snapshot(), periods, nextMonth, opening};
+    }""",
+        choices,
+    )
+    assert result["before"] == result["after"]
+    groups = result["periods"].copy()
+    if result["nextMonth"]:
+        groups.append(result["nextMonth"])
+    assert sum(p["income"] for p in groups) == income + adjustment
+    assert sum(p["adjustment"] for p in groups) == adjustment
+    assert sorted(
+        [row["id"], row["date"], row["paise"]] for p in groups for row in p["entries"]
+    ) == sorted(result["before"])
+    return result
+
+
+@pytest.mark.parametrize("filtered", [False, True])
+def test_december_budget(page: Page, filtered: bool) -> None:
+    statement = b"2024-12-01,Rent,-45000.00\n2024-12-31,Salary,85000.00\n"
+    if filtered:
+        statement = (
+            b"2024-11-29,Salary,80000.00\n" + statement + b"2025-01-02,Fees,-25.00\n"
+        )
+    period_report(page, statement, december_only=filtered)
+    expect(page.locator("#txn-table tbody tr")).to_have_count(2)
+    assert not page.evaluate("salaryCycles(rows).available")
+    initial = checked_budget(page, 8_500_000)
+    assert initial["periods"][0]["rate"] is None
+    assert initial["opening"] is None
+    result = checked_budget(page, 8_500_000, 8_000_000, opening="80000.00")
+    (december,) = result["periods"]
+    assert december["key"] == "2024-12"
+    assert december["income"] == december["adjustment"] == 8_000_000
+    assert december["savings"] == 3_500_000
+    assert result["opening"]["label"] == "Manual opening salary"
+    assert result["nextMonth"]["key"] == "2025-01"
+    assert result["nextMonth"]["income"] == 8_500_000
+    assert result["nextMonth"]["entries"][0]["date"] == "2024-12-31"
+    assert page.evaluate("financialTotals(rows).savings") == 4_000_000
+    assert checked_budget(page, 8_500_000, opening="") == initial
+
+
+def test_split_salary_allocations(page: Page) -> None:
+    period_report(
+        page,
+        b"""2024-11-01,Fees,-1.12
+2024-11-20,Salary advance,100.10
+2024-11-29,Salary first,300.03
+2024-11-29,Salary second,200.02
+2024-11-30,Salary reversal,10.00
+2024-12-01,Rent,-50.25
+2024-12-15,Other credit,5.07
+2024-12-31,Salary December,400.04
+""",
+    )
+    # Amount sorting puts the larger, earlier same-day credit last.
+    page.locator('.sort[data-sort="amount"]').click()
+    actual = 100_526
+    default = checked_budget(page, actual)
+    november, december = default["periods"]
+    assert (november["income"], november["expenses"]) == (40_013, -888)
+    assert (december["income"], december["expenses"]) == (20_509, 5_025)
+    assert default["nextMonth"]["income"] == 40_004
+    primary = {"2024-11": "1"}
+    changed = checked_budget(page, actual, primary=primary)
+    assert changed["periods"][1]["income"] == 10_517
+    split = checked_budget(
+        page,
+        actual,
+        11,
+        primary=primary,
+        allocations={"2": True, "7": False},
+        opening="0.11",
+    )
+    assert split["nextMonth"] is None
+    assert [p["income"] for p in split["periods"]] == [20_013, 80_524]
+    assert [p["adjustment"] for p in split["periods"]] == [11, 0]
+    restored = checked_budget(page, actual, allocations={"3": False, "7": False})
+    assert restored["nextMonth"] is None
+    assert [p["income"] for p in restored["periods"]] == [60_015, 40_511]
+    assert checked_budget(page, actual) == default
+    for choices, expected in [
+        ({}, "2024-11-29"),
+        ({"primary": primary, "allocations": {"2": True}}, "2024-11-20"),
+    ]:
+        assert page.evaluate(
+            "c => salaryCycles(rows,c).periods.map(p=>p.key)", choices
+        ) == ["2024-11-01", expected, "2024-12-31"]
+    assert page.evaluate("""() => {
+        const invalid = ["-1", "1.001", "1.", "1e2", " ", "1,000", "₹5", "1x", "90071992547409.92", 5, null];
+        return [...invalid.map(opening=>({opening})), {primary:{"2024-11":"7"}},
+          {allocations:{"4":true}}, {allocations:{"1":"false"}}, {allocations:{"99":true}}]
+          .every(options => {
+            try {budgetMonths(rows,options); return false;}
+            catch(error) {return error instanceof RangeError;}
+          });
+    }""")
+
+
+def test_payday_boundaries_and_corrections(page: Page) -> None:
+    period_report(
+        page,
+        b"""2024-01-01,Leading,-5.00
+2024-01-26,Early morning purchase,-10.00
+2024-01-26,Salary early,200.00
+2024-02-28,Groceries,-20.00
+2024-02-29,Leap day purchase,-30.00
+2024-03-01,Salary March,300.00
+2024-03-01,Bus,-40.00
+2024-03-02,Refund,0.25
+2024-04-26,Coffee,-10.00
+2024-04-26,Salary April,400.00
+2024-04-28,Taxi,-15.00
+""",
+    )
+    original = page.evaluate("salaryCycles(rows).periods")
+    assert [(p["key"], p["end"], p["status"], p["savings"]) for p in original] == [
+        ("2024-01-01", "2024-01-25", "Partial", -500),
+        ("2024-01-26", "2024-02-29", "Extended", 14_000),
+        ("2024-03-01", "2024-04-25", "Regular", 26_025),
+        ("2024-04-26", "2024-04-28", "Partial", 37_500),
+    ]
+    assert [p["includeInAverage"] for p in original] == [False, False, True, False]
+    assert [p["includeInComparison"] for p in original] == [False, True, True, False]
+    corrected = page.evaluate(
+        'salaryCycles(rows, {corrections:["2024-02-29"]}).periods'
+    )
+    assert len(corrected) == 5
+    assert corrected[1]["end"] == "2024-02-28"
+    assert corrected[1]["savings"] == 17_000
+    split = corrected[2]
+    assert split["corrected"] and split["key"] == split["end"] == "2024-02-29"
+    assert split["income"] == 0 and split["rate"] is None
+    assert split["expenses"] == 3_000
+    assert [p["includeInAverage"] for p in corrected] == [
+        False,
+        True,
+        True,
+        True,
+        False,
+    ]
+    for periods in (original, corrected):
+        assert all(p["coverage"] == "uncertain" for p in periods)
+        assert sum(p["income"] for p in periods) == 90_000
+        assert sorted(int(r["id"]) for p in periods for r in p["entries"]) == list(
+            range(11)
+        )
+    assert page.evaluate("""() => [
+        ["2024-02-30"], ["2024-2-05"], ["2023-12-31"], ["2024-04-27"],
+        ["2024-03-01"], ["2024-03-15"], ["2024-02-10","2024-02-10"],
+        ["2024-02-10","2024-02-29"]
+    ].every(corrections => {
+        try {salaryCycles(rows,{corrections}); return false;}
+        catch(error) {return error instanceof RangeError;}
+    })""")
+    assert page.evaluate("salaryCycles(rows).periods") == original
+
+
+def test_partial_payday_figures(page: Page) -> None:
+    period_report(
+        page,
+        b"""2024-12-05,Bills,-10.05
+2025-01-02,Salary,500.11
+2025-01-03,Rent,-100.15
+""",
+    )
+    periods = page.evaluate("salaryCycles(rows).periods")
+    assert [p["savings"] for p in periods] == [-1_005, 39_996]
+    assert all(
+        p["status"] == "Partial"
+        and not p["includeInAverage"]
+        and not p["includeInComparison"]
+        for p in periods
+    )
+    assert not page.evaluate("salaryCycles(rows.filter(r=>!r.salary)).available")
+
+
+def test_quiet_months_between_paydays(page: Page) -> None:
+    period_report(page, b"2023-12-29,Salary,100.10\n2024-03-28,Salary,200.20\n")
+    result = checked_budget(page, 30_030)
+    assert [(p["key"], p["income"]) for p in result["periods"]] == [
+        ("2023-12", 0),
+        ("2024-01", 10_010),
+        ("2024-03", 0),
+    ]
+    assert result["nextMonth"]["income"] == 20_020
+    periods = page.evaluate(
+        'salaryCycles(rows, {corrections:["2024-02-28","2024-01-30"]}).periods'
+    )
+    assert [(p["key"], p["end"], p["income"]) for p in periods] == [
+        ("2023-12-29", "2024-01-29", 10_010),
+        ("2024-01-30", "2024-02-27", 0),
+        ("2024-02-28", "2024-03-27", 0),
+        ("2024-03-28", "2024-03-28", 20_020),
+    ]
+    for period in periods[1:3]:
+        assert period["corrected"] and period["entries"] == []
+        assert period["coverage"] == "uncertain" and period["rate"] is None

@@ -650,7 +650,7 @@ Follow [ADR-021](docs/adr.md#adr-021--public-repository-and-private-reporting), 
 
 **In progress.** Choose Calendar Month, Budget Month or Salary-to-Salary inside a generated report. Calendar Month remains the default. Budget Month works independently of the category limits in Phase 13.
 
-Follow [ADR-034](docs/adr.md#adr-034--reporting-periods-and-salary-allocation) and [ADR-035](docs/adr.md#adr-035--report-preferences-and-offline-copies). Phase 16A establishes salary eligibility and period totals. Automatic allocation and cycle boundaries follow in 16B, dashboard controls and persistence in 16C, and export and release checks in 16D.
+Follow [ADR-034](docs/adr.md#adr-034--reporting-periods-and-salary-allocation) and [ADR-035](docs/adr.md#adr-035--report-preferences-and-offline-copies). Phase 16A establishes salary eligibility and period totals. Phase 16B calculates allocations and cycle boundaries. Dashboard controls and persistence follow in 16C, and export and release checks in 16D.
 
 ### 16A. Salary rules and financial checks
 
@@ -665,12 +665,16 @@ Follow [ADR-034](docs/adr.md#adr-034--reporting-periods-and-salary-allocation) a
 
 ### 16B. Period calculations
 
-P16.3 and P16.4 can proceed independently after P16.2.
+**Complete in 1.6.10.** On Python 3.14.2, all 375 pytest tests and 30 Playwright tests in Microsoft Edge passed in isolated directories with no unexpected console errors. Two browser checks initially ran before the report scripts finished loading. Both now wait for the first transaction row, and both full suites passed on rerun. Ruff formatting and lint, Prettier, mypy, JavaScript syntax and `uv lock --check` passed. A separate run with 500 synthetic ledgers checked row membership, allocation and inclusive cycle dates.
 
-- [ ] **P16.3 Allocate Budget Month income.** Select the last eligible credit each month by default, breaking same-day ties by confirmed row order. Allow a different primary payday and individual choices for additional credits. Move selected credits forward one month. Keep expenses on bank dates. Offer a labelled opening salary when prior pay is missing. Show amounts beyond the report in a separate next-month summary.
+Template 28 embeds both calculations in the report. They share the same primary payday for each month. Only Budget Month applies individual allocation choices and manual opening salary. Browser checks use the upload, date filter, confirmation and table controls, then exercise the calculations directly in the generated report. The view switcher and saved choices belong to 16C.
+
+- [x] **P16.3 Allocate Budget Month income.** Select the last eligible credit each month by default, breaking same-day ties by confirmed row order. Allow a different primary payday and individual choices for additional credits. Move selected credits forward one month. Keep expenses on bank dates. Offer a labelled opening salary when prior pay is missing. Show amounts beyond the report in a separate next-month summary.
   - **Verify** Test a December-only upload and an import filtered to December, year rollover, split pay, changing the primary credit and reversing allocations. Reject negative, malformed and sub-paise opening amounts. Check P16.1 after every edit.
-- [ ] **P16.4 Calculate Salary-to-Salary periods.** Include the full payday through the day before the next primary payday. Label leading and trailing fragments Partial and exclude them from averages and comparisons by default. Flag a skipped payday month as an extended cycle and exclude it from regular averages. Allow a date correction inside the gap without adding income.
+  - **P16.3 verification.** Both paths in `test_december_budget` produced ₹35,000 December budget savings and ₹85,000 allocated to January, with calendar savings unchanged at ₹40,000. `test_split_salary_allocations` checked confirmed row order after table sorting, primary changes, individual moves and reversals, refunds, invalid choices and opening amounts. Each edit reconciled income to the paise and preserved every row reference, amount and bank date.
+- [x] **P16.4 Calculate Salary-to-Salary periods.** Include the full payday through the day before the next primary payday. Label leading and trailing fragments Partial and exclude them from averages and comparisons by default. Flag a skipped payday month as an extended cycle and exclude it from regular averages. Allow a date correction inside the gap without adding income.
   - **Verify** Cover early paydays, same-day purchases, leap years, missing paydays, duplicate or out-of-range corrections and uncertain coverage. Show partial figures even when no complete cycle exists.
+  - **P16.4 verification.** `test_payday_boundaries_and_corrections` checked same-day purchases, early pay, refunds, a skipped February, average and comparison eligibility, and a leap-day correction without added income. Invalid dates, duplicate months and corrections outside a gap were rejected. `test_partial_payday_figures` retained both fragments when only one payday was present and disabled cycles without a payday. `test_quiet_months_between_paydays` split two missing months across a year boundary without inventing transactions or assuming full coverage.
 
 ### 16C. Dashboard and saved reports
 
