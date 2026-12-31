@@ -1,6 +1,7 @@
 """Exercise the local app with isolated storage, synthetic statements and a real browser."""
 
 import os
+import re
 import socket
 import time
 from collections.abc import Iterator
@@ -94,6 +95,12 @@ def page(
                 request.node.name == "test_period_opening_and_retry"
                 and msg.location["url"].endswith("/periods")
                 and "503" in msg.text
+            ):
+                return
+            if (
+                request.node.name == "test_private_back_after_expiry"
+                and "/report/" in msg.location["url"]
+                and "404" in msg.text
             ):
                 return
             errors.append(msg.text)
@@ -296,6 +303,7 @@ def test_category_and_treatment_changes(page: Page) -> None:
     page.locator("#search").fill("kiosk")
     expect(credit).to_be_hidden()
     page.locator("#save").click()
+    page.wait_for_url("**/report/*")
     expect(page.locator("#txn-table tbody")).to_contain_text("Refund")
 
 
@@ -681,6 +689,29 @@ def test_salary_and_reconciliation(page: Page) -> None:
     assert sorted(row["id"] for period in mixed for row in period["entries"]) == list(
         "0123456"
     )
+
+
+def test_settings_default_conflicts(page: Page) -> None:
+    page.goto("/settings")
+    status = page.locator("#matches")
+    expect(status).to_have_text("No obvious conflicts")
+    page.get_by_text("Test a payment").click()
+    page.locator("#example").fill("NEFT/example")
+    for direction, category in (("credit", "Income"), ("debit", "UPI & Transfers")):
+        page.locator("#example-direction").select_option(direction)
+        page.get_by_role("button", name="Check rules").click()
+        expect(status).to_have_text(
+            re.compile(r"^First match wins\. \d+\. " + category + "$")
+        )
+
+    page.locator("#example").fill("")
+    page.get_by_role("button", name="Rule 1", exact=True).click()
+    page.locator(".pattern-input").first.fill("NEFT")
+    page.get_by_role("button", name="Check rules").click()
+    expect(status).to_contain_text("Rule conflicts (1)")
+    page.once("dialog", lambda dialog: dialog.accept())
+    page.get_by_role("button", name="Reset to defaults").click()
+    expect(status).to_have_text("No obvious conflicts")
 
 
 def test_settings_confirm_pattern_removal(page: Page) -> None:
@@ -1935,3 +1966,58 @@ def test_period_rankings(page: Page) -> None:
     picker.select_option("")
     expect(page.locator("#merchants tbody tr")).to_have_count(15)
     expect(page.locator("#upi tbody tr")).to_have_count(10)
+
+
+def test_rule_back_restores_dashboard(page: Page) -> None:
+    period_report(
+        page, b"2024-01-01,Salary,500\n2024-02-02,Swiggy,-40\n2024-02-03,Cafe,-10\n"
+    )
+    report = page.url
+    select_period(page, "budget")
+    page.locator("#browse-period").select_option("2024-02")
+    search = page.locator("#txn-search")
+    search.fill("Swiggy")
+    page.get_by_role("button", name="Edit category for Swiggy").click()
+    page.locator("#category").select_option("Shopping")
+    page.locator("#remember").check()
+    page.get_by_role("button", name="Save category").click()
+    edit = page.get_by_role("button", name="Edit rule")
+    expect(edit).to_be_visible()
+    edit.scroll_into_view_if_needed()
+    y = page.evaluate("scrollY")
+    edit.click()
+    page.wait_for_url("**/settings#rule-0")
+    expect(page.locator("#body-0 input").first).to_be_visible()
+    assert len(page.context.pages) == 1
+    page.go_back()
+    expect(page).to_have_url(report)
+    expect(search).to_have_value("Swiggy")
+    expect(page.locator('#period-modes [value="budget"]')).to_be_checked()
+    expect(page.locator("#browse-period")).to_have_value("2024-02")
+    expect(page.locator("button.edit")).to_have_text("Shopping")
+    # Saved-rule feedback is gone on return, so the new bottom may be higher.
+    assert y > 0
+    page.wait_for_function(
+        "y => Math.abs(scrollY-Math.min(y, document.documentElement.scrollHeight-innerHeight))<5",
+        arg=y,
+        timeout=5000,
+    )
+    assert page.evaluate(
+        "!JSON.stringify([history.state,localStorage,sessionStorage]).includes('Swiggy')"
+    )
+    with page.expect_download() as download:
+        page.locator("#csv").click()
+    assert len(download.value.path().read_text(encoding="utf-8-sig").splitlines()) == 2
+
+
+def test_private_back_after_expiry(page: Page) -> None:
+    preview(page, "private")
+    page.locator("#confirm-btn").click()
+    expect(page.locator("#txn-table tbody tr")).to_have_count(2)
+    page.get_by_role("link", name="Settings").click()
+    expect(page.locator("#rule-search")).to_be_visible()
+    assert len(page.context.pages) == 1
+    api.expire_private_sessions(time.monotonic() + api.const.PRIVATE_IDLE_SECONDS + 1)
+    page.go_back()
+    expect(page.locator("body")).to_contain_text("Report not found")
+    expect(page.locator("#txn-table")).to_have_count(0)

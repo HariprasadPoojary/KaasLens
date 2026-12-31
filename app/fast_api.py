@@ -74,7 +74,8 @@ from app.web.report_builder import REPORT_VERSION, generate_report, render_repor
 
 # ── Directories ───────────────────────────────────────────────────────────────
 
-BASE_DIR = const.PROJECT_DIR
+BASE_DIR = const.DATA_ROOT
+BASE_DIR.mkdir(mode=0o700, parents=True, exist_ok=True)
 UPLOAD_DIR = BASE_DIR / "uploads"
 REPORT_DIR = BASE_DIR / "reports"
 SESSION_DIR = BASE_DIR / "sessions"
@@ -171,6 +172,17 @@ class PrivateSession:
 
 private_sessions: dict[str, PrivateSession] = {}
 
+# Filter text may identify a transaction. Keep it out of URLs, disk and browser
+# storage. Only an opaque, single-use handle travels in the history entry.
+report_returns: dict[str, tuple[str, float, str]] = {}
+
+
+def expire_returns() -> None:
+    now = time.monotonic()
+    for key, (_, deadline, _) in list(report_returns.items()):
+        if deadline <= now:
+            del report_returns[key]
+
 
 def expire_private_sessions(now: float | None = None) -> None:
     current = time.monotonic() if now is None else now
@@ -198,6 +210,7 @@ async def lifespan(_: FastAPI) -> AsyncIterator[None]:
     async def cleanup_reviews():
         while True:
             await asyncio.sleep(30)
+            expire_returns()
             expire_previews()
             expire_private_sessions()
             cleanup_expired_artifacts()
@@ -210,6 +223,7 @@ async def lifespan(_: FastAPI) -> AsyncIterator[None]:
         await asyncio.gather(task, return_exceptions=True)
         previews.clear()
         private_sessions.clear()
+        report_returns.clear()
 
 
 app = FastAPI(title="KaasLens", lifespan=lifespan)
@@ -308,8 +322,8 @@ async def protect_responses(request: Request, call_next):
             )
         else:
             raise
-    # Standard reports retain their existing revalidation policy. Other pages,
-    # including private reports, previews, reviews and errors, are never cached.
+    # History navigation can reuse stale copies even with no-cache. Reopen
+    # reports from the current local session after corrections and rule edits.
     if "cache-control" not in response.headers:
         response.headers["Cache-Control"] = "no-store"
     response.headers["Referrer-Policy"] = "no-referrer"
@@ -1152,6 +1166,42 @@ async def save_periods(session_id: str, request: Request):
     return {"revision": revision + 1}
 
 
+@app.post("/report/{session_id}/return")
+async def save_return(session_id: str, request: Request):
+    if (
+        not re.fullmatch(r"[0-9a-f]{10}|[0-9a-f]{32}", session_id)
+        or not (REPORT_DIR / f"report_{session_id}.html").is_file()
+    ):
+        return JSONResponse({}, 404)
+    if request.headers.get("content-type") != "application/json":
+        return JSONResponse({}, 415)
+    body = bytearray()
+    async for chunk in request.stream():
+        if len(body) + len(chunk) > 16384:
+            return JSONResponse({}, 413)
+        body.extend(chunk)
+    try:
+        state = body.decode()
+        if not isinstance(json.loads(state), dict):
+            raise ValueError
+    except ValueError, RecursionError:
+        return JSONResponse({}, 400)
+    expire_returns()
+    if len(report_returns) >= 64:
+        del report_returns[next(iter(report_returns))]
+    key = uuid.uuid4().hex
+    report_returns[key] = (session_id, time.monotonic() + 900, state)
+    return {"key": key}
+
+
+@app.post("/report/{session_id}/return/{key}")
+async def take_return(session_id: str, key: str):
+    expire_returns()
+    if key in report_returns and report_returns[key][0] == session_id:
+        return {"state": report_returns.pop(key)[2]}
+    return {"state": None}
+
+
 @app.get("/report/{session_id}")
 async def get_report(session_id: str):
     private = _private_session(session_id)
@@ -1168,7 +1218,7 @@ async def get_report(session_id: str):
         or path.is_symlink()
     ):
         return HTMLResponse(
-            "Report not found. <a href='/'>Open a recent report or import again</a>",
+            "<link rel='icon' href='data:,'>Report not found. <a href='/'>Open a recent report or import again</a>",
             status_code=404,
         )
 
@@ -1198,9 +1248,7 @@ async def get_report(session_id: str):
                 )
                 os.utime(path, ns=(modified.st_atime_ns, modified.st_mtime_ns))
                 html = path.read_text(encoding="utf-8")
-        return HTMLResponse(
-            _with_preferences(html, data), headers={"Cache-Control": "no-cache"}
-        )
+        return HTMLResponse(_with_preferences(html, data))
     except Exception:
         return HTMLResponse("Could not open this report.", status_code=500)
 
@@ -1236,6 +1284,9 @@ async def delete_session(session_id: str):
     if not re.fullmatch(r"[0-9a-f]{10}|[0-9a-f]{32}", session_id):
         return JSONResponse(status_code=400, content={"error": "Invalid session ID."})
 
+    for key, (owner, _, _) in list(report_returns.items()):
+        if owner == session_id:
+            del report_returns[key]
     expire_private_sessions()
     if private_sessions.pop(session_id, None) is not None:
         return JSONResponse(content={"ok": True})

@@ -1,0 +1,18 @@
+name: Feature request
+description: Suggest a local analysis improvement.
+body:
+  - type: markdown
+    attributes:
+      value: "Use only synthetic examples. Never share statements, reports, settings or personal details. [Report security concerns privately](https://github.com/HariprasadPoojary/KaasLens/security/advisories/new)."
+  - type: textarea
+    id: problem
+    attributes:
+      label: What are you trying to do?
+    validations:
+      required: true
+  - type: textarea
+    id: outcome
+    attributes:
+      label: Desired result using an invented example
+    validations:
+      required: true

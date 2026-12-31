@@ -12,9 +12,9 @@ import json
 import re
 
 from app.categorization.rule_patterns import pattern_to_regex
-from app.const import CATEGORY_RULES, PROJECT_DIR
+from app.const import CATEGORY_RULES, DATA_ROOT
 
-DATA_DIR = PROJECT_DIR / "data"
+DATA_DIR = DATA_ROOT / "data"
 RULES_FILE = DATA_DIR / "rules.json"
 
 
@@ -23,7 +23,7 @@ def get_rules_as_dicts() -> list[dict]:
     if RULES_FILE.exists():
         try:
             return validated_rules(json.loads(RULES_FILE.read_text(encoding="utf-8")))
-        except (ValueError, OSError):
+        except ValueError, OSError:
             print("[rules_store] Failed to load rules.json, using defaults.")
     return [{"category": c, "patterns": p, "txn_type": t} for c, p, t in CATEGORY_RULES]
 
@@ -33,7 +33,11 @@ def get_rules(*, refund_fallback: bool = False) -> list[tuple[str, list[str], st
     return [
         (rule["category"], rule["patterns"], rule["txn_type"])
         for rule in get_rules_as_dicts()
-        if not (refund_fallback and rule.get("source") == "merchant" and rule["txn_type"] == "debit")
+        if not (
+            refund_fallback
+            and rule.get("source") == "merchant"
+            and rule["txn_type"] == "debit"
+        )
     ]
 
 
@@ -55,8 +59,12 @@ def validated_rules(rules: object) -> list[dict]:
         if not isinstance(category, str) or not category.strip():
             raise ValueError(f"Rule {index} must have a non-empty category.")
         patterns = rule.get("patterns", [])
-        if not isinstance(patterns, list) or any(not isinstance(p, str) for p in patterns):
-            raise ValueError(f"Patterns for rule '{category}' must be a list of strings.")
+        if not isinstance(patterns, list) or any(
+            not isinstance(p, str) for p in patterns
+        ):
+            raise ValueError(
+                f"Patterns for rule '{category}' must be a list of strings."
+            )
         for pattern in patterns:
             try:
                 pattern_to_regex(pattern)
@@ -79,7 +87,7 @@ def validated_rules(rules: object) -> list[dict]:
 
 def save_rules(rules: list[dict]) -> None:
     normalized = validated_rules(rules)
-    DATA_DIR.mkdir(exist_ok=True)
+    DATA_DIR.mkdir(parents=True, exist_ok=True)
     temp = RULES_FILE.with_suffix(".tmp")
     temp.write_text(
         json.dumps(normalized, indent=2, ensure_ascii=False), encoding="utf-8"

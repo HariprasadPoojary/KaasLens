@@ -1,0 +1,5 @@
+blank_issues_enabled: false
+contact_links:
+  - name: Report a vulnerability privately
+    url: https://github.com/HariprasadPoojary/KaasLens/security/advisories/new
+    about: Keep security findings and reproduction details out of public issues.

@@ -18,19 +18,22 @@ from app.analysis.analyzer import analyze
 
 
 def test_cash_direction_independent_of_custom_categories():
-    frame = pd.DataFrame({
-        "date": pd.to_datetime(["2024-01-01", "2024-01-02"]),
-        "description": ["Salary", "Purchase"],
-        "amount": [60000.25, -1250.15],
-        "type": ["credit", "debit"],
-        "category": ["Employment", "Income"],
-    })
+    frame = pd.DataFrame(
+        {
+            "date": pd.to_datetime(["2024-01-01", "2024-01-02"]),
+            "description": ["Salary", "Purchase"],
+            "amount": [60000.25, -1250.15],
+            "type": ["credit", "debit"],
+            "category": ["Employment", "Income"],
+        }
+    )
     result = analyze(frame)
     assert result.total_income == 60000.25
     assert result.total_expenses == 1250.15
     assert result.net_savings == 58750.10
     assert result.monthly[0].income == 60000.25
     assert result.monthly[0].expenses == 1250.15
+
 
 # ── Fixtures ──────────────────────────────────────────────────────────────────
 
@@ -61,7 +64,7 @@ def full_df():
                 "Netflix",
                 "SALARY DEPOSIT",
                 "Dominos Pizza",
-                "BABITHA RENT",
+                "EXAMPLE RENT",
                 "Groww Mutual Fund",
             ],
             "amount": [
@@ -105,7 +108,6 @@ def full_df():
 
 
 class TestIncomeExpenses:
-
     def test_total_income_correct(self, full_df):
         result = analyze(full_df)
         assert result.total_income == pytest.approx(170000.0)
@@ -117,7 +119,9 @@ class TestIncomeExpenses:
 
     def test_net_savings_correct(self, full_df):
         result = analyze(full_df)
-        assert result.net_savings == pytest.approx(result.total_income - result.total_expenses)
+        assert result.net_savings == pytest.approx(
+            result.total_income - result.total_expenses
+        )
 
     def test_savings_rate_is_percentage(self, full_df):
         result = analyze(full_df)
@@ -159,7 +163,6 @@ class TestIncomeExpenses:
 
 
 class TestMonthlySummaries:
-
     def test_correct_number_of_months(self, full_df):
         result = analyze(full_df)
         assert result.total_months == 2
@@ -200,7 +203,6 @@ class TestMonthlySummaries:
 
 
 class TestCategoryBreakdown:
-
     def test_income_excluded_from_categories(self, full_df):
         result = analyze(full_df)
         cats = [c.category for c in result.by_category]
@@ -230,7 +232,6 @@ class TestCategoryBreakdown:
 
 
 class TestTopMerchants:
-
     def test_returns_list(self, full_df):
         result = analyze(full_df)
         assert isinstance(result.top_merchants, list)
@@ -264,7 +265,6 @@ class TestTopMerchants:
 
 
 class TestUpiDebits:
-
     def test_upi_debits_list(self, full_df):
         result = analyze(full_df)
         assert isinstance(result.upi_debits, list)
@@ -288,7 +288,6 @@ class TestUpiDebits:
 
 
 class TestDailyExpenses:
-
     def test_daily_expenses_is_dict(self, full_df):
         result = analyze(full_df)
         assert isinstance(result.daily_expenses, dict)
@@ -308,7 +307,6 @@ class TestDailyExpenses:
 
 
 class TestTransactionsTable:
-
     def test_transactions_is_dataframe(self, full_df):
         result = analyze(full_df)
         assert hasattr(result.transactions, "iterrows")
@@ -327,7 +325,6 @@ class TestTransactionsTable:
 
 
 class TestEdgeCases:
-
     def test_empty_dataframe_raises(self):
         df = pd.DataFrame(columns=["date", "description", "amount", "type", "category"])
         with pytest.raises(ValueError, match="empty"):
@@ -360,30 +357,55 @@ class TestEdgeCases:
 
 
 def test_phase5_transfer_only_month_and_refunds_exceed_purchases():
-    frame = pd.DataFrame({
-        "date": pd.to_datetime(["2024-01-01", "2024-01-02", "2024-02-01", "2024-03-01"]),
-        "description": ["Move out", "Move in", "Zomato purchase", "Zomato reversal"],
-        "amount": [-10000, 10000, -2000, 2500],
-        "type": ["debit", "credit", "debit", "credit"],
-        "category": ["Other", "Other Income", "Dining", "Other Income"],
-        "treatment": ["transfer", "transfer", "purchase", "refund"],
-        "account_id": ["hdfc", "sbi", "hdfc", "hdfc"],
-        "account": ["Main", "Savings", "Main", "Main"],
-        "refund_category": ["", "", "", "Dining"],
-    })
-    result = analyze(frame)
-    assert (result.cash_in, result.cash_out, result.net_cash_flow) == (12500, 12000, 500)
-    assert (result.total_income, result.gross_expenses, result.refunds, result.total_expenses, result.net_savings) == (
-        0, 2000, 2500, -500, 500
+    frame = pd.DataFrame(
+        {
+            "date": pd.to_datetime(
+                ["2024-01-01", "2024-01-02", "2024-02-01", "2024-03-01"]
+            ),
+            "description": [
+                "Move out",
+                "Move in",
+                "Zomato purchase",
+                "Zomato reversal",
+            ],
+            "amount": [-10000, 10000, -2000, 2500],
+            "type": ["debit", "credit", "debit", "credit"],
+            "category": ["Other", "Other Income", "Dining", "Other Income"],
+            "treatment": ["transfer", "transfer", "purchase", "refund"],
+            "account_id": ["hdfc", "sbi", "hdfc", "hdfc"],
+            "account": ["Main", "Savings", "Main", "Main"],
+            "refund_category": ["", "", "", "Dining"],
+        }
     )
+    result = analyze(frame)
+    assert (result.cash_in, result.cash_out, result.net_cash_flow) == (
+        12500,
+        12000,
+        500,
+    )
+    assert (
+        result.total_income,
+        result.gross_expenses,
+        result.refunds,
+        result.total_expenses,
+        result.net_savings,
+    ) == (0, 2000, 2500, -500, 500)
     jan, feb, mar = result.monthly
-    assert (jan.income, jan.expenses, jan.net, jan.cash_in, jan.cash_out) == (0, 0, 0, 10000, 10000)
+    assert (jan.income, jan.expenses, jan.net, jan.cash_in, jan.cash_out) == (
+        0,
+        0,
+        0,
+        10000,
+        10000,
+    )
     assert jan.savings_rate is None
     assert feb.expenses == 2000 and mar.expenses == -2500
     assert len(result.by_category) == 1
-    assert (result.by_category[0].gross_expenses, result.by_category[0].refunds, result.by_category[0].total) == (
-        2000, 2500, -500
-    )
+    assert (
+        result.by_category[0].gross_expenses,
+        result.by_category[0].refunds,
+        result.by_category[0].total,
+    ) == (2000, 2500, -500)
     assert result.daily_expenses == {"2024-02-01": 2000, "2024-03-01": -2500}
     assert len(result.transactions) == 4
 
@@ -391,13 +413,17 @@ def test_phase5_transfer_only_month_and_refunds_exceed_purchases():
 def test_phase5_repeated_reference_is_uncertain_across_posting_dates():
     from app.analysis.financial_treatment import transfer_groups
 
-    frame = pd.DataFrame({
-        "date": pd.to_datetime(["2024-01-01", "2024-01-02", "2024-01-03", "2024-05-01", "2024-05-02"]),
-        "description": ["out", "in", "in", "out", "in"],
-        "amount": [-100, 100, 100, -100, 100],
-        "reference": ["123456789012"] * 5,
-        "account_id": ["a", "b", "c", "a", "b"],
-    })
+    frame = pd.DataFrame(
+        {
+            "date": pd.to_datetime(
+                ["2024-01-01", "2024-01-02", "2024-01-03", "2024-05-01", "2024-05-02"]
+            ),
+            "description": ["out", "in", "in", "out", "in"],
+            "amount": [-100, 100, 100, -100, 100],
+            "reference": ["123456789012"] * 5,
+            "account_id": ["a", "b", "c", "a", "b"],
+        }
+    )
     assert transfer_groups(frame) == [([0, 1, 2], False), ([3, 4], True)]
     frame["account_id"] = ""
     assert transfer_groups(frame) == []

@@ -1,6 +1,8 @@
 [project]
 name = "kaaslens"
-version = "1.6.23"
+version = "1.7.3"
+license = "Apache-2.0"
+license-files = ["LICENSE", "NOTICE"]
 description = "Local, rule-based bank statement analyzer with interactive HTML reports"
 readme = "README.md"
 requires-python = ">=3.14"
@@ -39,6 +41,11 @@ addopts = "-v --tb=short"
 [dependency-groups]
 browser = [
     "playwright>=1.49",
+]
+desktop = [
+    "pyinstaller>=6.17,<7",
+    "pyside6>=6.10,<6.12 ; sys_platform != 'win32'",
+    "pywebview==6.2.1 ; sys_platform == 'win32'",
 ]
 dev = [
     "mypy>=2.3.1",

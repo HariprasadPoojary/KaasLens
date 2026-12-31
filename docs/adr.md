@@ -656,3 +656,75 @@ For example, January’s Budget Month PDF can explain a salary credited in Decem
 **Rationale and alternatives.** Using first and last transactions, a matching balance or two paydays as evidence of continuity would make unjustified claims about missing dates. Preserving the dates alone supports offline checks without additional account identifiers, source records or a second store.
 
 **Consequences.** A dated skip conservatively suppresses changes even if the skipped entry would have had no financial effect. An undated skip cannot be assigned to a particular period. Private reports retain evidence only in memory unless the user downloads a copy. Revisit the evidence model if a future importer can validate continuous account coverage.
+
+## ADR-041 — Apache licensing and public history review
+
+- Status: Accepted
+- Related tasks: [P15.1–P15.3 and P15.10](../roadmap.md#phase-15-open-source-readiness-and-public-launch)
+- Extends [ADR-021](#adr-021--public-repository-and-private-reporting)
+
+**Context.** The repository was public before Phase 15. Historical settings and identifying patterns were reachable from the main branch. The owner selected Apache 2.0 and supplied the attribution recorded in [NOTICE](../NOTICE).
+
+**Decision.** Use the [Apache 2.0 text](https://www.apache.org/licenses/LICENSE-2.0.txt), SPDX metadata, the owner notice and a separate review of third-party redistribution terms. Remove identifying built-in patterns and use invented examples. Keep existing user settings intact. Enable private vulnerability reporting now. Inform the owner before any sanitization and limit it to demonstrated risks in a separate copy. Preserve author and committer metadata. Review public refs again before any replacement or binary publication.
+
+**Rationale and alternatives.** A snapshot loses useful history. A deletion in the latest tree leaves older copies accessible. The owner's choice resolves the earlier MIT suggestion. Private reporting is already needed while the repository is public.
+
+**Consequences.** A separate cleaned copy does not remove a public disclosure. A replacement would change descendant IDs, break historical links and require coordination with contributors and GitHub. See [GitHub's guidance](https://docs.github.com/en/authentication/keeping-your-account-and-data-secure/removing-sensitive-data-from-a-repository). No publication follows automatically from the audit.
+
+## ADR-042 — Desktop runtime evaluation and report navigation
+
+- Status: Accepted for profile isolation and navigation. Native packaging remains proposed pending all three probes.
+- Related tasks: [P15.4–P15.7](../roadmap.md#phase-15-open-source-readiness-and-public-launch)
+- Extends [ADR-022](#adr-022--standalone-desktop-application)
+
+**Context.** The existing browser launcher and offline HTML share the report renderer. Browsing back to an older HTML response can display stale reporting choices. A report filter may contain a payment description.
+
+**Decision.** Evaluate Qt for Python WebEngine and a PyInstaller directory build in an optional dependency group. Use an off-the-record window, a pre-bound ephemeral loopback socket, an explicit shutdown and native downloads. Preserve the source launcher and port option. Use the [OS profile locations](desktop.md) for desktop writes and the same local worker protocol for packaged PDFs. Use a trusted profile override for isolated tests.
+
+**Navigation.** Revalidate live report content on return. Store a Standard report's filter and navigation state temporarily in process memory, bounded to 64 entries of 16 KiB for 15 minutes. Only a single-use opaque key goes in the history entry. Restore valid period identities against the latest saved report. Keep Private state and offline copies outside this mechanism. Prevent browser cache restoration of expired Private views.
+
+**Rationale and alternatives.** Qt offers file dialogs, browser history and asynchronous PDF output across the target platforms. Reusing a browser tab or launching external windows would split the desktop workflow. Keeping filter strings in history could leave sensitive text in a browser profile. Native builds need separate redistribution review under [Qt WebEngine licensing](https://doc.qt.io/qt-6/qtwebengine-licensing.html).
+
+**Consequences.** Desktop installations keep their own persistent data across upgrades. Switching from source does not automatically copy trusted pickle files or rules. Restart, eviction or timeout discards the temporary navigation state. An embedded browser increases distribution size. Platform testing and the [release checks](releasing.md) remain mandatory.
+
+## ADR-043 — Bind publication to the reviewed archives
+
+- Status: Accepted
+- Related tasks: [P15.8–P15.11](../roadmap.md#phase-15-open-source-readiness-and-public-launch)
+- Extends [ADR-023](#adr-023--release-verification-and-publication)
+
+**Context.** Rebuilding the same source can change binary contents. A successful pull request or a pushed tag cannot establish which files a maintainer tested.
+
+**Decision.** Share the read-only checks across pull requests and manually dispatched releases. Rehearse by default. Validate the ref, full revision, tag and locked version. Stage exactly three native archives with a SHA-256 manifest and generated notes. For publication require the official main branch, an existing matching tag, the full history check, an explicit protected environment review and a confirmation bound to that run's revision, manifest and Windows checksum. Reject retries. Verify each [GitHub attestation](https://docs.github.com/en/actions/how-tos/secure-your-work/use-artifact-attestations/use-artifact-attestations) against the repository, workflow and source revision before publishing and after download.
+
+**Rationale and alternatives.** Automatic tag releases and reusing approval from an earlier run could distribute untested files. GitHub [review history](https://docs.github.com/en/rest/actions/workflow-runs#get-the-review-history-for-a-workflow-run) provides a check even if reviewers have not been configured.
+
+**Consequences.** Configure the release environment and record hands-on results before approval. A failed or cancelled run requires a fresh candidate and review. A post-publication failure requires maintainer intervention. Checksums and attestations do not provide OS code signing.
+
+## ADR-044 — Isolate the Windows WebView2 evaluation
+
+- Status: Superseded by [ADR-045](#adr-045--use-webview2-on-windows).
+- Related tasks: [P15.4–P15.7](../roadmap.md#phase-15-open-source-readiness-and-public-launch)
+- Extends [ADR-042](#adr-042--desktop-runtime-evaluation-and-report-navigation)
+
+**Context.** Qt and PySide6 account for about 213 MB of the 291 MB Windows 1.7.1 archive. The existing application already serves local HTML and uses a separate Python worker for PDF imports.
+
+**Decision.** Evaluate pywebview 6.2.1 with the system [WebView2 Runtime](https://learn.microsoft.com/en-us/microsoft-edge/webview2/concepts/distribution) through a Windows-only optional dependency group. Keep the Qt entry point, shared server, PDF worker and release workflow. Give the preview a separate persistent application profile and a temporary InPrivate browser profile. Install navigation, popup and resource guards before opening the app. Limit native saves to the two existing downloads and a report PDF. Keep the print layout active until WebView2 completes the asynchronous save.
+
+**Rationale and alternatives.** This measures the benefit of removing the bundled browser without introducing a separate .NET application or changing the financial engine. Keeping both hosts available makes local comparison and rollback straightforward.
+
+**Consequences.** The preview depends on the system runtime, .NET and pywebview's WinForms internals. Check these hooks on dependency updates. The local request test covers application traffic, without establishing that the runtime itself never contacts Microsoft. Review runtime installation, browser data cleanup on failure, native dialogs, redistribution terms and supported Windows versions before choosing a release host. See the [comparison](desktop.md#local-comparison).
+
+## ADR-045 — Use WebView2 on Windows
+
+- Status: Accepted
+- Related tasks: [P15.4–P15.7](../roadmap.md#phase-15-open-source-readiness-and-public-launch)
+- Replaces [ADR-044](#adr-044--isolate-the-windows-webview2-evaluation) and retains the storage and navigation decisions from [ADR-042](#adr-042--desktop-runtime-evaluation-and-report-navigation).
+
+**Context.** The [Windows comparison](desktop.md#local-comparison) found a 73% smaller download and similar time to the first app connection. The owner selected WebView2 for Windows.
+
+**Decision.** Use a single desktop launcher and dependency group. On Windows, load pywebview with the system WebView2 Runtime, restrict the app to that renderer and report startup failure if unavailable. Keep Qt WebEngine on macOS and Linux. Use the established desktop profile, a temporary InPrivate browser folder, local request guards and the existing server and PDF worker. Leave the evaluation profile separate.
+
+**Rationale and alternatives.** Bundling Qt on Windows avoids a system runtime prerequisite but adds over 200 MB to the archive. Keeping two Windows hosts would double the number of native integrations to verify. A single platform default also lets CI exercise the same selection as the packaged application.
+
+**Consequences.** Windows requires WebView2 and .NET Framework. Check native hooks with pywebview updates. Test missing runtime handling, clean shutdown, dialogs and upgrades on supported machines before public release. Preserve the previous ZIP for comparison. The [release checklist](releasing.md) includes checks for SDK notices on Windows and Qt components elsewhere.

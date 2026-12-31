@@ -472,10 +472,9 @@ function bindDashboard(state = {}, editedId) {
   $("#pdf").onclick = downloadPdf;
   if (isPrivate) {
     $("#end-private").onclick = endPrivateSession;
-    for (const link of all(".mast a")) {
-      link.target = "_blank";
-      link.rel = "noopener";
-    }
+    window.addEventListener("pagehide", () => (document.documentElement.hidden = true), {
+      once: true,
+    });
   }
   $("#txn-table").onclick = async (event) => {
     const button = event.target.closest(".edit");
@@ -500,4 +499,44 @@ function bindDashboard(state = {}, editedId) {
   return charts;
 }
 
-bindDashboard();
+async function leaveReport(url) {
+  if (!(await flushPeriodSave())) {
+    $("#period-status").scrollIntoView({ block: "center" });
+    return;
+  }
+  await rememberAndLeave(session, url, {
+    filters: filters(),
+    sortKey,
+    ascending,
+    page,
+    scope,
+    navigation: [...navigationByMode],
+    left: $("#txn-table").parentNode.scrollLeft,
+    expanded: $("#toggle-filters").getAttribute("aria-expanded"),
+  });
+}
+
+async function openDashboard() {
+  const saved =
+    session && !isPrivate && history.state?.reportReturn ? await restoreReturn(session) : null;
+  if (saved) {
+    for (const [mode, nav] of saved.navigation) navigationByMode.set(mode, nav);
+    ({ sortKey, ascending, page, scope } = saved);
+  }
+  await bindDashboard(saved?.filters);
+  if (saved) {
+    $("#toggle-filters").setAttribute("aria-expanded", saved.expanded);
+    $("#txn-table").parentNode.scrollLeft = saved.left;
+    requestAnimationFrame(() => scrollTo(0, saved.y));
+  }
+}
+
+if (session && !isPrivate) {
+  document.addEventListener("click", (event) => {
+    const link = event.target.closest('a[href="/settings"], a[href^="/budgets"]');
+    if (!link || event.defaultPrevented || event.ctrlKey || event.metaKey || event.shiftKey) return;
+    event.preventDefault();
+    leaveReport(link.href);
+  });
+}
+openDashboard();

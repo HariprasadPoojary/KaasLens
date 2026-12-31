@@ -1,0 +1,32 @@
+name: Bug report
+description: Describe a reproducible problem with invented data.
+body:
+  - type: markdown
+    attributes:
+      value: "This report is public. [Send security reports privately](https://github.com/HariprasadPoojary/KaasLens/security/advisories/new). Never attach statements, exports, settings, personal details or secrets."
+  - type: input
+    id: version
+    attributes:
+      label: KaasLens version, OS and browser or desktop build
+    validations:
+      required: true
+  - type: textarea
+    id: steps
+    attributes:
+      label: Steps using a synthetic example
+      description: Use invented amounts, dates and labels. Include the import format and mode.
+    validations:
+      required: true
+  - type: textarea
+    id: result
+    attributes:
+      label: What you expected and what happened
+    validations:
+      required: true
+  - type: checkboxes
+    id: privacy
+    attributes:
+      label: Privacy
+      options:
+        - label: I used only synthetic data and checked for personal information.
+          required: true

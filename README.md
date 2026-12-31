@@ -6,6 +6,8 @@ KaasLens turns bank statements into an interactive financial dashboard on your o
 
 ## Get started
 
+The source installation below works without a desktop package. See [desktop setup and download verification](docs/desktop.md) for the experimental Windows x64, Apple Silicon and Linux x64 builds. Only use packages published on the [official Releases page](https://github.com/HariprasadPoojary/KaasLens/releases).
+
 Install [uv](https://docs.astral.sh/uv/getting-started/installation/) and Python 3.14 or newer. From the project directory, run:
 
 ```sh
@@ -24,6 +26,8 @@ For development, see [Run with automatic reload](#run-with-automatic-reload).
 2. Keep **Standard** to save locally or choose **Private** for a temporary, memory-only report. **Date range** defaults to all dates.
 3. Preview the import, review mappings and warnings, correct or skip flagged rows, and resolve possible overlaps. Optionally assign registered accounts and review transfers.
 4. Select **Confirm and open report** to open the dashboard. Explore financial and cash flow summaries, charts and transactions; correct categories or financial treatment as needed.
+
+**Edit rule** opens Settings in this window. Use Back within 15 minutes to restore the Standard report's filters, position and valid period selections. Leaving a dashboard hides amounts again. Expired Private reports cannot be reopened.
 
 The transaction table shows 50 rows per page. Search, filters and sorting apply across all pages. On small screens, open **Filters** for date, category, direction and treatment. Editing transactions requires the running application. Accounts and categorization rules can be managed from the navigation bar.
 
@@ -183,3 +187,11 @@ To try KaasLens with synthetic data, upload `tests/fixtures/axis_reversed_column
 The Python modules are grouped into `app/statements/` (statement readers and import review), `app/categorization/` (rules and merchant matching), `app/analysis/` (financial summaries, accounts and treatments), and `app/web/` (page assets and report rendering). The server entry point is `app/fast_api.py`. See [AGENTS.md](AGENTS.md) for module responsibilities.
 
 Install Git hooks per clone. Application changes require a version bump in `pyproject.toml` and matching `uv.lock`. Follow the [bank-format contribution guide](docs/bank-formats.md) to add or verify layouts using invented transactions.
+
+## Contributing and security
+
+Start with [the contribution guide](CONTRIBUTING.md). Only share synthetic examples. [Report vulnerabilities privately](SECURITY.md).
+
+## License
+
+Copyright 2026 Hariprasad Poojary. Licensed under the [Apache License, Version 2.0](LICENSE) (Apache-2.0). See the [notice](NOTICE) and [third-party terms](THIRD_PARTY.md).
