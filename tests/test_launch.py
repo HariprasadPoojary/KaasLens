@@ -86,10 +86,15 @@ def test_make_launcher(tmp_path):
 def test_user_profile(monkeypatch, tmp_path):
     monkeypatch.delenv("KAASLENS_DATA_DIR", raising=False)
     monkeypatch.setenv("KAASLENS_USER_PROFILE", "1")
-    monkeypatch.setenv("LOCALAPPDATA", str(tmp_path))
-    monkeypatch.setenv("XDG_DATA_HOME", str(tmp_path))
-    assert const.data_root().name == "KaasLens"
-    assert const.data_root() != const.PROJECT_DIR
+    monkeypatch.setenv("LOCALAPPDATA", str(tmp_path / "Local AppData"))
+    monkeypatch.setenv("XDG_DATA_HOME", str(tmp_path / "xdg"))
+    if sys.platform == "win32":
+        expected = tmp_path / "Local AppData"
+    elif sys.platform == "darwin":
+        expected = Path.home() / "Library" / "Application Support"
+    else:
+        expected = tmp_path / "xdg"
+    assert const.data_root() == expected / "KaasLens"
     monkeypatch.setenv("KAASLENS_DATA_DIR", str(tmp_path / "isolated"))
     assert const.data_root() == tmp_path / "isolated"
     assert const.TEMPLATES_DIR.is_relative_to(const.PROJECT_DIR)

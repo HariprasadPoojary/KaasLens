@@ -816,3 +816,41 @@ For example, January’s Budget Month PDF can explain a salary credited in Decem
 **Rationale and alternatives.** Deleting the branch commits would also remove licensing, privacy, rule fixes and browser improvements. Maintaining inactive desktop hosts would retain unnecessary dependencies and testing obligations. Source distribution uses [uv's locked environment](https://docs.astral.sh/uv/concepts/projects/sync/) and existing browser workflows.
 
 **Consequences.** Setup needs uv, a writable checkout and usually network access for dependency installation. Browser history, extensions and downloads belong to the user's browser. Closing a tab leaves the service running. The local service has no authentication. [Browser origin checks](https://cheatsheetseries.owasp.org/cheatsheets/Cross-Site_Request_Forgery_Prevention_Cheat_Sheet.html) cannot protect against untrusted local programs. Recheck the Uvicorn startup hook on upgrades.
+
+## ADR-052 — Protect releases with one maintainer
+
+- Status: Accepted
+- Related tasks: [P15.8, P15.9 and P15.11](../roadmap.md#phase-15-open-source-readiness-and-public-launch)
+- Extends [ADR-051](#adr-051--launch-in-the-default-browser)
+
+**Context.** The sole maintainer authors pull requests and initiates releases. Requiring a second reviewer blocked the maintainer's own changes. An owner bypass covering all branch rules would also allow skipping CI.
+
+**Decision.** Require an up-to-date pull request, resolved discussions and the GitHub Actions `test` check on `main`. Require zero approving reviews. Block force pushes and deletion. No one can bypass these rules. Limit creation of `main` and `v*` tags to the owner. Use a separate [ruleset](https://docs.github.com/en/repositories/configuring-branches-and-merges-in-your-repository/managing-rulesets/available-rules-for-rulesets) to block updates and deletions of release tags for everyone.
+
+**Release approval.** Restrict the [release environment](https://docs.github.com/en/rest/deployments/environments) to the `main` branch. Require explicit owner approval, permit self-review and disable administrative bypass. The workflow still verifies the approval against the exact candidate.
+
+**Consequences.** A single maintainer can merge after CI passes and approve a release they initiated. Review each tag target before creation. Revisit independent review and merge permissions before granting others write access.
+
+## ADR-053 — Skip Windows tests for documentation-only changes
+
+- Status: Superseded by [ADR-054](#adr-054--run-the-full-suite-on-ubuntu)
+- Related tasks: [P15.8 and P15.9](../roadmap.md#phase-15-open-source-readiness-and-public-launch)
+- Extends [ADR-052](#adr-052--protect-releases-with-one-maintainer)
+
+**Context.** Documentation updates ran the Windows application and browser suites. Skipping the entire workflow with a path filter could leave the [required status pending](https://docs.github.com/en/pull-requests/how-tos/merge-and-close-pull-requests/troubleshooting-required-status-checks).
+
+**Decision.** Keep `test` required. Scan the index on Ubuntu before classifying the complete PR or push diff. After a successful scan, skip the Windows job only if each changed file is either Markdown anywhere in the repository or a JPG or PNG image under `docs/`. Compare both sides of renames. Run the full suite when the base is unavailable and on every release dispatch.
+
+**Consequences.** The lightweight job still runs for documentation. If it fails, the required job reports failure. Changes to workflows, dependencies or application files still run Windows tests even when accompanied by documentation.
+
+## ADR-054 — Run the full suite on Ubuntu
+
+- Status: Accepted
+- Related tasks: [P15.8 and P15.9](../roadmap.md#phase-15-open-source-readiness-and-public-launch)
+- Supersedes [ADR-053](#adr-053--skip-windows-tests-for-documentation-only-changes) and retains the required status in [ADR-052](#adr-052--protect-releases-with-one-maintainer)
+
+**Context.** The browser application runs on multiple platforms. [Playwright supports Ubuntu](https://playwright.dev/python/docs/ci), where pytest can exercise the Makefile. The Windows batch launcher, local profile directory and PDF worker still need Windows coverage.
+
+**Decision.** Scan the index before choosing jobs. Keep the [documentation-only exception](../CONTRIBUTING.md#what-ci-runs) for pull requests and pushes. Run the full suite on Ubuntu for other changes. Run focused Windows tests in parallel when the diff touches Windows entry points, dependencies, CI, relevant tests or platform-specific modules. Run both jobs on every release dispatch and when the base is unavailable.
+
+**Consequences.** The required `test` job checks the results of the selected jobs. A failed privacy scan or an unexpectedly skipped platform blocks merging. Keep the path list and Windows tests in sync with platform-specific code. Manual release checks still cover the actual default browser and shutdown on the target OS.
