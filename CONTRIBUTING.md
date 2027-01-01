@@ -38,3 +38,9 @@ uv run --locked python scripts/check_privacy.py
 ```
 
 For launcher tests, set `KAASLENS_DATA_DIR` to an isolated directory before starting `uv run --locked --no-dev python -m app --open` or `Start KaasLens.bat`. Follow the [source release checks](docs/releasing.md). Contributions are covered by [Apache 2.0](LICENSE). Include applicable third-party notices and only submit material you can license.
+
+## Documentation-only changes
+
+For Markdown edits and JPG or PNG screenshots under `docs/`, check the affected links, examples and images and run the sensitive-file check. You can skip the local application suites for these edits alone.
+
+On pull requests and pushes to `main`, the `changes` job scans tracked files for sensitive data. If the entire diff contains only `*.md` files anywhere or `*.jpg` and `*.png` files under `docs/`, GitHub skips the Windows `test` job. Mixing in any other file, including a workflow, runs the full suite. Release rehearsals and publication always run the full suite.

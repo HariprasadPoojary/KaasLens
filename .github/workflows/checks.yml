@@ -10,10 +10,43 @@ permissions:
     contents: read
 
 jobs:
+    changes:
+        runs-on: ubuntu-24.04
+        timeout-minutes: 5
+        outputs:
+            docs_only: ${{ steps.diff.outputs.docs_only }}
+        steps:
+            - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+              with:
+                  # PRs need the merge commit and its parents. Pushes can span many commits.
+                  fetch-depth: ${{ github.event_name == 'push' && '0' || '2' }}
+                  persist-credentials: false
+            - name: Reject sensitive files
+              run: python3 scripts/check_privacy.py
+            - name: Identify documentation-only changes
+              id: diff
+              if: github.event_name == 'pull_request' || github.event_name == 'push'
+              env:
+                  BASE_SHA: ${{ github.event.pull_request.base.sha || github.event.before }}
+              run: |
+                  # Compare both sides of renames. A missing base falls back to full checks.
+                  if [[ -n "$BASE_SHA" ]] && git diff --quiet --no-renames "$BASE_SHA" "$GITHUB_SHA" -- . \
+                      ':(exclude,glob)**/*.md' \
+                      ':(exclude,glob)docs/**/*.jpg' \
+                      ':(exclude,glob)docs/**/*.png'; then
+                      echo "docs_only=true" >> "$GITHUB_OUTPUT"
+                  fi
+
     test:
+        needs: changes
+        # A skipped required job allows merging. Never skip on a failed privacy scan.
+        if: always() && (needs.changes.result != 'success' || needs.changes.outputs.docs_only != 'true')
         runs-on: windows-2025
         timeout-minutes: 20
         steps:
+            - name: Require successful privacy and change checks
+              if: needs.changes.result != 'success'
+              run: exit 1
             - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
               with:
                   persist-credentials: false
@@ -27,8 +60,6 @@ jobs:
               run: uv sync --locked --group browser
             - name: Validate installed dependencies
               run: uv pip check
-            - name: Reject sensitive files
-              run: uv run --no-sync python scripts/check_privacy.py
             - name: Ruff
               run: uv run --no-sync ruff check .
             - name: mypy

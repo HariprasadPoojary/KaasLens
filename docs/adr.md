@@ -830,3 +830,15 @@ For example, January’s Budget Month PDF can explain a salary credited in Decem
 **Release approval.** Restrict the [release environment](https://docs.github.com/en/rest/deployments/environments) to the `main` branch. Require explicit owner approval, permit self-review and disable administrative bypass. The workflow still verifies the approval against the exact candidate.
 
 **Consequences.** A single maintainer can merge after CI passes and approve a release they initiated. Review each tag target before creation. Revisit independent review and merge permissions before granting others write access.
+
+## ADR-053 — Skip Windows tests for documentation-only changes
+
+- Status: Accepted
+- Related tasks: [P15.8 and P15.9](../roadmap.md#phase-15-open-source-readiness-and-public-launch)
+- Extends [ADR-052](#adr-052--protect-releases-with-one-maintainer)
+
+**Context.** Documentation updates ran the Windows application and browser suites. Skipping the entire workflow with a path filter could leave the [required status pending](https://docs.github.com/en/pull-requests/how-tos/merge-and-close-pull-requests/troubleshooting-required-status-checks).
+
+**Decision.** Keep `test` required. Scan the index on Ubuntu before classifying the complete PR or push diff. After a successful scan, skip the Windows job only if each changed file is either Markdown anywhere in the repository or a JPG or PNG image under `docs/`. Compare both sides of renames. Run the full suite when the base is unavailable and on every release dispatch.
+
+**Consequences.** The lightweight job still runs for documentation. If it fails, the required job reports failure. Changes to workflows, dependencies or application files still run Windows tests even when accompanied by documentation.
