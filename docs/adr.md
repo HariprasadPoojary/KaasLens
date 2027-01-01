@@ -833,7 +833,7 @@ For example, January’s Budget Month PDF can explain a salary credited in Decem
 
 ## ADR-053 — Skip Windows tests for documentation-only changes
 
-- Status: Accepted
+- Status: Superseded by [ADR-054](#adr-054--run-the-full-suite-on-ubuntu)
 - Related tasks: [P15.8 and P15.9](../roadmap.md#phase-15-open-source-readiness-and-public-launch)
 - Extends [ADR-052](#adr-052--protect-releases-with-one-maintainer)
 
@@ -842,3 +842,15 @@ For example, January’s Budget Month PDF can explain a salary credited in Decem
 **Decision.** Keep `test` required. Scan the index on Ubuntu before classifying the complete PR or push diff. After a successful scan, skip the Windows job only if each changed file is either Markdown anywhere in the repository or a JPG or PNG image under `docs/`. Compare both sides of renames. Run the full suite when the base is unavailable and on every release dispatch.
 
 **Consequences.** The lightweight job still runs for documentation. If it fails, the required job reports failure. Changes to workflows, dependencies or application files still run Windows tests even when accompanied by documentation.
+
+## ADR-054 — Run the full suite on Ubuntu
+
+- Status: Accepted
+- Related tasks: [P15.8 and P15.9](../roadmap.md#phase-15-open-source-readiness-and-public-launch)
+- Supersedes [ADR-053](#adr-053--skip-windows-tests-for-documentation-only-changes) and retains the required status in [ADR-052](#adr-052--protect-releases-with-one-maintainer)
+
+**Context.** The browser application runs on multiple platforms. [Playwright supports Ubuntu](https://playwright.dev/python/docs/ci), where pytest can exercise the Makefile. The Windows batch launcher, local profile directory and PDF worker still need Windows coverage.
+
+**Decision.** Scan the index before choosing jobs. Keep the [documentation-only exception](../CONTRIBUTING.md#what-ci-runs) for pull requests and pushes. Run the full suite on Ubuntu for other changes. Run focused Windows tests in parallel when the diff touches Windows entry points, dependencies, CI, relevant tests or platform-specific modules. Run both jobs on every release dispatch and when the base is unavailable.
+
+**Consequences.** The required `test` job checks the results of the selected jobs. A failed privacy scan or an unexpectedly skipped platform blocks merging. Keep the path list and Windows tests in sync with platform-specific code. Manual release checks still cover the actual default browser and shutdown on the target OS.

@@ -14,7 +14,7 @@ jobs:
         runs-on: ubuntu-24.04
         timeout-minutes: 5
         outputs:
-            docs_only: ${{ steps.diff.outputs.docs_only }}
+            scope: ${{ steps.diff.outputs.scope }}
         steps:
             - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
               with:
@@ -23,30 +23,31 @@ jobs:
                   persist-credentials: false
             - name: Reject sensitive files
               run: python3 scripts/check_privacy.py
-            - name: Identify documentation-only changes
+            - name: Select test platforms
               id: diff
-              if: github.event_name == 'pull_request' || github.event_name == 'push'
               env:
                   BASE_SHA: ${{ github.event.pull_request.base.sha || github.event.before }}
               run: |
-                  # Compare both sides of renames. A missing base falls back to full checks.
-                  if [[ -n "$BASE_SHA" ]] && git diff --quiet --no-renames "$BASE_SHA" "$GITHUB_SHA" -- . \
-                      ':(exclude,glob)**/*.md' \
-                      ':(exclude,glob)docs/**/*.jpg' \
-                      ':(exclude,glob)docs/**/*.png'; then
-                      echo "docs_only=true" >> "$GITHUB_OUTPUT"
+                  # Release dispatches and unavailable comparisons always cover both platforms.
+                  scope=both
+                  if [[ "$GITHUB_EVENT_NAME" == pull_request || "$GITHUB_EVENT_NAME" == push ]] && [[ -n "$BASE_SHA" ]]; then
+                      diff=(git diff --quiet --no-renames "$BASE_SHA" "$GITHUB_SHA" --)
+                      if "${diff[@]}" . ':(exclude,glob)**/*.md' ':(exclude,glob)docs/**/*.jpg' ':(exclude,glob)docs/**/*.png'; then
+                          scope=docs
+                      elif "${diff[@]}" '*.bat' '*.cmd' '*.ps1' .gitattributes .python-version pyproject.toml uv.lock \
+                          .github/workflows/ app/__main__.py app/const.py app/statements/pdf_importer.py \
+                          tests/conftest.py tests/test_launch.py tests/test_pdf_importer.py; then
+                          scope=ubuntu
+                      fi
                   fi
+                  echo "scope=$scope" >> "$GITHUB_OUTPUT"
 
-    test:
+    ubuntu:
         needs: changes
-        # A skipped required job allows merging. Never skip on a failed privacy scan.
-        if: always() && (needs.changes.result != 'success' || needs.changes.outputs.docs_only != 'true')
-        runs-on: windows-2025
+        if: needs.changes.outputs.scope != 'docs'
+        runs-on: ubuntu-24.04
         timeout-minutes: 20
         steps:
-            - name: Require successful privacy and change checks
-              if: needs.changes.result != 'success'
-              run: exit 1
             - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
               with:
                   persist-credentials: false
@@ -72,3 +73,47 @@ jobs:
               run: uv run --no-sync playwright install --with-deps --only-shell chromium
             - name: Browser regression tests
               run: uv run --no-sync pytest tests/browser
+
+    windows:
+        needs: changes
+        if: needs.changes.outputs.scope == 'both'
+        runs-on: windows-2025
+        timeout-minutes: 10
+        steps:
+            - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+              with:
+                  persist-credentials: false
+            - uses: astral-sh/setup-uv@36300bab3f61b84e19f32b6bd26b7897f3c7e951 # v10.4.2
+              with:
+                  version: "0.11.29"
+                  python-version: "3.14"
+            - name: Check Windows launcher, profile and PDF worker
+              run: >-
+                  uv run --locked pytest
+                  tests/test_launch.py::test_launcher_setup_guidance
+                  tests/test_launch.py::test_user_profile
+                  tests/test_launch.py::test_open_browser_after_startup_and_shutdown
+                  tests/test_pdf_importer.py::test_pdf_spatial_rows_and_page_break
+                  tests/test_pdf_importer.py::test_pdf_worker_timeout
+
+    # Keep the existing required status. Only a verified docs-only change may skip it.
+    test:
+        needs: [changes, ubuntu, windows]
+        if: always() && (needs.changes.result != 'success' || needs.changes.outputs.scope != 'docs')
+        runs-on: ubuntu-24.04
+        timeout-minutes: 2
+        steps:
+            - name: Verify required jobs
+              env:
+                  SCOPE: ${{ needs.changes.outputs.scope }}
+                  CHANGES: ${{ needs.changes.result }}
+                  UBUNTU: ${{ needs.ubuntu.result }}
+                  WINDOWS: ${{ needs.windows.result }}
+              run: |
+                  echo "Scope=$SCOPE changes=$CHANGES ubuntu=$UBUNTU windows=$WINDOWS"
+                  [[ "$CHANGES" == success && "$UBUNTU" == success ]]
+                  case "$SCOPE" in
+                      ubuntu) [[ "$WINDOWS" == skipped ]] ;;
+                      both)   [[ "$WINDOWS" == success ]] ;;
+                      *)      exit 1 ;;
+                  esac

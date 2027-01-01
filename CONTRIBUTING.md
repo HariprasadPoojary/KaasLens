@@ -39,8 +39,17 @@ uv run --locked python scripts/check_privacy.py
 
 For launcher tests, set `KAASLENS_DATA_DIR` to an isolated directory before starting `uv run --locked --no-dev python -m app --open` or `Start KaasLens.bat`. Follow the [source release checks](docs/releasing.md). Contributions are covered by [Apache 2.0](LICENSE). Include applicable third-party notices and only submit material you can license.
 
-## Documentation-only changes
+## What CI runs
 
 For Markdown edits and JPG or PNG screenshots under `docs/`, check the affected links, examples and images and run the sensitive-file check. You can skip the local application suites for these edits alone.
 
-On pull requests and pushes to `main`, the `changes` job scans tracked files for sensitive data. If the entire diff contains only `*.md` files anywhere or `*.jpg` and `*.png` files under `docs/`, GitHub skips the Windows `test` job. Mixing in any other file, including a workflow, runs the full suite. Release rehearsals and publication always run the full suite.
+On pull requests and pushes to `main`, the `changes` job scans tracked files for sensitive data and checks the entire diff, including both sides of renames.
+
+| Changes | Checks after the privacy scan |
+| --- | --- |
+| Only `*.md` anywhere or `*.jpg` and `*.png` under `docs/` | None |
+| Other changes, including ordinary application and browser code | Ubuntu runs dependency checks, Ruff, mypy, pytest, the Makefile test and Chromium workflows |
+| Windows scripts, launcher, profile or PDF worker code, relevant tests, workflow or dependency changes | Ubuntu runs the full suite and Windows checks the batch launcher, profile location, server lifecycle and PDF worker in parallel |
+| Release rehearsals, publication or an unavailable comparison | Both platforms |
+
+The required `test` status checks that every selected job passed. GitHub skips it when the privacy scan succeeds and the diff contains only documentation. See [Checks](.github/workflows/checks.yml) for the exact paths. Update the Windows selection when adding platform-specific behavior.
