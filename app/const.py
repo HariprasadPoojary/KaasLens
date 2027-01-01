@@ -1,9 +1,31 @@
+import os
+import sys
 from pathlib import Path
 
-# Keep application resources and local data anchored to the project root.
+# Application resources always come from this checkout.
 APP_DIR = Path(__file__).resolve().parent
 PROJECT_DIR = APP_DIR.parent
 TEMPLATES_DIR = APP_DIR / "templates"
+
+
+def data_root() -> Path:
+    """Keep the original CLI paths and use a persistent profile for --open."""
+    if profile := os.getenv("KAASLENS_DATA_DIR"):
+        return Path(profile).expanduser().resolve()
+    if os.getenv("KAASLENS_USER_PROFILE") != "1":
+        return PROJECT_DIR
+    if sys.platform == "win32":
+        base = Path(os.environ["LOCALAPPDATA"])
+    elif sys.platform == "darwin":
+        base = Path.home() / "Library" / "Application Support"
+    else:
+        base = Path(os.getenv("XDG_DATA_HOME", ""))
+        if not base.is_absolute():
+            base = Path.home() / ".local" / "share"
+    return base / "KaasLens"
+
+
+DATA_ROOT = data_root()
 
 # Column aliases shared by CSV and workbook readers (case-insensitive).
 DATE_ALIASES = [
@@ -125,7 +147,6 @@ CATEGORY_RULES: list[tuple[str, list[str], str]] = [
         "Housing",
         [
             r"rent",
-            r"BABITHA  MANJUNATH   /",
         ],
         "debit",
     ),
@@ -205,17 +226,9 @@ CATEGORY_RULES: list[tuple[str, list[str], str]] = [
         ],
         "debit",
     ),
-    # Transfers
-    (
-        "UPI & Transfers",
-        [
-            r"UPI/CR",
-            r"RAZORPAY/",
-            r"NEFT/",
-            r"UPILITE",
-        ],
-        "both",
-    ),
+    # Income already handles UPI/CR and NEFT credits.
+    ("UPI & Transfers", [r"UPI/CR", r"NEFT/"], "debit"),
+    ("UPI & Transfers", [r"RAZORPAY/", r"UPILITE"], "both"),
     # Investments
     (
         "Investments",
@@ -226,7 +239,6 @@ CATEGORY_RULES: list[tuple[str, list[str], str]] = [
             r"RD/",
             r"ACH-DR-Groww",
             r"LIC OF INDIA",
-            r"ECS/UTIBDE34161840202601",
             r"WEALTHYIN CUSTOMER",
             r"gold",
         ],

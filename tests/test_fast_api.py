@@ -83,7 +83,12 @@ def test_launcher_options(monkeypatch, arguments, expected_port, expected_reload
     assert calls == [
         (
             ("app.fast_api:app",),
-            {"host": "127.0.0.1", "port": expected_port, "reload": expected_reload},
+            {
+                "host": "127.0.0.1",
+                "port": expected_port,
+                "reload": expected_reload,
+                "access_log": False,
+            },
         )
     ]
 
@@ -573,7 +578,7 @@ def test_report_refreshes_older_saved_html(client, tmp_path, monkeypatch):
 
     assert response.status_code == 200
     assert 'data-date="2024-01-01"' in response.text
-    assert response.headers["cache-control"] == "no-cache"
+    assert response.headers["cache-control"] == "no-store"
 
 
 @pytest.mark.parametrize("has_warnings", [True, False])
@@ -2526,3 +2531,20 @@ def test_report_periods_reject_bad_references_and_preserve_failed_save(
     assert list(path.parent.iterdir()) == [path]
     assert path.read_bytes() == before
     assert save() == 200
+
+
+def test_return_state_is_bounded_ephemeral_and_report_specific(client):
+    first = "/report/" + "a" * 32 + "/return"
+    second = "/report/" + "b" * 32 + "/return"
+    assert client.post(first, json={}).status_code == 404
+    (fast_api.REPORT_DIR / ("report_" + "a" * 32 + ".html")).touch()
+    assert client.post(first, json={"search": "x" * 16384}).status_code == 413
+    assert client.post(first, json=[]).status_code == 400
+    payload = {"search": "Example"}
+    key = client.post(first, json=payload).json()["key"]
+    assert client.post(second + "/" + key).json()["state"] is None
+    assert json.loads(client.post(first + "/" + key).json()["state"]) == payload
+    assert client.post(first + "/" + key).json()["state"] is None
+    key = client.post(first, json=payload).json()["key"]
+    fast_api.report_returns[key] = ("a" * 32, 0, "{}")
+    assert client.post(first + "/" + key).json()["state"] is None

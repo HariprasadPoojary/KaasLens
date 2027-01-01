@@ -6,15 +6,44 @@ KaasLens turns bank statements into an interactive financial dashboard on your o
 
 ## Get started
 
-Install [uv](https://docs.astral.sh/uv/getting-started/installation/) and Python 3.14 or newer. From the project directory, run:
+KaasLens runs locally in your browser. Start with the [official repository](https://github.com/HariprasadPoojary/KaasLens) or a verified source ZIP from [Releases](https://github.com/HariprasadPoojary/KaasLens/releases). Desktop installers are deferred.
+
+### Windows
+
+1. Install [uv](https://docs.astral.sh/uv/getting-started/installation/) once. It can download Python 3.14 and the locked dependencies on first use. Allow internet access for that setup.
+2. Extract the entire ZIP into a writable folder. If you cloned the repository, use the checkout directly.
+3. Double-click **Start KaasLens.bat**. Keep the console open. Your default browser opens when the local server is ready. If the tab doesn't appear, copy the address printed in the console.
+4. Try the sample `tests/fixtures/axis_reversed_columns.csv`. When finished, press **Ctrl+C** in the console. If asked to terminate the batch job, press **Y** and Enter. Closing the tab alone leaves KaasLens running.
+
+### macOS
+
+1. Install [uv](https://docs.astral.sh/uv/getting-started/installation/) and extract the entire ZIP into a writable folder, or use your checkout.
+2. Open Terminal in the folder containing the [Makefile](Makefile). Run `make run` or simply `make`. If Make is unavailable, use the [direct command](#start-from-a-terminal) below or install [Apple's Command Line Tools](https://developer.apple.com/documentation/xcode/installing-the-command-line-tools) with `xcode-select --install`.
+3. Allow internet access for the first setup. Your default browser opens when KaasLens is ready. If it doesn't, copy the address from Terminal. Try `tests/fixtures/axis_reversed_columns.csv`.
+4. Keep Terminal open while using KaasLens. Press **Control+C** there to stop the server. Closing the tab alone leaves it running.
+
+### Start from a terminal
+
+Run this from the project directory for the same experience on Windows, macOS or Linux.
 
 ```sh
-uv run python -m app
+uv run --locked --no-dev python -m app --open
 ```
 
-`uv` prepares the project environment on the first run. To install the exact locked versions explicitly, run `uv sync --locked`. The first installation may need an internet connection to download dependencies. Open [http://127.0.0.1:8000](http://127.0.0.1:8000), and press Ctrl+C in the terminal to stop the server. The server listens only on this computer. It has no user authentication, so do not expose it to a network.
+The launcher chooses an available port on `127.0.0.1`. Add `--port 8765` for a fixed port. Keep the server on your computer. There is no user authentication. Use a browser profile you trust with financial data.
 
-For development, see [Run with automatic reload](#run-with-automatic-reload).
+**Where your data lives.** The launcher and `--open` use `%LOCALAPPDATA%\KaasLens` on Windows, `~/Library/Application Support/KaasLens` on macOS and `$XDG_DATA_HOME/KaasLens` (default `~/.local/share/KaasLens`) on Linux. This reuses the earlier Windows app's profile. Stop any previous instance before starting another one. Upgrading the source folder leaves this profile in place.
+
+**Existing command-line users.** `uv run python -m app` still uses the project folder and [http://127.0.0.1:8000](http://127.0.0.1:8000). No files are migrated. To use an existing profile with either launcher, set `KAASLENS_DATA_DIR` to the absolute path of a trusted folder containing `data/`, `reports/` and `sessions/`. See [automatic reload](#run-with-automatic-reload) for development.
+
+### Verify a release
+
+Download `KaasLens-<version>-source.zip` and `SHA256SUMS` together. Substitute the actual version in the commands below.
+
+- In PowerShell, run `Get-FileHash .\KaasLens-<version>-source.zip -Algorithm SHA256` and compare the hash to the matching line in `SHA256SUMS`.
+- In macOS Terminal, run `shasum -a 256 -c SHA256SUMS` from the download folder and check that the named ZIP shows `OK`.
+
+With the GitHub CLI, verify provenance using `gh attestation verify KaasLens-<version>-source.zip --repo HariprasadPoojary/KaasLens --source-digest <full-commit-sha>`. Use the commit linked in the release notes. The checksum covers the named asset only. Stop if verification fails or the OS blocks the file.
 
 ## Analyze statements
 
@@ -24,6 +53,8 @@ For development, see [Run with automatic reload](#run-with-automatic-reload).
 2. Keep **Standard** to save locally or choose **Private** for a temporary, memory-only report. **Date range** defaults to all dates.
 3. Preview the import, review mappings and warnings, correct or skip flagged rows, and resolve possible overlaps. Optionally assign registered accounts and review transfers.
 4. Select **Confirm and open report** to open the dashboard. Explore financial and cash flow summaries, charts and transactions; correct categories or financial treatment as needed.
+
+**Edit rule** opens Settings in this window. Use Back within 15 minutes to restore the Standard report's filters, position and valid period selections. Leaving a dashboard hides amounts again. Expired Private reports cannot be reopened.
 
 The transaction table shows 50 rows per page. Search, filters and sorting apply across all pages. On small screens, open **Filters** for date, category, direction and treatment. Editing transactions requires the running application. Accounts and categorization rules can be managed from the navigation bar.
 
@@ -114,17 +145,17 @@ Search **Settings → Category rules** by category or pattern. **Expand all** op
 
 Rules are evaluated in order; the first match wins. In Settings, use plain text for a case-insensitive literal, `case:` for a case-sensitive literal, `re:` for a case-insensitive regular expression, or `re:case:` for a case-sensitive regular expression. Rules can apply to credits, debits or both. Standard-mode merchant corrections can be remembered for future imports; private corrections are temporary.
 
-Standard reports and sessions are stored locally and expire after 180 days by default; change retention or delete reports through the app. Private reports stay in memory, expire after 15 minutes of inactivity, and disappear when ended or when the server stops. Previews are also temporary. Explicit downloads remain wherever you save them, and a PDF password does not protect generated reports. Local rules, settings and account registrations live in the ignored `data/` directory.
+Standard reports and sessions are stored locally and expire after 180 days by default; change retention or delete reports through the app. Private reports stay in memory, expire after 15 minutes of inactivity, and disappear when ended or when the server stops. Previews are also temporary. Explicit downloads remain wherever you save them, and a PDF password does not protect generated reports. Local rules, settings and account registrations live in the active profile's `data/` directory.
 
 ### Recover from an import or startup problem
 
 | Problem | What to do |
 | --- | --- |
-| Cannot open localhost | Keep the terminal running and check its startup message. If port 8000 is in use, stop the previous KaasLens instance or run `uv run python -m app --port 8765` and open [http://127.0.0.1:8765](http://127.0.0.1:8765). |
+| Cannot open localhost | Use the address in the current console. The automatic port can change on restart. If the original CLI's port 8000 is in use, stop the previous KaasLens instance or run `uv run python -m app --port 8765` and open [http://127.0.0.1:8765](http://127.0.0.1:8765). |
 | Incorrect columns or ambiguous debit/credit | Open the column mapping in Preview, select the correct headers and direction, then apply and review the reconciliation. |
 | Invalid or duplicate-looking transactions | Correct flagged rows, explicitly skip rows that should be excluded, or select only the confirmed overlap copies. Review the included count before confirming. |
 | Locked, scanned or unreadable file | Retry the PDF password if prompted; otherwise request a CSV, Excel or selectable-text PDF export from the bank. Replace or remove the failed file in Preview. |
-| Missing history after an upgrade | Keep the original `sessions/`, `reports/` and `data/` folders when replacing the application. Check retention and reopen from Reports. If a report is unavailable, re-import the original statement. Only restore pickle sessions created by your own local application. |
+| Missing history after an upgrade | Check which profile you launched. Preserve the original `sessions/`, `reports/` and `data/` folders. Check retention and reopen from Reports. If a report is unavailable, re-import the original statement. Only restore pickle sessions created by your own local application. |
 | Invalid categorization rule | Correct the reported pattern in Settings and save again. Use `re:` only for a raw regular expression. |
 
 For implementation decisions, testing history, known limitations and planned work, see [roadmap.md](roadmap.md) and [docs/adr.md](docs/adr.md).
@@ -183,3 +214,11 @@ To try KaasLens with synthetic data, upload `tests/fixtures/axis_reversed_column
 The Python modules are grouped into `app/statements/` (statement readers and import review), `app/categorization/` (rules and merchant matching), `app/analysis/` (financial summaries, accounts and treatments), and `app/web/` (page assets and report rendering). The server entry point is `app/fast_api.py`. See [AGENTS.md](AGENTS.md) for module responsibilities.
 
 Install Git hooks per clone. Application changes require a version bump in `pyproject.toml` and matching `uv.lock`. Follow the [bank-format contribution guide](docs/bank-formats.md) to add or verify layouts using invented transactions.
+
+## Contributing and security
+
+Start with [the contribution guide](CONTRIBUTING.md). Only share synthetic examples. [Report vulnerabilities privately](SECURITY.md).
+
+## License
+
+Copyright 2026 Hariprasad Poojary. Licensed under the [Apache License, Version 2.0](LICENSE) (Apache-2.0). See the [notice](NOTICE) and [third-party terms](THIRD_PARTY.md).

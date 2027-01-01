@@ -177,6 +177,20 @@ class TestCategorizeTransaction:
 # ── categorize_dataframe ──────────────────────────────────────────────────────
 
 
+@pytest.mark.parametrize(
+    ("description", "credit_category"),
+    [
+        ("UPI/CR/example", "Income"),
+        ("NEFT/example", "Income"),
+        ("RAZORPAY/example", "UPI & Transfers"),
+        ("UPILITE", "UPI & Transfers"),
+    ],
+)
+def test_default_transfer_directions(tmp_rules_file, description, credit_category):
+    assert categorize_transaction(description, 100, "credit") == credit_category
+    assert categorize_transaction(description, -100, "debit") == "UPI & Transfers"
+
+
 class TestCategorizeDataframe:
     def test_adds_category_column(self, sample_df):
         df = categorize_dataframe(sample_df)

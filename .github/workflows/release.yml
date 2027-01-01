@@ -1,0 +1,117 @@
+name: Source release
+on:
+  workflow_dispatch:
+    inputs:
+      tag:
+        description: Version tag including v
+        type: string
+        required: true
+      revision:
+        description: Full commit SHA of the selected ref
+        type: string
+        required: true
+      publish:
+        description: Require a reviewed tag, attestations and separate release approval
+        type: boolean
+        default: false
+
+permissions:
+  contents: read
+concurrency:
+  group: source-release
+  cancel-in-progress: false
+env:
+  TAG: ${{ inputs.tag }}
+  REVISION: ${{ inputs.revision }}
+
+jobs:
+  validate:
+    runs-on: ubuntu-24.04
+    steps:
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1
+        with:
+          persist-credentials: false
+          fetch-depth: 0
+      - uses: astral-sh/setup-uv@36300bab3f61b84e19f32b6bd26b7897f3c7e951
+        with:
+          version: "0.11.29"
+          python-version: "3.14"
+      - run: |
+          uv lock --check
+          uv run --locked python scripts/release.py validate
+          test "$GITHUB_SHA" = "$REVISION"
+          if git show-ref --verify --quiet "refs/tags/$TAG"; then
+            test "$(git rev-parse "refs/tags/$TAG^{commit}")" = "$REVISION"
+          fi
+      - name: Require reviewed public history and an existing tag
+        if: inputs.publish
+        run: |
+          test "$GITHUB_REPOSITORY" = HariprasadPoojary/KaasLens
+          test "$GITHUB_REF" = refs/heads/main
+          test "$GITHUB_RUN_ATTEMPT" = 1
+          test "$(git rev-parse "refs/tags/$TAG^{commit}")" = "$REVISION"
+          uv run --no-sync python scripts/check_privacy.py --history
+
+  checks:
+    needs: validate
+    uses: ./.github/workflows/checks.yml
+
+  stage:
+    needs: checks
+    runs-on: ubuntu-24.04
+    steps:
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1
+        with:
+          persist-credentials: false
+      - run: python3 scripts/release.py stage
+      - uses: actions/upload-artifact@ea165f8d65b6e75b540449e92b4886f43607fa02
+        with:
+          name: candidate
+          path: release/
+          if-no-files-found: error
+          compression-level: 0
+
+  publish:
+    needs: stage
+    if: inputs.publish && github.ref == 'refs/heads/main' && github.repository == 'HariprasadPoojary/KaasLens'
+    environment: release
+    runs-on: ubuntu-24.04
+    permissions:
+      actions: read
+      contents: write
+      id-token: write
+      attestations: write
+    steps:
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1
+        with:
+          persist-credentials: false
+      - uses: actions/download-artifact@634f93cb2916e3fdff6788551b99b062d0335ce0
+        with:
+          name: candidate
+          path: release
+      - name: Verify approval and the reviewed files
+        env:
+          GH_TOKEN: ${{ github.token }}
+        run: |
+          gh api "repos/$GITHUB_REPOSITORY/actions/runs/$GITHUB_RUN_ID/approvals" | python3 scripts/release.py approve
+          test "$(gh api "repos/$GITHUB_REPOSITORY/commits/$TAG" --jq .sha)" = "$REVISION"
+          test "$(gh api "repos/$GITHUB_REPOSITORY/private-vulnerability-reporting" --jq .enabled)" = true
+      - uses: actions/attest@1e69f48acb82d1966a394da916b4c1698aa569d6
+        with:
+          subject-path: release/KaasLens-*
+      - name: Verify source archive, publish and verify the downloads
+        env:
+          GH_TOKEN: ${{ github.token }}
+        run: |
+          verify() {
+            (cd "$1" && sha256sum -c SHA256SUMS)
+            for file in "$1"/KaasLens-*; do
+              gh attestation verify "$file" --repo "$GITHUB_REPOSITORY" --source-digest "$REVISION" --signer-workflow "$GITHUB_REPOSITORY/.github/workflows/release.yml"
+            done
+          }
+          verify release
+          gh release create "$TAG" --verify-tag --title "KaasLens $TAG" --notes-file release/RELEASE.md release/KaasLens-* release/SHA256SUMS
+          gh release download "$TAG" --dir downloaded
+          cmp release/SHA256SUMS downloaded/SHA256SUMS
+          verify downloaded
+          gh release view "$TAG" --json body --jq .body | grep -F "/tree/$REVISION"

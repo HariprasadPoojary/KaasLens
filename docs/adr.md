@@ -327,7 +327,7 @@ For example, May 15 through August 14 is one quarter. The monthly view shows two
 
 ## ADR-021 — Public repository and private reporting
 
-- Status: Accepted
+- Status: Superseded by [ADR-046](#adr-046--preserve-reviewed-public-history).
 - Related tasks: [P15.1–P15.3 and P15.10](../roadmap.md#phase-15-open-source-readiness-and-public-launch)
 
 **Context.** Git tracks local rule settings despite an ignore entry. Earlier commits can retain files removed from the latest tree. Backlog 5.3 mentioned MIT, but the repository lacks a license file and the owner has deferred license selection.
@@ -340,7 +340,7 @@ For example, May 15 through August 14 is one quarter. The monthly view shows two
 
 ## ADR-022 — Standalone desktop application
 
-- Status: Accepted
+- Status: Superseded for launch scope by [ADR-049](#adr-049--launch-on-windows-x64-first). Superseded by [ADR-051](#adr-051--launch-in-the-default-browser).
 - Related tasks: [P15.4–P15.7](../roadmap.md#phase-15-open-source-readiness-and-public-launch)
 
 **Context.** The source launcher in [ADR-013](#adr-013--local-application-launcher) requires Python and uv. Packaged users need the same local analysis, reports and privacy controls on Windows x64, macOS Apple Silicon and Linux x64.
@@ -353,7 +353,7 @@ For example, May 15 through August 14 is one quarter. The monthly view shows two
 
 ## ADR-023 — Release verification and publication
 
-- Status: Accepted
+- Status: Superseded for launch scope by [ADR-049](#adr-049--launch-on-windows-x64-first). Superseded for native archives by [ADR-051](#adr-051--launch-in-the-default-browser).
 - Related tasks: [P15.7–P15.11](../roadmap.md#phase-15-open-source-readiness-and-public-launch)
 
 **Context.** Contributors need repeatable checks. Users downloading packaged software need a way to verify its origin and the exact files reviewed by maintainers.
@@ -567,7 +567,7 @@ Subtract the baseline from the comparison figure. Divide by the baseline for a p
 ## ADR-037 — Category budgets by date range and salary cycle
 
 - Status: Accepted
-- Related tasks: [P13.1–P13.7](../roadmap.md#phase-13-retrospective-category-budgets), [P14.1–P14.5 and P14.7](../roadmap.md#phase-14-rule-backup-and-restore) and [P15.11](../roadmap.md#phase-15-open-source-readiness-and-public-launch)
+- Related tasks: [P13.1–P13.7](../roadmap.md#phase-13-retrospective-category-budgets), [P14.1–P14.5 and P14.7](../roadmap.md#phase-14-rule-backup-and-restore) and [P13.7 desktop acceptance](../roadmap.md#phase-13-retrospective-category-budgets) under [ADR-047](#adr-047--verify-category-budgets-in-phase-13)
 - Supersedes [ADR-019](#adr-019--retrospective-category-budgets). Applies [ADR-034](#adr-034--reporting-periods-and-salary-allocation), [ADR-035](#adr-035--report-preferences-and-offline-copies) and [ADR-036](#adr-036--spending-comparisons-by-reporting-view).
 
 **Context.** A user may budget a fixed amount from one payday to the next. Calendar proration can change that amount with the length of the months. Budget Month allocates income and leaves category spending on its posting dates.
@@ -656,3 +656,163 @@ For example, January’s Budget Month PDF can explain a salary credited in Decem
 **Rationale and alternatives.** Using first and last transactions, a matching balance or two paydays as evidence of continuity would make unjustified claims about missing dates. Preserving the dates alone supports offline checks without additional account identifiers, source records or a second store.
 
 **Consequences.** A dated skip conservatively suppresses changes even if the skipped entry would have had no financial effect. An undated skip cannot be assigned to a particular period. Private reports retain evidence only in memory unless the user downloads a copy. Revisit the evidence model if a future importer can validate continuous account coverage.
+
+## ADR-041 — Apache licensing and public history review
+
+- Status: Accepted
+- Related tasks: [P15.1–P15.3 and P15.10](../roadmap.md#phase-15-open-source-readiness-and-public-launch)
+- Extends [ADR-021](#adr-021--public-repository-and-private-reporting)
+
+**Context.** The repository was public before Phase 15. Historical settings and identifying patterns were reachable from the main branch. The owner selected Apache 2.0 and supplied the attribution recorded in [NOTICE](../NOTICE).
+
+**Decision.** Use the [Apache 2.0 text](https://www.apache.org/licenses/LICENSE-2.0.txt), SPDX metadata, the owner notice and a separate review of third-party redistribution terms. Remove identifying built-in patterns and use invented examples. Keep existing user settings intact. Enable private vulnerability reporting now. Inform the owner before any sanitization and limit it to demonstrated risks in a separate copy. Preserve author and committer metadata. Review public refs again before any replacement or binary publication.
+
+**Rationale and alternatives.** A snapshot loses useful history. A deletion in the latest tree leaves older copies accessible. The owner's choice resolves the earlier MIT suggestion. Private reporting is already needed while the repository is public.
+
+**Consequences.** A separate cleaned copy does not remove a public disclosure. A replacement would change descendant IDs, break historical links and require coordination with contributors and GitHub. See [GitHub's guidance](https://docs.github.com/en/authentication/keeping-your-account-and-data-secure/removing-sensitive-data-from-a-repository). No publication follows automatically from the audit.
+
+## ADR-042 — Desktop runtime evaluation and report navigation
+
+- Status: Superseded for launch scope by [ADR-049](#adr-049--launch-on-windows-x64-first). Superseded for desktop distribution by [ADR-051](#adr-051--launch-in-the-default-browser).
+- Related tasks: [P15.4–P15.7](../roadmap.md#phase-15-open-source-readiness-and-public-launch)
+- Extends [ADR-022](#adr-022--standalone-desktop-application)
+
+**Context.** The existing browser launcher and offline HTML share the report renderer. Browsing back to an older HTML response can display stale reporting choices. A report filter may contain a payment description.
+
+**Decision.** Evaluate Qt for Python WebEngine and a PyInstaller directory build in an optional dependency group. Use an off-the-record window, a pre-bound ephemeral loopback socket, an explicit shutdown and native downloads. Preserve the source launcher and port option. Use the [OS profile locations](../README.md#get-started) for desktop writes and the same local worker protocol for packaged PDFs. Use a trusted profile override for isolated tests.
+
+**Navigation.** Revalidate live report content on return. Store a Standard report's filter and navigation state temporarily in process memory, bounded to 64 entries of 16 KiB for 15 minutes. Only a single-use opaque key goes in the history entry. Restore valid period identities against the latest saved report. Keep Private state and offline copies outside this mechanism. Prevent browser cache restoration of expired Private views.
+
+**Rationale and alternatives.** Qt offers file dialogs, browser history and asynchronous PDF output across the target platforms. Reusing a browser tab or launching external windows would split the desktop workflow. Keeping filter strings in history could leave sensitive text in a browser profile. Native builds need separate redistribution review under [Qt WebEngine licensing](https://doc.qt.io/qt-6/qtwebengine-licensing.html).
+
+**Consequences.** Desktop installations keep their own persistent data across upgrades. Switching from source does not automatically copy trusted pickle files or rules. Restart, eviction or timeout discards the temporary navigation state. An embedded browser increases distribution size. Platform testing and the [release checks](releasing.md) remain mandatory.
+
+## ADR-043 — Bind publication to the reviewed archives
+
+- Status: Superseded for launch scope by [ADR-049](#adr-049--launch-on-windows-x64-first). Superseded for native archives by [ADR-051](#adr-051--launch-in-the-default-browser).
+- Related tasks: [P15.8–P15.11](../roadmap.md#phase-15-open-source-readiness-and-public-launch)
+- Extends [ADR-023](#adr-023--release-verification-and-publication)
+
+**Context.** Rebuilding the same source can change binary contents. A successful pull request or a pushed tag cannot establish which files a maintainer tested.
+
+**Decision.** Share the read-only checks across pull requests and manually dispatched releases. Rehearse by default. Validate the ref, full revision, tag and locked version. Stage exactly three native archives with a SHA-256 manifest and generated notes. For publication require the official main branch, an existing matching tag, the full history check, an explicit protected environment review and a confirmation bound to that run's revision, manifest and Windows checksum. Reject retries. Verify each [GitHub attestation](https://docs.github.com/en/actions/how-tos/secure-your-work/use-artifact-attestations/use-artifact-attestations) against the repository, workflow and source revision before publishing and after download.
+
+**Rationale and alternatives.** Automatic tag releases and reusing approval from an earlier run could distribute untested files. GitHub [review history](https://docs.github.com/en/rest/actions/workflow-runs#get-the-review-history-for-a-workflow-run) provides a check even if reviewers have not been configured.
+
+**Consequences.** Configure the release environment and record hands-on results before approval. A failed or cancelled run requires a fresh candidate and review. A post-publication failure requires maintainer intervention. Checksums and attestations do not provide OS code signing.
+
+## ADR-044 — Isolate the Windows WebView2 evaluation
+
+- Status: Superseded by [ADR-045](#adr-045--use-webview2-on-windows).
+- Related tasks: [P15.4–P15.7](../roadmap.md#phase-15-open-source-readiness-and-public-launch)
+- Extends [ADR-042](#adr-042--desktop-runtime-evaluation-and-report-navigation)
+
+**Context.** Qt and PySide6 account for about 213 MB of the 291 MB Windows 1.7.1 archive. The existing application already serves local HTML and uses a separate Python worker for PDF imports.
+
+**Decision.** Evaluate pywebview 6.2.1 with the system [WebView2 Runtime](https://learn.microsoft.com/en-us/microsoft-edge/webview2/concepts/distribution) through a Windows-only optional dependency group. Keep the Qt entry point, shared server, PDF worker and release workflow. Give the preview a separate persistent application profile and a temporary InPrivate browser profile. Install navigation, popup and resource guards before opening the app. Limit native saves to the two existing downloads and a report PDF. Keep the print layout active until WebView2 completes the asynchronous save.
+
+**Rationale and alternatives.** This measures the benefit of removing the bundled browser without introducing a separate .NET application or changing the financial engine. Keeping both hosts available makes local comparison and rollback straightforward.
+
+**Consequences.** The preview depends on the system runtime, .NET and pywebview's WinForms internals. Check these hooks on dependency updates. The local request test covers application traffic, without establishing that the runtime itself never contacts Microsoft. Review runtime installation, browser data cleanup on failure, native dialogs, redistribution terms and supported Windows versions before choosing a release host. See the [comparison](../roadmap.md#phase-15-open-source-readiness-and-public-launch).
+
+## ADR-045 — Use WebView2 on Windows
+
+- Status: Superseded for launch scope by [ADR-049](#adr-049--launch-on-windows-x64-first). Superseded by [ADR-051](#adr-051--launch-in-the-default-browser).
+- Related tasks: [P15.4–P15.7](../roadmap.md#phase-15-open-source-readiness-and-public-launch)
+- Replaces [ADR-044](#adr-044--isolate-the-windows-webview2-evaluation) and retains the storage and navigation decisions from [ADR-042](#adr-042--desktop-runtime-evaluation-and-report-navigation).
+
+**Context.** The [Windows comparison](../roadmap.md#phase-15-open-source-readiness-and-public-launch) found a 73% smaller download and similar time to the first app connection. The owner selected WebView2 for Windows.
+
+**Decision.** Use a single desktop launcher and dependency group. On Windows, load pywebview with the system WebView2 Runtime, restrict the app to that renderer and report startup failure if unavailable. Keep Qt WebEngine on macOS and Linux. Use the established desktop profile, a temporary InPrivate browser folder, local request guards and the existing server and PDF worker. Leave the evaluation profile separate.
+
+**Rationale and alternatives.** Bundling Qt on Windows avoids a system runtime prerequisite but adds over 200 MB to the archive. Keeping two Windows hosts would double the number of native integrations to verify. A single platform default also lets CI exercise the same selection as the packaged application.
+
+**Consequences.** Windows requires WebView2 and .NET Framework. Check native hooks with pywebview updates. Test missing runtime handling, clean shutdown, dialogs and upgrades on supported machines before public release. Preserve the previous ZIP for comparison. The [release checklist](releasing.md) includes checks for SDK notices on Windows and Qt components elsewhere.
+
+## ADR-046 — Preserve reviewed public history
+
+- Status: Accepted
+- Related tasks: [P15.1, P15.2 and P15.10](../roadmap.md#phase-15-open-source-readiness-and-public-launch)
+- Replaces [ADR-021](#adr-021--public-repository-and-private-reporting). Retains [ADR-041](#adr-041--apache-licensing-and-public-history-review) and [ADR-043](#adr-043--bind-publication-to-the-reviewed-archives).
+
+**Context.** The repository was already public. After reviewing the findings, the owner chose to retain the original 53 commits and their metadata. A separate cleanup experiment never became the publication source.
+
+**Decision.** Preserve public history and existing email addresses. Keep private vulnerability reporting enabled, direct contributors to use synthetic examples, and require final licensing, attribution and privacy reviews. Allow only the exact reviewed historical changes through the public main revision `ef735cb`. The history scanner compares SHA-256 fingerprints of the full commit ID, path and Git blob ID separated by NUL bytes. It checks changes against every merge parent, including renames as new paths. The index and commit message checks have no exceptions.
+
+**Rationale and alternatives.** This preserves links and contributor identities. Skipping older commits, ignoring whole paths or exempting a blob everywhere could hide a later reintroduction. Removing only the latest file cannot erase a public disclosure.
+
+**Consequences.** Check every ref in a full clone of the intended publication set. Extra local branches can still fail. Review fingerprints privately when auditing the scanner. Never expand them automatically. A new finding blocks publication pending investigation. Notify the owner before considering any change to history.
+
+## ADR-047 — Verify category budgets in Phase 13
+
+- Status: Accepted
+- Related tasks: [P13.5 and P13.7](../roadmap.md#phase-13-retrospective-category-budgets), [P15.6 and P15.11](../roadmap.md#phase-15-open-source-readiness-and-public-launch)
+- Applies [ADR-037](#adr-037--category-budgets-by-date-range-and-salary-cycle) and [ADR-043](#adr-043--bind-publication-to-the-reviewed-archives).
+
+**Context.** The first release checklist required a reviewer to certify features that have yet to ship.
+
+**Decision.** The owner deferred Budgets navigation, the allowance warning and category budget recalculation to Phase 13. Keep Budget Month reporting, corrected dates, salary masking, offline exports and all existing privacy checks in the first release review.
+
+**Rationale and alternatives.** A separate phase lets reviewers attest to the actual build without delaying publication for unrelated development.
+
+**Consequences.** The approval comment no longer claims a category budget result. Before shipping Phase 13, extend the checklist and the approval comment together and repeat hands-on testing of the exact Windows archive.
+
+## ADR-048 — Isolate Windows packaging and verify bundled notices
+
+- Status: Superseded by [ADR-051](#adr-051--launch-in-the-default-browser).
+- Related tasks: [P15.2, P15.7 and P15.9](../roadmap.md#phase-15-open-source-readiness-and-public-launch)
+- Extends [ADR-041](#adr-041--apache-licensing-and-public-history-review) and [ADR-045](#adr-045--use-webview2-on-windows).
+
+**Context.** The Windows packaging tool resolved runtime DLLs through another application's search path. Some third-party files also lacked the accompanying notices in the installed Python distributions.
+
+**Decision.** Limit the Windows packager subprocess to Python and Windows search paths. Rely on the [system Universal CRT](https://learn.microsoft.com/en-us/cpp/windows/universal-crt-deployment) on Windows 10 and later. Reject app-local Universal CRT, API set and Qt files. Compare the WebView2 binaries to the [reviewed SDK](https://www.nuget.org/packages/Microsoft.Web.WebView2/1.0.3856.49). Ship supplemental notices by platform. Verify them during packaging and after extraction.
+
+**Rationale and alternatives.** Depending on the developer's full PATH makes packaged files vary with unrelated installed software. An inventory derived from Python metadata alone misses native components and embedded code.
+
+**Consequences.** This affects the child process only. Recheck upstream notices and hashes on dependency changes. The [redistribution review](../THIRD_PARTY.md#release-scope) still requires comparing the exact final files with applicable terms before approval.
+
+## ADR-049 — Launch on Windows x64 first
+
+- Status: Superseded for Qt notice retention by [ADR-050](#adr-050--defer-qt-notices). Superseded by [ADR-051](#adr-051--launch-in-the-default-browser).
+- Related tasks: [P15.2 and P15.4–P15.11](../roadmap.md#phase-15-open-source-readiness-and-public-launch)
+- Supersedes the launch scope in [ADR-022](#adr-022--standalone-desktop-application), [ADR-023](#adr-023--release-verification-and-publication), [ADR-042](#adr-042--desktop-runtime-evaluation-and-report-navigation), [ADR-043](#adr-043--bind-publication-to-the-reviewed-archives) and [ADR-045](#adr-045--use-webview2-on-windows). Extends [ADR-048](#adr-048--isolate-windows-packaging-and-verify-bundled-notices).
+
+**Context.** The owner wants to release Windows x64 first and consolidate supplemental notices. The Qt targets still need native testing and redistribution review.
+
+**Decision.** Run contributor tests, the desktop probe, packaging and extracted smoke tests on Windows x64. Stage and approve exactly one Windows ZIP. Keep the existing privacy, checksum, attestation and approval checks. Preserve the optional Qt source launcher. Consolidate the full supplemental texts into common, Windows and Qt files. Include only the common and Windows files in the ZIP alongside the automatically collected licenses.
+
+**Rationale and alternatives.** Waiting for three native builds would tie Windows delivery to independent platform reviews. Retaining Qt sources and notices keeps future support possible without shipping Qt on Windows.
+
+**Consequences.** Ubuntu runners still handle release administration. Hosted tests no longer cover other operating systems. Restore native checks, [redistribution review](../THIRD_PARTY.md) and archive verification before adding another target.
+
+## ADR-050 — Defer Qt notices
+
+- Status: Superseded by [ADR-051](#adr-051--launch-in-the-default-browser).
+- Related tasks: [P15.2 and P15.7](../roadmap.md#phase-15-open-source-readiness-and-public-launch)
+- Supersedes the Qt notice retention decision in [ADR-049](#adr-049--launch-on-windows-x64-first).
+
+**Context.** The Windows x64 ZIP uses WebView2 and excludes Qt. The owner wants to retain the optional Qt launcher for future macOS and Linux work.
+
+**Decision.** Keep only the common and Windows supplemental notices in `third_party/`. Leave Qt source code and dependency selection unchanged.
+
+**Rationale and alternatives.** Keeping a copy of today's Qt notices could leave future builds with outdated terms or incomplete credits.
+
+**Consequences.** Before packaging either deferred platform, collect notices for the exact components shipped and complete the [redistribution review](../THIRD_PARTY.md#release-scope).
+
+## ADR-051 — Launch in the default browser
+
+- Status: Accepted
+- Related tasks: [P15.2 and P15.4–P15.11](../roadmap.md#phase-15-open-source-readiness-and-public-launch)
+- Extends [ADR-013](#adr-013--local-application-launcher). Supersedes [ADR-022](#adr-022--standalone-desktop-application), [ADR-045](#adr-045--use-webview2-on-windows), [ADR-048](#adr-048--isolate-windows-packaging-and-verify-bundled-notices), [ADR-049](#adr-049--launch-on-windows-x64-first) and [ADR-050](#adr-050--defer-qt-notices). Replaces native distribution in [ADR-023](#adr-023--release-verification-and-publication), [ADR-042](#adr-042--desktop-runtime-evaluation-and-report-navigation) and [ADR-043](#adr-043--bind-publication-to-the-reviewed-archives).
+
+**Context.** Embedded browsers added platform-specific navigation, printing, download handlers, packaging and redistribution reviews. The owner chose a browser-first launch and deferred all desktop distribution.
+
+**Decision.** Remove both native hosts, their build tools and frozen worker paths in a forward change. Keep report navigation, private cleanup and standard browser exports. The Windows batch file runs `uv run --locked --no-dev python -m app --open`. Uvicorn listens on IPv4 loopback, selects an available port unless explicitly configured and opens the browser after successful startup. Print the URL for manual use. Ctrl+C stops the service. Disable request access logs, validate Host against the socket, check browser origins and reject cross-site writes and framing. Keep reload separate.
+
+**Storage.** Use the [existing OS profile locations](../README.md#get-started) for `--open`. The original CLI retains project-local data and port 8000. Explicit `KAASLENS_DATA_DIR` takes precedence. Never migrate pickle sessions automatically.
+
+**Release.** Archive only the reviewed Git tree as one source ZIP. Retain manual dispatch, read-only checks, privacy review, digest-bound approval, attestation and download verification. Defer runtime redistribution until a future native release review. Category budgets stay in Phase 13.
+
+**Rationale and alternatives.** Deleting the branch commits would also remove licensing, privacy, rule fixes and browser improvements. Maintaining inactive desktop hosts would retain unnecessary dependencies and testing obligations. Source distribution uses [uv's locked environment](https://docs.astral.sh/uv/concepts/projects/sync/) and existing browser workflows.
+
+**Consequences.** Setup needs uv, a writable checkout and usually network access for dependency installation. Browser history, extensions and downloads belong to the user's browser. Closing a tab leaves the service running. The local service has no authentication. [Browser origin checks](https://cheatsheetseries.owasp.org/cheatsheets/Cross-Site_Request_Forgery_Prevention_Cheat_Sheet.html) cannot protect against untrusted local programs. Recheck the Uvicorn startup hook on upgrades.
