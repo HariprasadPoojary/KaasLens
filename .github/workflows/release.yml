@@ -58,11 +58,7 @@ jobs:
 
   build:
     needs: checks
-    strategy:
-      fail-fast: false
-      matrix:
-        os: [ubuntu-24.04, windows-2025, macos-15]
-    runs-on: ${{ matrix.os }}
+    runs-on: windows-2025
     timeout-minutes: 45
     steps:
       - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1
@@ -72,26 +68,21 @@ jobs:
         with:
           version: "0.11.29"
           python-version: "3.14"
-      - name: Linux desktop libraries
-        if: runner.os == 'Linux'
-        run: |
-          sudo apt-get update
-          sudo apt-get install -y xvfb libxcb-cursor0 libxkbcommon-x11-0 libxcb-icccm4 libxcb-keysyms1 libxcb-shape0 libxcb-xinerama0 libxcb-randr0 libxcb-render-util0 libegl1 libnss3 libasound2t64
       - run: uv sync --locked
       - name: Probe embedded browser before packaging
         env:
           UV_PROJECT_ENVIRONMENT: build/desktop-venv
-        run: ${{ runner.os == 'Linux' && 'xvfb-run -a' || '' }} uv run --locked --no-dev --group desktop python -m app.desktop --smoke-test
+        run: uv run --locked --no-dev --group desktop python -m app.desktop --smoke-test
       - name: Build standalone archive
         env:
           UV_PROJECT_ENVIRONMENT: build/desktop-venv
         run: uv run --no-sync python scripts/package_desktop.py
       - name: Launch extracted archive and exercise imports and export
-        run: ${{ runner.os == 'Linux' && 'xvfb-run -a' || '' }} uv run --no-sync python scripts/smoke_desktop.py
+        run: uv run --no-sync python scripts/smoke_desktop.py
       - uses: actions/upload-artifact@ea165f8d65b6e75b540449e92b4886f43607fa02
         with:
-          name: desktop-${{ matrix.os }}
-          path: dist/KaasLens-*
+          name: desktop-windows-x64
+          path: dist/KaasLens-*-windows-x64.zip
           if-no-files-found: error
           compression-level: 0
 
@@ -105,8 +96,7 @@ jobs:
       - uses: actions/download-artifact@634f93cb2916e3fdff6788551b99b062d0335ce0
         with:
           path: release
-          pattern: desktop-*
-          merge-multiple: true
+          name: desktop-windows-x64
       - run: python3 scripts/release.py stage
       - uses: actions/upload-artifact@ea165f8d65b6e75b540449e92b4886f43607fa02
         with:

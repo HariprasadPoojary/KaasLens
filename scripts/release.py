@@ -9,7 +9,7 @@ import sys
 import tomllib
 from pathlib import Path
 
-TARGETS = ("windows-x64.zip", "macos-arm64.tar.gz", "linux-x64.tar.gz")
+TARGETS = ("windows-x64.zip",)
 REPOSITORY = "HariprasadPoojary/KaasLens"
 
 
@@ -50,7 +50,7 @@ def manifest(folder: Path, version: str) -> str:
 
 def approval(revision: str, sums: str) -> str:
     evidence = hashlib.sha256(sums.encode()).hexdigest()
-    return f"Approve {revision} {evidence} Windows {sums.split()[0]} imports reports Back exports Settings Private shutdown cycles budgets masking licensing privacy passed"
+    return f"Approve {revision} {evidence} Windows {sums.split()[0]} imports reports Back exports Settings Private shutdown cycles masking licensing privacy passed"
 
 
 def approved(reviews: list[dict], expected: str) -> bool:
@@ -73,11 +73,11 @@ def main():
     sums = manifest(folder, version)
     notes = f"""# KaasLens {version}
 
-Analyze CSV, Excel and digital PDF statements locally. This build adds the desktop window and restores report filters after editing a rule. Unpack the complete archive before launching. Desktop profiles are separate from source installations. Windows requires the Microsoft Edge WebView2 Runtime and .NET Framework.
+Analyze CSV, Excel and digital PDF statements locally. This build adds the desktop window and restores report filters after editing a rule. Unpack the complete archive before launching. Desktop profiles are separate from source installations. Windows 10 or later on x64 requires the Microsoft Edge WebView2 Runtime and .NET Framework.
 
 [Source](https://github.com/{REPOSITORY}/tree/{revision}) · [Requirements, checksums, attestations and OS warnings](https://github.com/{REPOSITORY}/blob/{revision}/docs/desktop.md)
 
-These builds are unsigned. Private mode does not delete exports. Review the bundled notices before redistributing.
+This Windows x64 build is unsigned. Private mode does not delete exports. Review the bundled notices before redistributing.
 """
     expected = approval(revision, sums)
     if task == "stage":

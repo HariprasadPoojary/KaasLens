@@ -6,7 +6,7 @@ KaasLens turns bank statements into an interactive financial dashboard on your o
 
 ## Get started
 
-The source installation below works without a desktop package. See [desktop setup and download verification](docs/desktop.md) for the experimental Windows x64, Apple Silicon and Linux x64 builds. Only use packages published on the [official Releases page](https://github.com/HariprasadPoojary/KaasLens/releases).
+The source installation below works without a desktop package. See [desktop setup and download verification](docs/desktop.md) for the experimental Windows x64 build. macOS and Linux packages are deferred. Only use packages published on the [official Releases page](https://github.com/HariprasadPoojary/KaasLens/releases).
 
 Install [uv](https://docs.astral.sh/uv/getting-started/installation/) and Python 3.14 or newer. From the project directory, run:
 

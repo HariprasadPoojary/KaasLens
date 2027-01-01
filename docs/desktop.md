@@ -1,27 +1,16 @@
 # Desktop setup and verification
 
-Desktop builds are experimental until the [release checks](../roadmap.md#phase-15-open-source-readiness-and-public-launch) pass. If there is no verified build for your computer, including Intel Macs, use the [Python 3.14 and uv setup](../README.md#get-started).
+The first desktop release targets **Windows 10 or later on x64**. It requires the Microsoft Edge WebView2 Runtime and .NET Framework. See [Windows setup](#windows-setup). The ZIP is experimental until the [release checks](../roadmap.md#phase-15-open-source-readiness-and-public-launch) pass. For other platforms, use the [source installation](../README.md#get-started).
 
-| Target | Archive and launch | Runtime checks |
-| --- | --- | --- |
-| Windows x64 | Extract the ZIP and open `KaasLens/KaasLens.exe` | Requires Microsoft Edge WebView2 Runtime and .NET Framework. See [Windows setup](#windows-setup). |
-| macOS Apple Silicon | Extract the tar.gz and open `KaasLens.app` | macOS 15 ARM64 is a CI target. Native verification pending. |
-| Linux x64 | Extract with `tar -xzf`, then run `./KaasLens/KaasLens` | Ubuntu 24.04 x64 is a CI target. Native verification pending. Requires a graphical session, compatible glibc, OpenGL/EGL, X11/XCB or Wayland, NSS and audio libraries. |
-
-Keep the whole extracted folder together. All builds include Python, templates, offline charts and the PDF reader. macOS and Linux also include Qt WebEngine. The release notes identify the revision. Tested versions are not promises about other OS releases.
+Keep the whole extracted folder together. The ZIP includes Python, templates, offline charts and the PDF reader. The release notes identify the revision. Tested versions are not promises about other OS releases.
 
 ## Check a download
 
 Use the [official GitHub releases](https://github.com/HariprasadPoojary/KaasLens/releases). Download the matching archive and `SHA256SUMS` from one release. Replace the example version and filenames with yours. Compare all 64 hexadecimal digits for that exact filename.
 
 ```powershell
-Get-FileHash .\KaasLens-1.7.3-windows-x64.zip -Algorithm SHA256
+Get-FileHash .\KaasLens-1.7.5-windows-x64.zip -Algorithm SHA256
 Get-Content .\SHA256SUMS
-```
-
-```sh
-shasum -a 256 KaasLens-1.7.3-macos-arm64.tar.gz
-sha256sum KaasLens-1.7.3-linux-x64.tar.gz
 ```
 
 Use the [GitHub CLI](https://cli.github.com/manual/gh_attestation_verify) to check the publisher and source commit as well. Use the archive you downloaded and the full SHA from the source link in the release notes.
@@ -30,19 +19,15 @@ Use the [GitHub CLI](https://cli.github.com/manual/gh_attestation_verify) to che
 gh attestation verify ARCHIVE --repo HariprasadPoojary/KaasLens --source-digest COMMIT_SHA --signer-workflow HariprasadPoojary/KaasLens/.github/workflows/release.yml
 ```
 
-Stop if the hash, attestation or source revision does not match. [Report concerns privately](../SECURITY.md). Builds are unsigned and not notarized. Windows SmartScreen, macOS Gatekeeper or a Linux desktop may warn or block launch. Keep system protections on. The source installation is available if a package cannot run.
+Stop if the hash, attestation or source revision does not match. [Report concerns privately](../SECURITY.md). The Windows build is unsigned. SmartScreen may warn or block launch. Keep system protections on. The source installation is available if a package cannot run.
 
 ## Using the window
 
 Open statements with **Choose files**. Use **Back** to return from Settings. Select **Download PDF** or **Save as PDF** to save a PDF, then print that file if you need paper. Check the period and Masked or Full label before sharing it. CSV and offline HTML exports contain readable transaction details. Cancel a save dialog to leave the report open.
 
-WebView2 runs InPrivate in a temporary browser folder and Qt uses an off-the-record profile. The server listens on a free loopback port. Closing the window stops the server and ends Private sessions. Downloads persist. Standard reports, rules and retention settings use a separate desktop profile.
+WebView2 runs InPrivate in a temporary browser folder. The server listens on a free loopback port. Closing the window stops the server and ends Private sessions. Downloads persist. Standard reports, rules and retention settings use a separate desktop profile.
 
-| System | Desktop profile |
-| --- | --- |
-| Windows | `%LOCALAPPDATA%\KaasLens` |
-| macOS | `~/Library/Application Support/KaasLens` |
-| Linux | `$XDG_DATA_HOME/KaasLens`, normally `~/.local/share/KaasLens` |
+The Windows desktop profile is `%LOCALAPPDATA%\KaasLens`.
 
 For upgrades, quit the application, back up your own profile privately and replace the extracted application folder. Keep the same OS account and profile location. The usual retention limits still apply. Source runs default to the project directory and do not transfer their settings automatically. For isolated testing, set `KAASLENS_DATA_DIR` to a new private folder. Never point it at a downloaded, shared or untrusted profile.
 
@@ -52,7 +37,15 @@ Starting with 1.7.3, the Windows desktop app uses pywebview and the installed We
 
 Extract the whole archive into a new folder. Open `KaasLens/KaasLens.exe`. The default profile is the same as in 1.7.1. Data in the 1.7.2 evaluation profile (`%LOCALAPPDATA%\KaasLens-WebView2-Preview`) stays separate.
 
-To launch the desktop app from source on any target, run `uv run --locked --group desktop python -m app.desktop`. See [release checks](releasing.md) for isolated builds and synthetic smoke tests.
+To launch the desktop app from source on Windows, run `uv run --locked --group desktop python -m app.desktop`. See [release checks](releasing.md) for isolated builds and synthetic smoke tests.
+
+### Windows security notifications
+
+If a warning appears, stop and note the time, process name and exact wording. Check **Windows Security → Virus & threat protection → Protection history**. If a threat is reported, leave the file blocked and [report it privately](../SECURITY.md). Omit account information, statement contents and personal file paths. Avoid adding exclusions or disabling protection.
+
+Earlier Qt-based Windows tests produced [exploit protection event 10](https://learn.microsoft.com/en-us/defender-endpoint/exploit-protection) for `QtWebEngineProcess.exe`. Windows blocked calls to Win32k. The current Windows package uses WebView2. If the warning recurs, check **Event Viewer → Applications and Services Logs → Microsoft → Windows → Security-Mitigations → KernelMode** for the process and event ID.
+
+A [SmartScreen reputation warning](https://learn.microsoft.com/en-us/windows/apps/package-and-deploy/smartscreen-reputation) can appear on an unfamiliar download. Check the release source, checksum and attestation above. Signing can identify the publisher and still leave a new build subject to warnings. If you are unsure, leave the archive unopened.
 
 ### Local comparison
 

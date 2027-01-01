@@ -327,7 +327,7 @@ For example, May 15 through August 14 is one quarter. The monthly view shows two
 
 ## ADR-021 — Public repository and private reporting
 
-- Status: Accepted
+- Status: Superseded by [ADR-046](#adr-046--preserve-reviewed-public-history).
 - Related tasks: [P15.1–P15.3 and P15.10](../roadmap.md#phase-15-open-source-readiness-and-public-launch)
 
 **Context.** Git tracks local rule settings despite an ignore entry. Earlier commits can retain files removed from the latest tree. Backlog 5.3 mentioned MIT, but the repository lacks a license file and the owner has deferred license selection.
@@ -340,7 +340,7 @@ For example, May 15 through August 14 is one quarter. The monthly view shows two
 
 ## ADR-022 — Standalone desktop application
 
-- Status: Accepted
+- Status: Superseded for launch scope by [ADR-049](#adr-049--launch-on-windows-x64-first). Other decisions remain in effect.
 - Related tasks: [P15.4–P15.7](../roadmap.md#phase-15-open-source-readiness-and-public-launch)
 
 **Context.** The source launcher in [ADR-013](#adr-013--local-application-launcher) requires Python and uv. Packaged users need the same local analysis, reports and privacy controls on Windows x64, macOS Apple Silicon and Linux x64.
@@ -353,7 +353,7 @@ For example, May 15 through August 14 is one quarter. The monthly view shows two
 
 ## ADR-023 — Release verification and publication
 
-- Status: Accepted
+- Status: Superseded for launch scope by [ADR-049](#adr-049--launch-on-windows-x64-first). Other decisions remain in effect.
 - Related tasks: [P15.7–P15.11](../roadmap.md#phase-15-open-source-readiness-and-public-launch)
 
 **Context.** Contributors need repeatable checks. Users downloading packaged software need a way to verify its origin and the exact files reviewed by maintainers.
@@ -567,7 +567,7 @@ Subtract the baseline from the comparison figure. Divide by the baseline for a p
 ## ADR-037 — Category budgets by date range and salary cycle
 
 - Status: Accepted
-- Related tasks: [P13.1–P13.7](../roadmap.md#phase-13-retrospective-category-budgets), [P14.1–P14.5 and P14.7](../roadmap.md#phase-14-rule-backup-and-restore) and [P15.11](../roadmap.md#phase-15-open-source-readiness-and-public-launch)
+- Related tasks: [P13.1–P13.7](../roadmap.md#phase-13-retrospective-category-budgets), [P14.1–P14.5 and P14.7](../roadmap.md#phase-14-rule-backup-and-restore) and [P13.7 desktop acceptance](../roadmap.md#phase-13-retrospective-category-budgets) under [ADR-047](#adr-047--verify-category-budgets-in-phase-13)
 - Supersedes [ADR-019](#adr-019--retrospective-category-budgets). Applies [ADR-034](#adr-034--reporting-periods-and-salary-allocation), [ADR-035](#adr-035--report-preferences-and-offline-copies) and [ADR-036](#adr-036--spending-comparisons-by-reporting-view).
 
 **Context.** A user may budget a fixed amount from one payday to the next. Calendar proration can change that amount with the length of the months. Budget Month allocates income and leaves category spending on its posting dates.
@@ -673,7 +673,7 @@ For example, January’s Budget Month PDF can explain a salary credited in Decem
 
 ## ADR-042 — Desktop runtime evaluation and report navigation
 
-- Status: Accepted for profile isolation and navigation. Native packaging remains proposed pending all three probes.
+- Status: Superseded for launch scope by [ADR-049](#adr-049--launch-on-windows-x64-first). Other decisions remain in effect.
 - Related tasks: [P15.4–P15.7](../roadmap.md#phase-15-open-source-readiness-and-public-launch)
 - Extends [ADR-022](#adr-022--standalone-desktop-application)
 
@@ -689,7 +689,7 @@ For example, January’s Budget Month PDF can explain a salary credited in Decem
 
 ## ADR-043 — Bind publication to the reviewed archives
 
-- Status: Accepted
+- Status: Superseded for launch scope by [ADR-049](#adr-049--launch-on-windows-x64-first). Other decisions remain in effect.
 - Related tasks: [P15.8–P15.11](../roadmap.md#phase-15-open-source-readiness-and-public-launch)
 - Extends [ADR-023](#adr-023--release-verification-and-publication)
 
@@ -717,7 +717,7 @@ For example, January’s Budget Month PDF can explain a salary credited in Decem
 
 ## ADR-045 — Use WebView2 on Windows
 
-- Status: Accepted
+- Status: Superseded for launch scope by [ADR-049](#adr-049--launch-on-windows-x64-first). Other decisions remain in effect.
 - Related tasks: [P15.4–P15.7](../roadmap.md#phase-15-open-source-readiness-and-public-launch)
 - Replaces [ADR-044](#adr-044--isolate-the-windows-webview2-evaluation) and retains the storage and navigation decisions from [ADR-042](#adr-042--desktop-runtime-evaluation-and-report-navigation).
 
@@ -728,3 +728,73 @@ For example, January’s Budget Month PDF can explain a salary credited in Decem
 **Rationale and alternatives.** Bundling Qt on Windows avoids a system runtime prerequisite but adds over 200 MB to the archive. Keeping two Windows hosts would double the number of native integrations to verify. A single platform default also lets CI exercise the same selection as the packaged application.
 
 **Consequences.** Windows requires WebView2 and .NET Framework. Check native hooks with pywebview updates. Test missing runtime handling, clean shutdown, dialogs and upgrades on supported machines before public release. Preserve the previous ZIP for comparison. The [release checklist](releasing.md) includes checks for SDK notices on Windows and Qt components elsewhere.
+
+## ADR-046 — Preserve reviewed public history
+
+- Status: Accepted
+- Related tasks: [P15.1, P15.2 and P15.10](../roadmap.md#phase-15-open-source-readiness-and-public-launch)
+- Replaces [ADR-021](#adr-021--public-repository-and-private-reporting). Retains [ADR-041](#adr-041--apache-licensing-and-public-history-review) and [ADR-043](#adr-043--bind-publication-to-the-reviewed-archives).
+
+**Context.** The repository was already public. After reviewing the findings, the owner chose to retain the original 53 commits and their metadata. A separate cleanup experiment never became the publication source.
+
+**Decision.** Preserve public history and existing email addresses. Keep private vulnerability reporting enabled, direct contributors to use synthetic examples, and require final licensing, attribution and privacy reviews. Allow only the exact reviewed historical changes through the public main revision `ef735cb`. The history scanner compares SHA-256 fingerprints of the full commit ID, path and Git blob ID separated by NUL bytes. It checks changes against every merge parent, including renames as new paths. The index and commit message checks have no exceptions.
+
+**Rationale and alternatives.** This preserves links and contributor identities. Skipping older commits, ignoring whole paths or exempting a blob everywhere could hide a later reintroduction. Removing only the latest file cannot erase a public disclosure.
+
+**Consequences.** Check every ref in a full clone of the intended publication set. Extra local branches can still fail. Review fingerprints privately when auditing the scanner. Never expand them automatically. A new finding blocks publication pending investigation. Notify the owner before considering any change to history.
+
+## ADR-047 — Verify category budgets in Phase 13
+
+- Status: Accepted
+- Related tasks: [P13.5 and P13.7](../roadmap.md#phase-13-retrospective-category-budgets), [P15.6 and P15.11](../roadmap.md#phase-15-open-source-readiness-and-public-launch)
+- Applies [ADR-037](#adr-037--category-budgets-by-date-range-and-salary-cycle) and [ADR-043](#adr-043--bind-publication-to-the-reviewed-archives).
+
+**Context.** The first release checklist required a reviewer to certify features that have yet to ship.
+
+**Decision.** The owner deferred Budgets navigation, the allowance warning and category budget recalculation to Phase 13. Keep Budget Month reporting, corrected dates, salary masking, offline exports and all existing privacy checks in the first release review.
+
+**Rationale and alternatives.** A separate phase lets reviewers attest to the actual build without delaying publication for unrelated development.
+
+**Consequences.** The approval comment no longer claims a category budget result. Before shipping Phase 13, extend the checklist and the approval comment together and repeat hands-on testing of the exact Windows archive.
+
+## ADR-048 — Isolate Windows packaging and verify bundled notices
+
+- Status: Accepted
+- Related tasks: [P15.2, P15.7 and P15.9](../roadmap.md#phase-15-open-source-readiness-and-public-launch)
+- Extends [ADR-041](#adr-041--apache-licensing-and-public-history-review) and [ADR-045](#adr-045--use-webview2-on-windows).
+
+**Context.** The Windows packaging tool resolved runtime DLLs through another application's search path. Some third-party files also lacked the accompanying notices in the installed Python distributions.
+
+**Decision.** Limit the Windows packager subprocess to Python and Windows search paths. Rely on the [system Universal CRT](https://learn.microsoft.com/en-us/cpp/windows/universal-crt-deployment) on Windows 10 and later. Reject app-local Universal CRT, API set and Qt files. Compare the WebView2 binaries to the [reviewed SDK](https://www.nuget.org/packages/Microsoft.Web.WebView2/1.0.3856.49). Ship supplemental notices by platform. Verify them during packaging and after extraction.
+
+**Rationale and alternatives.** Depending on the developer's full PATH makes packaged files vary with unrelated installed software. An inventory derived from Python metadata alone misses native components and embedded code.
+
+**Consequences.** This affects the child process only. Recheck upstream notices and hashes on dependency changes. The [redistribution review](releasing.md#redistribution-review) still requires comparing the exact final files with applicable terms before approval.
+
+## ADR-049 — Launch on Windows x64 first
+
+- Status: Superseded for Qt notice retention by [ADR-050](#adr-050--defer-qt-notices). Other decisions remain in effect.
+- Related tasks: [P15.2 and P15.4–P15.11](../roadmap.md#phase-15-open-source-readiness-and-public-launch)
+- Supersedes the launch scope in [ADR-022](#adr-022--standalone-desktop-application), [ADR-023](#adr-023--release-verification-and-publication), [ADR-042](#adr-042--desktop-runtime-evaluation-and-report-navigation), [ADR-043](#adr-043--bind-publication-to-the-reviewed-archives) and [ADR-045](#adr-045--use-webview2-on-windows). Extends [ADR-048](#adr-048--isolate-windows-packaging-and-verify-bundled-notices).
+
+**Context.** The owner wants to release Windows x64 first and consolidate supplemental notices. The Qt targets still need native testing and redistribution review.
+
+**Decision.** Run contributor tests, the desktop probe, packaging and extracted smoke tests on Windows x64. Stage and approve exactly one Windows ZIP. Keep the existing privacy, checksum, attestation and approval checks. Preserve the optional Qt source launcher. Consolidate the full supplemental texts into common, Windows and Qt files. Include only the common and Windows files in the ZIP alongside the automatically collected licenses.
+
+**Rationale and alternatives.** Waiting for three native builds would tie Windows delivery to independent platform reviews. Retaining Qt sources and notices keeps future support possible without shipping Qt on Windows.
+
+**Consequences.** Ubuntu runners still handle release administration. Hosted tests no longer cover other operating systems. Restore native checks, [redistribution review](../THIRD_PARTY.md) and archive verification before adding another target.
+
+## ADR-050 — Defer Qt notices
+
+- Status: Accepted
+- Related tasks: [P15.2 and P15.7](../roadmap.md#phase-15-open-source-readiness-and-public-launch)
+- Supersedes the Qt notice retention decision in [ADR-049](#adr-049--launch-on-windows-x64-first).
+
+**Context.** The Windows x64 ZIP uses WebView2 and excludes Qt. The owner wants to retain the optional Qt launcher for future macOS and Linux work.
+
+**Decision.** Keep only the common and Windows supplemental notices in `third_party/`. Leave Qt source code and dependency selection unchanged.
+
+**Rationale and alternatives.** Keeping a copy of today's Qt notices could leave future builds with outdated terms or incomplete credits.
+
+**Consequences.** Before packaging either deferred platform, collect notices for the exact components shipped and complete the [redistribution review](../THIRD_PARTY.md#deferred-macos-and-linux-packages).

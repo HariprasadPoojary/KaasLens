@@ -1,6 +1,6 @@
 [project]
 name = "kaaslens"
-version = "1.7.3"
+version = "1.7.5"
 license = "Apache-2.0"
 license-files = ["LICENSE", "NOTICE"]
 description = "Local, rule-based bank statement analyzer with interactive HTML reports"

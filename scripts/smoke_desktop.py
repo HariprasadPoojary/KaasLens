@@ -32,30 +32,19 @@ def main():
         version = tomllib.loads(Path("pyproject.toml").read_text())["project"][
             "version"
         ]
-        from scripts.package_desktop import target
+        from scripts.package_desktop import target, verify_notices
 
-        ext = "zip" if sys.platform == "win32" else "tar.gz"
-        archive = Path("dist") / f"KaasLens-{version}-{target()}.{ext}"
+        archive = Path("dist") / f"KaasLens-{version}-{target()}.zip"
         shutil.unpack_archive(archive, root / "package")
         (package,) = (root / "package").iterdir()
-        for name in ("LICENSE", "NOTICE", "THIRD_PARTY.md"):
-            if (package / name).read_bytes() != Path(name).read_bytes():
-                raise ValueError("Package notices do not match source")
-        exe = {
-            "win32": "KaasLens/KaasLens.exe",
-            "linux": "KaasLens/KaasLens",
-            "darwin": "KaasLens.app/Contents/MacOS/KaasLens",
-        }[sys.platform]
+        verify_notices(package)
+        exe = "KaasLens/KaasLens.exe"
         env = {
             k: v
             for k, v in os.environ.items()
             if not k.startswith(("PYTHON", "UV_", "KAASLENS_", "VIRTUAL_ENV"))
         }
-        env["PATH"] = (
-            os.defpath
-            if sys.platform != "win32"
-            else os.environ["SystemRoot"] + "\\System32"
-        )
+        env["PATH"] = str(Path(os.environ["SystemRoot"]) / "System32")
         subprocess.run(
             [str(package / exe), "--smoke-test", str(root)],
             check=True,
