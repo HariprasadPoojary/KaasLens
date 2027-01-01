@@ -96,7 +96,13 @@ def main():
 
 Analyze CSV, Excel and digital PDF statements in your browser on your own computer.
 
-Download KaasLens-{version}-source.zip, verify it and extract the entire folder. Install [uv](https://docs.astral.sh/uv/getting-started/installation/). On Windows, double-click Start KaasLens.bat. From a terminal, run `uv run --locked --no-dev python -m app --open`. First launch may download Python and dependencies. Keep the console open and press Ctrl+C there to stop. Private mode leaves explicit downloads in place.
+Download KaasLens-{version}-source.zip, verify it and extract the entire folder. Install [uv](https://docs.astral.sh/uv/getting-started/installation/).
+
+- On Windows, double-click Start KaasLens.bat.
+- On macOS with Make, open Terminal in the extracted folder and run `make run`.
+- On any supported system, run `uv run --locked --no-dev python -m app --open` from the extracted folder.
+
+First launch may download Python and dependencies. Keep the console open and press Ctrl+C there to stop. Private mode leaves explicit downloads in place.
 
 [Source](https://github.com/{REPOSITORY}/tree/{revision}) · [Setup and verification](https://github.com/{REPOSITORY}/blob/{revision}/README.md#get-started)
 """

@@ -15,6 +15,13 @@ KaasLens runs locally in your browser. Start with the [official repository](http
 3. Double-click **Start KaasLens.bat**. Keep the console open. Your default browser opens when the local server is ready. If the tab doesn't appear, copy the address printed in the console.
 4. Try the sample `tests/fixtures/axis_reversed_columns.csv`. When finished, press **Ctrl+C** in the console. If asked to terminate the batch job, press **Y** and Enter. Closing the tab alone leaves KaasLens running.
 
+### macOS
+
+1. Install [uv](https://docs.astral.sh/uv/getting-started/installation/) and extract the entire ZIP into a writable folder, or use your checkout.
+2. Open Terminal in the folder containing the [Makefile](Makefile). Run `make run` or simply `make`. If Make is unavailable, use the [direct command](#start-from-a-terminal) below or install [Apple's Command Line Tools](https://developer.apple.com/documentation/xcode/installing-the-command-line-tools) with `xcode-select --install`.
+3. Allow internet access for the first setup. Your default browser opens when KaasLens is ready. If it doesn't, copy the address from Terminal. Try `tests/fixtures/axis_reversed_columns.csv`.
+4. Keep Terminal open while using KaasLens. Press **Control+C** there to stop the server. Closing the tab alone leaves it running.
+
 ### Start from a terminal
 
 Run this from the project directory for the same experience on Windows, macOS or Linux.
@@ -31,7 +38,12 @@ The launcher chooses an available port on `127.0.0.1`. Add `--port 8765` for a f
 
 ### Verify a release
 
-Download `KaasLens-<version>-source.zip` and `SHA256SUMS` together. In PowerShell, run `Get-FileHash .\KaasLens-<version>-source.zip -Algorithm SHA256` with the actual version. Compare the hash to the matching line in `SHA256SUMS`. With the GitHub CLI, verify provenance using `gh attestation verify KaasLens-<version>-source.zip --repo HariprasadPoojary/KaasLens --source-digest <full-commit-sha>`. Use the commit linked in the release notes. The checksum covers the named asset only. Stop if verification fails or the OS blocks the file.
+Download `KaasLens-<version>-source.zip` and `SHA256SUMS` together. Substitute the actual version in the commands below.
+
+- In PowerShell, run `Get-FileHash .\KaasLens-<version>-source.zip -Algorithm SHA256` and compare the hash to the matching line in `SHA256SUMS`.
+- In macOS Terminal, run `shasum -a 256 -c SHA256SUMS` from the download folder and check that the named ZIP shows `OK`.
+
+With the GitHub CLI, verify provenance using `gh attestation verify KaasLens-<version>-source.zip --repo HariprasadPoojary/KaasLens --source-digest <full-commit-sha>`. Use the commit linked in the release notes. The checksum covers the named asset only. Stop if verification fails or the OS blocks the file.
 
 ## Analyze statements
 

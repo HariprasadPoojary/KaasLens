@@ -21,6 +21,14 @@ $env:KAASLENS_DATA_DIR = Join-Path $env:TEMP ("KaasLens-" + [guid]::NewGuid())
 
 After Ctrl+C, run `uv run --locked --no-dev python -m app --open` from the same shell to verify the same test profile. Use a fresh profile for destructive checks. Keep existing profiles intact.
 
+On macOS, open Terminal in a fresh extraction and run the following commands. The temporary directory isolates the test from saved reports and settings.
+
+```sh
+profile=$(mktemp -d) && KAASLENS_DATA_DIR="$profile" make run
+```
+
+Check the default browser opens the printed loopback URL. Import the synthetic Axis fixture, confirm four transactions and stop the server with Control+C. Run `KAASLENS_DATA_DIR="$profile" make` in the same Terminal and reopen the saved report. Stop the server again and confirm the URL no longer loads. Record the macOS version and browser used, or state that macOS remains unverified.
+
 ## Manual workflow
 
 - Configure the GitHub **release** environment with required maintainer reviewers, deployment restricted to main and no administrative bypass. Protect main, release tags and workflows. Require the Windows test job from Checks. Configure security advisory notifications.
@@ -32,7 +40,7 @@ After Ctrl+C, run `uv run --locked --no-dev python -m app --open` from the same 
 ## Evidence for each candidate
 
 - [ ] Check the full clone, index, licensing, synthetic examples, contributor instructions and private reporting. Record the reviewed revision and tag.
-- [ ] Compare the source ZIP to the reviewed Git tree. Verify LICENSE, NOTICE, THIRD_PARTY.md, chart notices, launcher, .python-version, uv.lock, templates and fixtures. Exclude credentials, user data, virtual environments, build outputs and bundled runtimes.
+- [ ] Compare the source ZIP to the reviewed Git tree. Verify LICENSE, NOTICE, THIRD_PARTY.md, chart notices, Windows batch file, Makefile, .python-version, uv.lock, templates and fixtures. Exclude credentials, user data, virtual environments, build outputs and bundled runtimes.
 - [ ] Verify the exact ZIP's SHA-256. Extract into a writable path with spaces. Try Windows without uv for setup guidance, then with uv and no preinstalled Python. Check actual default-browser launch with port 8000 busy, manual URL fallback, Ctrl+C and restart. Check for OS warnings with protections enabled.
 - [ ] Test synthetic CSV, XLS, XLSX and selectable-text PDF. Check Settings, rule edits, Back, saved and expired reports after restart, legacy Calendar Month defaults and a corrected salary cycle. End Private and try Back. Verify private paydays and opening amounts leave no saved application files.
 - [ ] Check offline HTML views and comparisons, original bank dates in filtered CSV and Masked and Full print previews for selected and all periods. Include Budget Month allocations. Category budget checks remain in P13.7.

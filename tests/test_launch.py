@@ -2,6 +2,7 @@
 
 import hashlib
 import os
+import shutil
 import socket
 import subprocess
 import sys
@@ -41,6 +42,45 @@ def test_launcher_setup_guidance(tmp_path, extracted, expected):
         timeout=10,
     )
     assert result.returncode == 1 and expected.encode() in result.stdout
+
+
+@pytest.mark.skipif(os.name != "posix" or not shutil.which("make"), reason="POSIX Make")
+def test_make_launcher(tmp_path):
+    folder = tmp_path / "KaasLens folder"
+    folder.mkdir()
+    shutil.copyfile(const.PROJECT_DIR / "Makefile", folder / "Makefile")
+    make = shutil.which("make")
+    assert make
+
+    def invoke(*args):
+        return subprocess.run(
+            [make, *args],
+            cwd=folder,
+            env={"PATH": str(folder)},
+            capture_output=True,
+            text=True,
+            timeout=10,
+        )
+
+    assert invoke("help").returncode == 0
+    result = invoke("run")
+    assert result.returncode and "Extract the entire" in result.stderr
+    (folder / "app").mkdir()
+    for path in ("pyproject.toml", "uv.lock", "app/__main__.py"):
+        (folder / path).touch()
+    result = invoke()
+    assert result.returncode and "Install uv" in result.stderr
+
+    uv = folder / "uv"
+    uv.write_text('#!/bin/sh\necho "$@"\n')
+    uv.chmod(0o755)
+    for args in [(), ("run",)]:
+        result = invoke(*args)
+        assert result.returncode == 0
+        assert (
+            result.stdout.splitlines()[-1]
+            == "run --locked --no-dev python -m app --open"
+        )
 
 
 def test_user_profile(monkeypatch, tmp_path):
@@ -245,13 +285,15 @@ def test_source_archive_excludes_untracked_files(tmp_path, monkeypatch):
     monkeypatch.chdir(tmp_path)
     subprocess.run(["git", "init"], check=True)
     Path("Start KaasLens.bat").write_text("example")
+    shutil.copyfile(const.PROJECT_DIR / "Makefile", "Makefile")
     Path("local.pkl").write_text("synthetic")
-    subprocess.run(["git", "add", "Start KaasLens.bat"], check=True)
+    subprocess.run(["git", "add", "Makefile", "Start KaasLens.bat"], check=True)
     tree = subprocess.check_output(["git", "write-tree"], text=True).strip()
     release.archive_source(Path("out"), "1.0.0", tree)
     with ZipFile("out/KaasLens-1.0.0-source.zip") as archive:
         assert archive.namelist() == [
             "KaasLens-1.0.0/",
+            "KaasLens-1.0.0/Makefile",
             "KaasLens-1.0.0/Start KaasLens.bat",
         ]
 
