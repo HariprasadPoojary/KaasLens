@@ -598,9 +598,7 @@ def read_pdf_rows(content: bytes, password: str | None = None) -> list[SourceRow
         creationflags = subprocess.CREATE_NO_WINDOW
     try:
         result = subprocess.run(
-            [sys.executable, "--pdf-worker"]
-            if getattr(sys, "frozen", False)
-            else [sys.executable, "-m", "app.statements.pdf_importer"],
+            [sys.executable, "-m", "app.statements.pdf_importer"],
             input=json.dumps(password).encode("ascii") + b"\n" + content,
             stdout=subprocess.PIPE,
             stderr=subprocess.DEVNULL,

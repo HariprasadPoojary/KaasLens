@@ -37,4 +37,4 @@ uv pip check
 uv run --locked python scripts/check_privacy.py
 ```
 
-For desktop work see [native checks](docs/releasing.md). Contributions are covered by [Apache 2.0](LICENSE). Include applicable third-party notices and only submit material you can license.
+For launcher tests, set `KAASLENS_DATA_DIR` to an isolated directory before starting `uv run --locked --no-dev python -m app --open` or `Start KaasLens.bat`. Follow the [source release checks](docs/releasing.md). Contributions are covered by [Apache 2.0](LICENSE). Include applicable third-party notices and only submit material you can license.

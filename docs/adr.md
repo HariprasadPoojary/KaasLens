@@ -340,7 +340,7 @@ For example, May 15 through August 14 is one quarter. The monthly view shows two
 
 ## ADR-022 — Standalone desktop application
 
-- Status: Superseded for launch scope by [ADR-049](#adr-049--launch-on-windows-x64-first). Other decisions remain in effect.
+- Status: Superseded for launch scope by [ADR-049](#adr-049--launch-on-windows-x64-first). Superseded by [ADR-051](#adr-051--launch-in-the-default-browser).
 - Related tasks: [P15.4–P15.7](../roadmap.md#phase-15-open-source-readiness-and-public-launch)
 
 **Context.** The source launcher in [ADR-013](#adr-013--local-application-launcher) requires Python and uv. Packaged users need the same local analysis, reports and privacy controls on Windows x64, macOS Apple Silicon and Linux x64.
@@ -353,7 +353,7 @@ For example, May 15 through August 14 is one quarter. The monthly view shows two
 
 ## ADR-023 — Release verification and publication
 
-- Status: Superseded for launch scope by [ADR-049](#adr-049--launch-on-windows-x64-first). Other decisions remain in effect.
+- Status: Superseded for launch scope by [ADR-049](#adr-049--launch-on-windows-x64-first). Superseded for native archives by [ADR-051](#adr-051--launch-in-the-default-browser).
 - Related tasks: [P15.7–P15.11](../roadmap.md#phase-15-open-source-readiness-and-public-launch)
 
 **Context.** Contributors need repeatable checks. Users downloading packaged software need a way to verify its origin and the exact files reviewed by maintainers.
@@ -673,13 +673,13 @@ For example, January’s Budget Month PDF can explain a salary credited in Decem
 
 ## ADR-042 — Desktop runtime evaluation and report navigation
 
-- Status: Superseded for launch scope by [ADR-049](#adr-049--launch-on-windows-x64-first). Other decisions remain in effect.
+- Status: Superseded for launch scope by [ADR-049](#adr-049--launch-on-windows-x64-first). Superseded for desktop distribution by [ADR-051](#adr-051--launch-in-the-default-browser).
 - Related tasks: [P15.4–P15.7](../roadmap.md#phase-15-open-source-readiness-and-public-launch)
 - Extends [ADR-022](#adr-022--standalone-desktop-application)
 
 **Context.** The existing browser launcher and offline HTML share the report renderer. Browsing back to an older HTML response can display stale reporting choices. A report filter may contain a payment description.
 
-**Decision.** Evaluate Qt for Python WebEngine and a PyInstaller directory build in an optional dependency group. Use an off-the-record window, a pre-bound ephemeral loopback socket, an explicit shutdown and native downloads. Preserve the source launcher and port option. Use the [OS profile locations](desktop.md) for desktop writes and the same local worker protocol for packaged PDFs. Use a trusted profile override for isolated tests.
+**Decision.** Evaluate Qt for Python WebEngine and a PyInstaller directory build in an optional dependency group. Use an off-the-record window, a pre-bound ephemeral loopback socket, an explicit shutdown and native downloads. Preserve the source launcher and port option. Use the [OS profile locations](../README.md#get-started) for desktop writes and the same local worker protocol for packaged PDFs. Use a trusted profile override for isolated tests.
 
 **Navigation.** Revalidate live report content on return. Store a Standard report's filter and navigation state temporarily in process memory, bounded to 64 entries of 16 KiB for 15 minutes. Only a single-use opaque key goes in the history entry. Restore valid period identities against the latest saved report. Keep Private state and offline copies outside this mechanism. Prevent browser cache restoration of expired Private views.
 
@@ -689,7 +689,7 @@ For example, January’s Budget Month PDF can explain a salary credited in Decem
 
 ## ADR-043 — Bind publication to the reviewed archives
 
-- Status: Superseded for launch scope by [ADR-049](#adr-049--launch-on-windows-x64-first). Other decisions remain in effect.
+- Status: Superseded for launch scope by [ADR-049](#adr-049--launch-on-windows-x64-first). Superseded for native archives by [ADR-051](#adr-051--launch-in-the-default-browser).
 - Related tasks: [P15.8–P15.11](../roadmap.md#phase-15-open-source-readiness-and-public-launch)
 - Extends [ADR-023](#adr-023--release-verification-and-publication)
 
@@ -713,15 +713,15 @@ For example, January’s Budget Month PDF can explain a salary credited in Decem
 
 **Rationale and alternatives.** This measures the benefit of removing the bundled browser without introducing a separate .NET application or changing the financial engine. Keeping both hosts available makes local comparison and rollback straightforward.
 
-**Consequences.** The preview depends on the system runtime, .NET and pywebview's WinForms internals. Check these hooks on dependency updates. The local request test covers application traffic, without establishing that the runtime itself never contacts Microsoft. Review runtime installation, browser data cleanup on failure, native dialogs, redistribution terms and supported Windows versions before choosing a release host. See the [comparison](desktop.md#local-comparison).
+**Consequences.** The preview depends on the system runtime, .NET and pywebview's WinForms internals. Check these hooks on dependency updates. The local request test covers application traffic, without establishing that the runtime itself never contacts Microsoft. Review runtime installation, browser data cleanup on failure, native dialogs, redistribution terms and supported Windows versions before choosing a release host. See the [comparison](../roadmap.md#phase-15-open-source-readiness-and-public-launch).
 
 ## ADR-045 — Use WebView2 on Windows
 
-- Status: Superseded for launch scope by [ADR-049](#adr-049--launch-on-windows-x64-first). Other decisions remain in effect.
+- Status: Superseded for launch scope by [ADR-049](#adr-049--launch-on-windows-x64-first). Superseded by [ADR-051](#adr-051--launch-in-the-default-browser).
 - Related tasks: [P15.4–P15.7](../roadmap.md#phase-15-open-source-readiness-and-public-launch)
 - Replaces [ADR-044](#adr-044--isolate-the-windows-webview2-evaluation) and retains the storage and navigation decisions from [ADR-042](#adr-042--desktop-runtime-evaluation-and-report-navigation).
 
-**Context.** The [Windows comparison](desktop.md#local-comparison) found a 73% smaller download and similar time to the first app connection. The owner selected WebView2 for Windows.
+**Context.** The [Windows comparison](../roadmap.md#phase-15-open-source-readiness-and-public-launch) found a 73% smaller download and similar time to the first app connection. The owner selected WebView2 for Windows.
 
 **Decision.** Use a single desktop launcher and dependency group. On Windows, load pywebview with the system WebView2 Runtime, restrict the app to that renderer and report startup failure if unavailable. Keep Qt WebEngine on macOS and Linux. Use the established desktop profile, a temporary InPrivate browser folder, local request guards and the existing server and PDF worker. Leave the evaluation profile separate.
 
@@ -759,7 +759,7 @@ For example, January’s Budget Month PDF can explain a salary credited in Decem
 
 ## ADR-048 — Isolate Windows packaging and verify bundled notices
 
-- Status: Accepted
+- Status: Superseded by [ADR-051](#adr-051--launch-in-the-default-browser).
 - Related tasks: [P15.2, P15.7 and P15.9](../roadmap.md#phase-15-open-source-readiness-and-public-launch)
 - Extends [ADR-041](#adr-041--apache-licensing-and-public-history-review) and [ADR-045](#adr-045--use-webview2-on-windows).
 
@@ -769,11 +769,11 @@ For example, January’s Budget Month PDF can explain a salary credited in Decem
 
 **Rationale and alternatives.** Depending on the developer's full PATH makes packaged files vary with unrelated installed software. An inventory derived from Python metadata alone misses native components and embedded code.
 
-**Consequences.** This affects the child process only. Recheck upstream notices and hashes on dependency changes. The [redistribution review](releasing.md#redistribution-review) still requires comparing the exact final files with applicable terms before approval.
+**Consequences.** This affects the child process only. Recheck upstream notices and hashes on dependency changes. The [redistribution review](../THIRD_PARTY.md#release-scope) still requires comparing the exact final files with applicable terms before approval.
 
 ## ADR-049 — Launch on Windows x64 first
 
-- Status: Superseded for Qt notice retention by [ADR-050](#adr-050--defer-qt-notices). Other decisions remain in effect.
+- Status: Superseded for Qt notice retention by [ADR-050](#adr-050--defer-qt-notices). Superseded by [ADR-051](#adr-051--launch-in-the-default-browser).
 - Related tasks: [P15.2 and P15.4–P15.11](../roadmap.md#phase-15-open-source-readiness-and-public-launch)
 - Supersedes the launch scope in [ADR-022](#adr-022--standalone-desktop-application), [ADR-023](#adr-023--release-verification-and-publication), [ADR-042](#adr-042--desktop-runtime-evaluation-and-report-navigation), [ADR-043](#adr-043--bind-publication-to-the-reviewed-archives) and [ADR-045](#adr-045--use-webview2-on-windows). Extends [ADR-048](#adr-048--isolate-windows-packaging-and-verify-bundled-notices).
 
@@ -787,7 +787,7 @@ For example, January’s Budget Month PDF can explain a salary credited in Decem
 
 ## ADR-050 — Defer Qt notices
 
-- Status: Accepted
+- Status: Superseded by [ADR-051](#adr-051--launch-in-the-default-browser).
 - Related tasks: [P15.2 and P15.7](../roadmap.md#phase-15-open-source-readiness-and-public-launch)
 - Supersedes the Qt notice retention decision in [ADR-049](#adr-049--launch-on-windows-x64-first).
 
@@ -797,4 +797,22 @@ For example, January’s Budget Month PDF can explain a salary credited in Decem
 
 **Rationale and alternatives.** Keeping a copy of today's Qt notices could leave future builds with outdated terms or incomplete credits.
 
-**Consequences.** Before packaging either deferred platform, collect notices for the exact components shipped and complete the [redistribution review](../THIRD_PARTY.md#deferred-macos-and-linux-packages).
+**Consequences.** Before packaging either deferred platform, collect notices for the exact components shipped and complete the [redistribution review](../THIRD_PARTY.md#release-scope).
+
+## ADR-051 — Launch in the default browser
+
+- Status: Accepted
+- Related tasks: [P15.2 and P15.4–P15.11](../roadmap.md#phase-15-open-source-readiness-and-public-launch)
+- Extends [ADR-013](#adr-013--local-application-launcher). Supersedes [ADR-022](#adr-022--standalone-desktop-application), [ADR-045](#adr-045--use-webview2-on-windows), [ADR-048](#adr-048--isolate-windows-packaging-and-verify-bundled-notices), [ADR-049](#adr-049--launch-on-windows-x64-first) and [ADR-050](#adr-050--defer-qt-notices). Replaces native distribution in [ADR-023](#adr-023--release-verification-and-publication), [ADR-042](#adr-042--desktop-runtime-evaluation-and-report-navigation) and [ADR-043](#adr-043--bind-publication-to-the-reviewed-archives).
+
+**Context.** Embedded browsers added platform-specific navigation, printing, download handlers, packaging and redistribution reviews. The owner chose a browser-first launch and deferred all desktop distribution.
+
+**Decision.** Remove both native hosts, their build tools and frozen worker paths in a forward change. Keep report navigation, private cleanup and standard browser exports. The Windows batch file runs `uv run --locked --no-dev python -m app --open`. Uvicorn listens on IPv4 loopback, selects an available port unless explicitly configured and opens the browser after successful startup. Print the URL for manual use. Ctrl+C stops the service. Disable request access logs, validate Host against the socket, check browser origins and reject cross-site writes and framing. Keep reload separate.
+
+**Storage.** Use the [existing OS profile locations](../README.md#get-started) for `--open`. The original CLI retains project-local data and port 8000. Explicit `KAASLENS_DATA_DIR` takes precedence. Never migrate pickle sessions automatically.
+
+**Release.** Archive only the reviewed Git tree as one source ZIP. Retain manual dispatch, read-only checks, privacy review, digest-bound approval, attestation and download verification. Defer runtime redistribution until a future native release review. Category budgets stay in Phase 13.
+
+**Rationale and alternatives.** Deleting the branch commits would also remove licensing, privacy, rule fixes and browser improvements. Maintaining inactive desktop hosts would retain unnecessary dependencies and testing obligations. Source distribution uses [uv's locked environment](https://docs.astral.sh/uv/concepts/projects/sync/) and existing browser workflows.
+
+**Consequences.** Setup needs uv, a writable checkout and usually network access for dependency installation. Browser history, extensions and downloads belong to the user's browser. Closing a tab leaves the service running. The local service has no authentication. [Browser origin checks](https://cheatsheetseries.owasp.org/cheatsheets/Cross-Site_Request_Forgery_Prevention_Cheat_Sheet.html) cannot protect against untrusted local programs. Recheck the Uvicorn startup hook on upgrades.

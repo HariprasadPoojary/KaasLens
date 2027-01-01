@@ -2,17 +2,17 @@ import os
 import sys
 from pathlib import Path
 
-# Keep application resources and local data anchored to the project root.
+# Application resources always come from this checkout.
 APP_DIR = Path(__file__).resolve().parent
 PROJECT_DIR = APP_DIR.parent
 TEMPLATES_DIR = APP_DIR / "templates"
 
 
 def data_root() -> Path:
-    """Resolve the profile independently of the bundled templates."""
+    """Keep the original CLI paths and use a persistent profile for --open."""
     if profile := os.getenv("KAASLENS_DATA_DIR"):
         return Path(profile).expanduser().resolve()
-    if not getattr(sys, "frozen", False) and os.getenv("KAASLENS_DESKTOP") != "1":
+    if os.getenv("KAASLENS_USER_PROFILE") != "1":
         return PROJECT_DIR
     if sys.platform == "win32":
         base = Path(os.environ["LOCALAPPDATA"])

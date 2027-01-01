@@ -83,7 +83,12 @@ def test_launcher_options(monkeypatch, arguments, expected_port, expected_reload
     assert calls == [
         (
             ("app.fast_api:app",),
-            {"host": "127.0.0.1", "port": expected_port, "reload": expected_reload},
+            {
+                "host": "127.0.0.1",
+                "port": expected_port,
+                "reload": expected_reload,
+                "access_log": False,
+            },
         )
     ]
 

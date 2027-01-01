@@ -9,7 +9,6 @@ import sys
 import tomllib
 from pathlib import Path
 
-TARGETS = ("windows-x64.zip",)
 REPOSITORY = "HariprasadPoojary/KaasLens"
 
 
@@ -36,21 +35,41 @@ def validate(tag: str, revision: str, head: str) -> str:
     return version
 
 
+def source_name(version: str) -> str:
+    return f"KaasLens-{version}-source.zip"
+
+
+def archive_source(folder: Path, version: str, revision: str) -> None:
+    """Export only the reviewed Git tree, excluding all local runtime data."""
+    folder.mkdir()
+    subprocess.run(
+        [
+            "git",
+            "archive",
+            "--format=zip",
+            f"--prefix=KaasLens-{version}/",
+            "-o",
+            str(folder / source_name(version)),
+            revision,
+        ],
+        check=True,
+    )
+
+
 def manifest(folder: Path, version: str) -> str:
-    files = [f"KaasLens-{version}-{target}" for target in TARGETS]
+    name = source_name(version)
     actual = {p.name for p in folder.iterdir()} - {"SHA256SUMS", "RELEASE.md"}
-    if actual != set(files):
+    if actual != {name}:
         raise ValueError("Incomplete or unexpected release files")
-    for name in files:
-        file = folder / name
-        if not file.is_file() or file.is_symlink() or not file.stat().st_size:
-            raise ValueError("Missing or empty package")
-    return "".join(f"{digest(folder / name)}  {name}\n" for name in files)
+    file = folder / name
+    if not file.is_file() or file.is_symlink() or not file.stat().st_size:
+        raise ValueError("Missing or empty source archive")
+    return f"{digest(file)}  {name}\n"
 
 
 def approval(revision: str, sums: str) -> str:
     evidence = hashlib.sha256(sums.encode()).hexdigest()
-    return f"Approve {revision} {evidence} Windows {sums.split()[0]} imports reports Back exports Settings Private shutdown cycles masking licensing privacy passed"
+    return f"Approve {revision} {evidence} source {sums.split()[0]} launcher imports reports Back exports Settings Private shutdown cycles masking licensing privacy passed"
 
 
 def approved(reviews: list[dict], expected: str) -> bool:
@@ -70,14 +89,16 @@ def main():
     if task == "validate":
         return
     folder = Path("release")
+    if task == "stage":
+        archive_source(folder, version, revision)
     sums = manifest(folder, version)
     notes = f"""# KaasLens {version}
 
-Analyze CSV, Excel and digital PDF statements locally. This build adds the desktop window and restores report filters after editing a rule. Unpack the complete archive before launching. Desktop profiles are separate from source installations. Windows 10 or later on x64 requires the Microsoft Edge WebView2 Runtime and .NET Framework.
+Analyze CSV, Excel and digital PDF statements in your browser on your own computer.
 
-[Source](https://github.com/{REPOSITORY}/tree/{revision}) · [Requirements, checksums, attestations and OS warnings](https://github.com/{REPOSITORY}/blob/{revision}/docs/desktop.md)
+Download KaasLens-{version}-source.zip, verify it and extract the entire folder. Install [uv](https://docs.astral.sh/uv/getting-started/installation/). On Windows, double-click Start KaasLens.bat. From a terminal, run `uv run --locked --no-dev python -m app --open`. First launch may download Python and dependencies. Keep the console open and press Ctrl+C there to stop. Private mode leaves explicit downloads in place.
 
-This Windows x64 build is unsigned. Private mode does not delete exports. Review the bundled notices before redistributing.
+[Source](https://github.com/{REPOSITORY}/tree/{revision}) · [Setup and verification](https://github.com/{REPOSITORY}/blob/{revision}/README.md#get-started)
 """
     expected = approval(revision, sums)
     if task == "stage":

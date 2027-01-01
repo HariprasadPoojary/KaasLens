@@ -1,6 +1,6 @@
 # Maintainer release procedure
 
-The official repository is `HariprasadPoojary/KaasLens`. Public source and official binaries have separate checks. Never use personal bank records during a rehearsal.
+The official repository is `HariprasadPoojary/KaasLens`. Release a reviewed source ZIP. Desktop distribution is deferred. Never use personal bank records during a rehearsal.
 
 ## Audit and contribution rehearsal
 
@@ -10,40 +10,30 @@ The official repository is `HariprasadPoojary/KaasLens`. Public source and offic
 
 The owner retained the original public commits and email metadata under [ADR-046](adr.md#adr-046--preserve-reviewed-public-history). The history check recognizes 17 reviewed changes by commit, path and blob. It still checks new introductions, including identical content under the same path in a later commit. Index checks always use the full rules. A full clone must contain every intended branch and tag. Older local branches can trigger additional findings because the scanner checks all refs. Keep the original checkout intact. Investigate new failures privately and never regenerate exceptions from a failing run.
 
-## Redistribution review
-
-Use [THIRD_PARTY.md](../THIRD_PARTY.md) and the extracted Windows x64 ZIP. The build and the extracted smoke test compare supplemental notices with the source, check PDFium and Plotly notices, and check the Windows SDK hashes and absence of Qt. When a dependency changes, obtain upstream terms for the new version and compare the files before changing any pins. Record the version, archive digest, license, evidence of source availability where applicable, and reviewer.
-
-For Windows, use the system Universal CRT. The packaging script limits the child process search path to the Python environment and Windows. Verify that there are no app-local Universal CRT or API set DLLs. Record the origin and redistribution authorization of Visual C++ files, including those inside wheel library directories. Hold publication until this review is complete.
-
 ## Local candidate
 
-Use 64-bit Python 3.14 on Windows x64. Start from a fresh checkout with an empty `dist` folder. Keep development tools outside the packaging environment. Run these PowerShell commands in order and stop on any failure.
+Use a fresh checkout on Windows with uv installed. Follow the [contributor checks](../CONTRIBUTING.md), including both test suites. In PowerShell, prepare a new test profile and launch from the checkout.
 
 ```powershell
-uv sync --locked
-$env:UV_PROJECT_ENVIRONMENT = "build/desktop-venv"
-uv run --locked --no-dev --group desktop python -m app.desktop --smoke-test
-uv run --no-sync python scripts/package_desktop.py
-Remove-Item Env:UV_PROJECT_ENVIRONMENT
-uv run --no-sync python scripts/smoke_desktop.py
+$env:KAASLENS_DATA_DIR = Join-Path $env:TEMP ("KaasLens-" + [guid]::NewGuid())
+& '.\Start KaasLens.bat'
 ```
 
-The extracted package runs from a new directory with a reduced PATH, synthetic workbook and PDF fixtures and a disposable profile. Also test on clean machines without Python or uv.
+After Ctrl+C, run `uv run --locked --no-dev python -m app --open` from the same shell to verify the same test profile. Use a fresh profile for destructive checks. Keep existing profiles intact.
 
 ## Manual workflow
 
 - Configure the GitHub **release** environment with required maintainer reviewers, deployment restricted to main and no administrative bypass. Protect main, release tags and workflows. Require the Windows test job from Checks. Configure security advisory notifications.
-- Choose **Actions → Desktop release → Run workflow**. Select the reviewed ref, supply its exact 40-character SHA and the project version prefixed with v. Leave **publish** off. Review the candidate artifact, release notes, checksums, logs and source link. Rehearsals have read-only repository access and publish nothing. Test cancellation and a failed check on a disposable branch. A tag push does not dispatch a release.
-- After native tests, privacy and licensing review, create the reviewed tag on the approved main revision. Dispatch a fresh run on main with **publish** enabled. Use this run's **candidate** artifact for final verification. A rehearsal build cannot substitute for these bytes. Require a fresh dispatch and complete re-review after any rebuild, rejection, missing evidence or cancellation.
-- Record the results below with the run ID, SHA, target OS versions, the ZIP checksum and reviewer. Keep the review free of personal data. Reject on any failure. Only after completing every check, approve the **release** deployment using the exact confirmation text from the stage summary. It binds the source SHA, digest of the checksum manifest, exact Windows archive and review results. Missing or mismatched review history stops the publish job.
-- The workflow verifies GitHub provenance for the Windows ZIP, publishes it and its checksum, downloads the release and checks the published hashes, attestations and notes again. Check the public source link and downloads independently. If any post-publication check fails, stop distribution, notify maintainers privately and investigate before replacing any artifact.
+- Choose **Actions → Source release → Run workflow**. Select the reviewed ref, supply its exact 40-character SHA and the project version prefixed with v. Leave **publish** off. Review the candidate artifact, release notes, checksums, logs and source link. Rehearsals have read-only repository access and publish nothing. Test cancellation and a failed check on a disposable branch. A tag push does not dispatch a release.
+- After browser and launcher tests, privacy and licensing review, create the reviewed tag on the approved main revision. Dispatch a fresh run on main with **publish** enabled. Use this run's **candidate** artifact for final verification. A rehearsal build cannot substitute for these bytes. Require a fresh dispatch and complete re-review after any rebuild, rejection, missing evidence or cancellation.
+- Record the results below with the run ID, SHA, target OS versions, the ZIP checksum and reviewer. Keep the review free of personal data. Reject on any failure. Only after completing every check, approve the **release** deployment using the exact confirmation text from the stage summary. It binds the source SHA, digest of the checksum manifest, exact source archive and review results. Missing or mismatched review history stops the publish job.
+- The workflow verifies GitHub provenance for the source ZIP, publishes it and its checksum, downloads the release and checks the published hashes, attestations and notes again. Check the public source link and downloads independently. If any post-publication check fails, stop distribution, notify maintainers privately and investigate before replacing any artifact.
 
 ## Evidence for each candidate
 
-- [ ] Full clone, source and index privacy checks, synthetic fixtures and screenshots, contributor checks, notifications and redistribution terms verified. Compare notices with the bundled WebView2 SDK components and confirm that the two supplemental files match `third_party/COMMON-NOTICES.txt` and `third_party/WINDOWS-NOTICES.txt`.
-- [ ] Launch from a read-only installation with no Python or uv and a busy source port. Check file selection and cancellation. Import CSV, XLS, XLSX and selectable-text PDF. Verify Settings, report reopening, rule edits, Back, filtered CSV, HTML, print and shutdown.
-- [ ] On Windows repeat by hand against the exact SHA-256. Confirm WebView2 starts with the existing desktop profile and check the missing-runtime error separately. Test native save and cancel dialogs. Check retained and expired reports after restart and upgrade, a legacy Calendar Month report, Budget Month allocations and a corrected salary cycle. Confirm that Private paydays and opening amounts leave no application files. End Private and try Back.
-- [ ] Check Windows Security and the Security-Mitigations kernel and user mode logs for warnings during the run. Record time, process, event ID and result privately. Investigate blocks before proceeding. Keep operating system protections enabled.
-- [ ] Offline, switch views and comparisons. Verify allocated pay in CSV retains bank dates. Compare masked and full PDFs for one period in each view and All periods. Confirm that masked pay and transaction details are absent.
-- [ ] Confirm the Windows ZIP digest, source revision, tag, OS requirements and release notes. Record any unavailable functionality as a blocker. Never check off an untested item.
+- [ ] Check the full clone, index, licensing, synthetic examples, contributor instructions and private reporting. Record the reviewed revision and tag.
+- [ ] Compare the source ZIP to the reviewed Git tree. Verify LICENSE, NOTICE, THIRD_PARTY.md, chart notices, launcher, .python-version, uv.lock, templates and fixtures. Exclude credentials, user data, virtual environments, build outputs and bundled runtimes.
+- [ ] Verify the exact ZIP's SHA-256. Extract into a writable path with spaces. Try Windows without uv for setup guidance, then with uv and no preinstalled Python. Check actual default-browser launch with port 8000 busy, manual URL fallback, Ctrl+C and restart. Check for OS warnings with protections enabled.
+- [ ] Test synthetic CSV, XLS, XLSX and selectable-text PDF. Check Settings, rule edits, Back, saved and expired reports after restart, legacy Calendar Month defaults and a corrected salary cycle. End Private and try Back. Verify private paydays and opening amounts leave no saved application files.
+- [ ] Check offline HTML views and comparisons, original bank dates in filtered CSV and Masked and Full print previews for selected and all periods. Include Budget Month allocations. Category budget checks remain in P13.7.
+- [ ] Verify release notes, installation instructions, checksums and post-publication links. Record failures and missing evidence before approving anything.

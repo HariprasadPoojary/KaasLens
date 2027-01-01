@@ -306,6 +306,22 @@ app.add_middleware(RequestSizeLimitMiddleware)
 
 @app.middleware("http")
 async def protect_responses(request: Request, call_next):
+    # Compare with the listening socket, never a forwarded host. Reject browser
+    # requests from other sites (including another port) before reading a body.
+    server_host, port = request.scope["server"]
+    suffix = "" if port == 80 else f":{port}"
+    host = request.headers.get("host")
+    if host not in {f"{server_host}{suffix}", f"localhost{suffix}"}:
+        return JSONResponse({"error": "Invalid local address."}, status_code=400)
+    if any(
+        origin != f"http://{host}" for origin in request.headers.getlist("origin")
+    ) or (
+        request.headers.get("sec-fetch-site") in {"cross-site", "same-site"}
+        and request.method not in {"GET", "HEAD"}
+    ):
+        return JSONResponse(
+            {"error": "Open KaasLens directly to continue."}, status_code=403
+        )
     try:
         response = await call_next(request)
     except Exception:
@@ -326,6 +342,7 @@ async def protect_responses(request: Request, call_next):
     # reports from the current local session after corrections and rule edits.
     if "cache-control" not in response.headers:
         response.headers["Cache-Control"] = "no-store"
+    response.headers["X-Frame-Options"] = "DENY"
     response.headers["Referrer-Policy"] = "no-referrer"
     return response
 
